@@ -396,6 +396,11 @@ class EmployeeCrudTest extends TestCase
         $this->assertStringContainsString('wajib diisi', $html);
         $this->assertStringContainsString("addEventListener('submit'", $html);
         $this->assertMatchesRegularExpression('/<input[^>]*id="rmLevelInput"[^>]*readonly/', $html);
+        $this->assertStringContainsString('for="bidangInput"', $html);
+        $this->assertMatchesRegularExpression('/<input[^>]*id="bidangInput"[^>]*readonly/', $html);
+        $this->assertStringContainsString('bidangLabels: initialData.bidangLabels', $html);
+        $this->assertStringContainsString('bupTahun: initialData.bupTahun', $html);
+        $this->assertStringContainsString('mbtBulan: initialData.mbtBulan', $html);
 
         // Jalur masuk hanya berisi jalur baku, tanpa pilihan di luar pedoman
         foreach (['value="CKP"', 'value="Talent Scouting"', 'value="RBB"', 'value="Reguler"'] as $option) {
@@ -528,6 +533,43 @@ class EmployeeCrudTest extends TestCase
         $unit->delete();
         $posKarpim->delete();
         $posKarpel->delete();
+    }
+
+    public function test_api_classify_position_returns_formasi_bidang_and_rm_band(): void
+    {
+        $unit = Unit::create([
+            'nama' => 'Kebun Classify Test',
+            'kode' => 'KCT',
+            'wilayah' => 'Kalimantan Barat',
+            'is_active' => true,
+        ]);
+
+        $position = Position::create([
+            'nama' => 'Asisten Tanaman Classify',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'bidang' => 'TAN',
+            'is_active' => true,
+        ]);
+
+        $unit->positions()->attach($position->id, [
+            'kuota' => 1,
+            'bidang' => 'TAN',
+        ]);
+
+        $response = $this->actingAs($this->admin)->getJson(route('admin.api.classify-position', [
+            'jabatan' => 'Asisten Tanaman Classify',
+            'unit_kerja' => 'Kebun Classify Test',
+            'level' => 'Karpim',
+        ]));
+
+        $response->assertOk()
+            ->assertExactJson([
+                'bidang' => 'TAN',
+                'rm_band' => 'RM-3',
+                'bidang_from_formasi' => true,
+                'rm_from_formasi' => true,
+            ]);
     }
 
     public function test_employee_creation_fails_if_position_invalid_for_unit(): void
@@ -708,8 +750,9 @@ class EmployeeCrudTest extends TestCase
             ]);
             Evaluation::create([
                 'employee_nik' => $employee->nik,
+                'tahun' => 2000 + $i,
+                'sistem_kinerja' => 'SMKBK',
                 'bidang_tugas' => 'Bidang Evaluasi '.$i,
-                'tanggal_pelaksanaan_asesmen' => sprintf('2024-%02d-01', $i),
             ]);
             Training::create([
                 'judul' => 'Pelatihan Profil '.$i,
@@ -741,9 +784,9 @@ class EmployeeCrudTest extends TestCase
             ->assertSee('id="per-page-evaluasi_page"', false)
             ->assertSee('id="per-page-riwayat_jabatan_page"', false);
 
-        // The three tables share one page, so their per-page select ids must not collide.
+        // The four tables (job history, evaluations, assessments, trainings) share one page, so their per-page select ids must not collide.
         preg_match_all('/\sid="(per-page-[^"]+)"/', $response->getContent(), $matches);
         $this->assertSame(array_unique($matches[1]), $matches[1]);
-        $this->assertCount(3, $matches[1]);
+        $this->assertCount(4, $matches[1]);
     }
 }

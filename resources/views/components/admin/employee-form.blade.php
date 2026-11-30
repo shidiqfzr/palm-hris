@@ -58,6 +58,8 @@
         statusKaryawan: '{{ $defaultStatusKaryawan }}',
         isEdit: {{ $employee ? 'true' : 'false' }},
         nikCheckUrl: '{{ route('admin.employees.checkNik') }}',
+        classifyUrl: '{{ route('admin.api.classify-position') }}',
+        unitPositionsUrl: '{{ route('admin.api.unit-positions') }}',
         bupTahun: @js($bupTahun),
         mbtBulan: @js($mbtBulan),
         bidangLabels: @js($bidangLabels)
@@ -503,7 +505,7 @@
                     <!-- Bidang Fungsional (Read Only / Auto-filled) -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
-                            <label class="block text-xs font-bold text-surface-700">Bidang Fungsional</label>
+                            <label for="bidangInput" class="block text-xs font-bold text-surface-700">Bidang Fungsional</label>
                             <span x-show="bidang && bidangFromFormasi" x-transition class="text-[10px] font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-md flex items-center gap-1 border border-primary-100">
                                 <i class="fas fa-check-circle text-[10px]" aria-hidden="true"></i> Master Formasi
                             </span>
@@ -516,6 +518,7 @@
                                 <i class="fas fa-sitemap" aria-hidden="true"></i>
                             </span>
                             <input type="text" 
+                                   id="bidangInput"
                                    readonly 
                                    :value="bidangLabel" 
                                    placeholder="Terisi otomatis..."
@@ -741,6 +744,11 @@
                 statusKaryawan: initialData.statusKaryawan,
                 isEdit: initialData.isEdit,
                 nikCheckUrl: initialData.nikCheckUrl,
+                classifyUrl: initialData.classifyUrl,
+                unitPositionsUrl: initialData.unitPositionsUrl,
+                bupTahun: initialData.bupTahun,
+                mbtBulan: initialData.mbtBulan,
+                bidangLabels: initialData.bidangLabels || {},
                 nikStatus: 'idle',
                 nikShowUrl: '#',
                 nikTimer: null,
@@ -796,7 +804,7 @@
                 },
 
                 get bidangLabel() {
-                    return this.bidangLabels[this.serverBidang] || this.serverBidang;
+                    return this.serverBidang ? (this.bidangLabels?.[this.serverBidang] || this.serverBidang) : '';
                 },
 
                 get bidangColor() {
@@ -831,7 +839,12 @@
                     });
                     
                     try {
-                        const res = await fetch(`/admin/api/classify-position?${params.toString()}`);
+                        const res = await fetch(`${this.classifyUrl}?${params.toString()}`, {
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }
+                        });
                         if (!res.ok) throw new Error('API Error');
                         const data = await res.json();
                         
@@ -882,7 +895,7 @@
                         return;
                     }
                     try {
-                        const res = await fetch(`/admin/api/unit-positions?unit_name=${encodeURIComponent(this.unitKerja)}&level=${encodeURIComponent(this.level)}`, {
+                        const res = await fetch(`${this.unitPositionsUrl}?unit_name=${encodeURIComponent(this.unitKerja)}&level=${encodeURIComponent(this.level)}`, {
                             headers: {
                                 'Accept': 'application/json',
                                 'X-Requested-With': 'XMLHttpRequest'
@@ -891,6 +904,9 @@
                         if (!res.ok) throw new Error('API Error');
                         const data = await res.json();
                         this.activePositionsList = data.positions || [];
+                        if (!this.isEdit && this.jabatan && !this.activePositionsList.includes(this.jabatan)) {
+                            this.jabatan = '';
+                        }
                     } catch (e) {
                         console.error('Gagal mengambil daftar jabatan unit', e);
                         this.activePositionsList = [];
