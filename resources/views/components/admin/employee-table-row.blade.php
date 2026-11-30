@@ -14,7 +14,7 @@
     <x-admin.table.select-cell :key="(string) $employee->nik" :label="$employee->nama" :employee="$employee" />
 
     <!-- Karyawan (Nama, Foto Profil jika ada, NIK) -->
-    <td class="py-3.5 pl-2 pr-3 whitespace-nowrap">
+    <td class="py-3 pl-2 pr-3 whitespace-nowrap">
         <div class="flex items-center gap-3">
             {{-- Foto/inisial kini ada di kolom pilihan di kiri (avatar yang berubah menjadi kotak centang). --}}
             <!-- Name and NIK -->
@@ -25,7 +25,7 @@
                     <x-highlight :term="$term" :text="$employee->nama" />
                 </a>
                 <div class="flex items-center gap-1.5 mt-0.5">
-                    <span class="font-mono text-xs text-surface-500 tabular-nums">
+                    <span class="font-mono text-[11px] text-surface-500 tabular-nums">
                         <x-highlight :term="$term" :text="$employee->nik" />
                     </span>
                     <button type="button" @click.stop="copyNik('{{ $employee->nik }}')"
@@ -81,8 +81,8 @@
     </td>
 
     <!-- Jabatan & Unit Kerja -->
-    <td class="py-3.5 px-4">
-        <div class="font-medium text-surface-900 text-sm flex items-center gap-2 flex-wrap">
+    <td class="py-3 px-4">
+        <div class="font-medium text-surface-900 text-xs flex items-center gap-2 flex-wrap">
             <span title="{{ $employee->jabatan }}"><x-highlight :term="$term" :text="$employee->jabatan" /></span>
 
             {{-- Badge Kasus Spesial 2: Jabatan Overflow / Pool Penampungan (Advisor) --}}
@@ -94,9 +94,8 @@
                 </span>
             @endif
         </div>
-        <div class="text-xs text-surface-500 flex items-center gap-1.5 mt-0.5 flex-wrap" title="{{ $employee->unit_kerja }}">
-            <i class="fas fa-building text-[10px] text-surface-400 shrink-0" aria-hidden="true"></i>
-            <span class="min-w-0 break-words"><x-highlight :term="$term" :text="$employee->unit_kerja" /></span>
+        <div class="text-[11px] text-surface-500 mt-0.5 break-words" title="{{ $employee->unit_kerja }}">
+            <x-highlight :term="$term" :text="$employee->unit_kerja" />
         </div>
         @if($employee->concurrentJobs->isNotEmpty())
             <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -116,7 +115,7 @@
     </td>
 
     <!-- Bidang Fungsional (KEU/TAN/TEK/UMU) via accessor Employee::bidang -> ManPowerPlanningService; teks polos (metadata Tier 4), bukan chip -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         <span class="text-xs font-medium text-surface-700"
             title="Bidang Fungsional: {{ \App\Models\Position::BIDANG_LIST[$employee->bidang] ?? $employee->bidang }}">
             {{ $employee->bidang }}
@@ -124,7 +123,7 @@
     </td>
 
     <!-- Strata (Level) - Clean Enterprise Typography -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         @if($employee->level)
             @php
                 $levelTitle = match($employee->level) {
@@ -143,7 +142,7 @@
     </td>
 
     <!-- Eselon (RM Band) - Semantic Chip -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         @if($employee->rm_level)
             <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border shadow-2xs {{ $employee->rm_theme }}"
                 title="{{ \App\Models\Position::RM_LEVEL_LIST[$employee->rm_level] ?? $employee->rm_level }}">
@@ -155,7 +154,7 @@
     </td>
 
     <!-- Golongan - Clean Tabular Monospaced Text -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         @if($employee->golongan)
             <span class="font-mono text-xs font-semibold text-surface-800 tabular-nums"
                 title="Tingkat Golongan: {{ $employee->golongan }}">
@@ -167,7 +166,7 @@
     </td>
 
     <!-- Masa Kerja - lama bekerja sejak TMT bekerja (accessor Employee::masa_kerja) -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         @if($employee->masa_kerja)
             <span class="font-mono text-xs font-medium text-surface-800 tabular-nums"
                 title="Bekerja sejak {{ $employee->tmt_bekerja->format('d M Y') }}">
@@ -179,7 +178,7 @@
     </td>
 
     {{-- Aksi: memakai x-admin.row-menu agar tampilan, hover, dan navigasi keyboard sama dengan seluruh tabel admin (DESIGN.md §7.5, §14) --}}
-    <td class="py-3.5 px-4 whitespace-nowrap text-right" @click.stop>
+    <td class="py-3 px-4 whitespace-nowrap text-right" @click.stop>
         <x-admin.row-menu :label="$employee->nama">
             <x-admin.master.menu-item icon="fas fa-id-card" :href="route('admin.employees.show', $employee->nik)">Profil Lengkap</x-admin.master.menu-item>
             <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.employees.edit', $employee->nik)">Ubah Data Karyawan</x-admin.master.menu-item>

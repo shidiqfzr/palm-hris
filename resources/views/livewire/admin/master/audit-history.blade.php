@@ -30,11 +30,11 @@
                     :selected="$selected"
                     :select-all-matching="$selectAllMatching" />
 
-                <tbody class="divide-y divide-surface-200 text-surface-800 align-top" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
+                <tbody class="divide-y divide-surface-100 text-surface-800 align-top" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
                     @forelse ($rows as $log)
                         @php $key = (string) $log->getAttribute($rowKey); @endphp
                         <tr wire:key="row-{{ $key }}" class="hover:bg-surface-50/75 transition">
-                            <td class="px-4 py-3 text-surface-600 whitespace-nowrap tabular-nums">{{ $log->created_at->translatedFormat('d M Y H:i') }}</td>
+                            <td class="px-4 py-3 text-surface-600 whitespace-nowrap font-mono tabular-nums">{{ $log->created_at->translatedFormat('d M Y H:i') }}</td>
                             <td class="px-4 py-3 text-surface-800">{{ $log->user_name }}</td>
                             <td class="px-4 py-3 font-bold text-surface-800">{{ \App\Models\MasterAuditLog::actionLabel($log->action) }}</td>
                             <td class="px-4 py-3 text-surface-600">

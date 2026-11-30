@@ -141,7 +141,7 @@
             :page-keys="$pageKeys" />
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
+            <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
                 <x-admin.table.head
                     :columns="$columns"
                     :sort-field="$sortField"
@@ -152,7 +152,7 @@
                     :selected="$selected"
                     :select-all-matching="$selectAllMatching" />
 
-                <tbody class="divide-y divide-surface-200 text-sm" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
+                <tbody class="divide-y divide-surface-100 text-surface-800" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
                     @forelse ($rows as $employee)
                         <x-admin.employee-table-row :employee="$employee" :term="$search"
                             :selected="$selectAllMatching || in_array((string) $employee->nik, $selected, true)"

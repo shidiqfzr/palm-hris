@@ -117,6 +117,22 @@ class ViewDesignGuardTest extends TestCase
         );
     }
 
+    public function test_data_tables_use_uniform_xs_body_typography(): void
+    {
+        $this->assertNoViolations(
+            $this->scan('/<(?:table|tbody)(?=[\s>])(?:"[^"]*"|\'[^\']*\'|->|=>|[^>"\'])*\btext-(?:sm|base|lg)\b(?:"[^"]*"|\'[^\']*\'|->|=>|[^>"\'])*>/', fn () => true),
+            'Seluruh tabel data memakai tipografi badan seragam text-xs, bukan text-sm/base/lg (DESIGN.md §7.5).'
+        );
+    }
+
+    public function test_views_never_use_native_browser_confirm_dialogs(): void
+    {
+        $this->assertNoViolations(
+            $this->occurrences('/\bon(?:submit|click)="[^"]*\bconfirm\s*\(|\breturn\s+confirm\s*\(/i'),
+            'Konfirmasi penghapusan wajib memakai x-admin.confirm-delete-modal / x-admin.modal, bukan dialog confirm() bawaan peramban (DESIGN.md §7.5, §7.6).'
+        );
+    }
+
     public function test_every_nav_landmark_is_labelled(): void
     {
         $this->assertNoViolations(
@@ -224,6 +240,59 @@ class ViewDesignGuardTest extends TestCase
         }
 
         $this->assertNoViolations($violations, 'Pesan validasi/notifikasi tidak boleh menyebut nama dokumen internal (AGENTS.md aturan 6).');
+    }
+
+    public function test_views_use_indonesian_impor_and_ekspor_in_visible_text(): void
+    {
+        $violations = [];
+        $preserveNewlines = static fn (array $m): string => str_repeat("\n", substr_count($m[0], "\n"));
+
+        foreach (self::views() as $path => $source) {
+            // 1. Atribut HTML yang terlihat pengguna akhir (title, aria-label, placeholder, label)
+            if (preg_match_all('/\b(?:title|aria-label|placeholder|label)="([^"]*)"/', $source, $attrMatches, PREG_OFFSET_CAPTURE)) {
+                foreach ($attrMatches[1] as [$value, $offset]) {
+                    if (preg_match('/\b(?:import|export)\b/i', $value)) {
+                        $violations[] = $path.':'.(substr_count($source, "\n", 0, $offset) + 1);
+                    }
+                }
+            }
+
+            // 2. Literal string berspasi di dalam ekspresi cetak Blade {{ ... }} (selain route/config/view)
+            if (preg_match_all('/\{\{(.*?)\}\}/s', $source, $bladeMatches, PREG_OFFSET_CAPTURE)) {
+                foreach ($bladeMatches[1] as [$expr, $exprOffset]) {
+                    $cleaned = preg_replace('/\b(?:route|config|view)\s*\([^)]*\)/', '', $expr);
+                    if (preg_match_all("/'([^']*\\s[^']*)'/", $cleaned, $strMatches, PREG_OFFSET_CAPTURE)) {
+                        foreach ($strMatches[1] as [$literal, $litOffset]) {
+                            if (preg_match('/\b(?:import|export)\b/i', $literal)) {
+                                $violations[] = $path.':'.(substr_count($source, "\n", 0, $exprOffset + $litOffset) + 1);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Teks terlihat di antara tag HTML setelah menyingkirkan script, style, PHP, Blade, dan tag
+            $visible = preg_replace_callback('/<script\b[^>]*>.*?<\/script>/is', $preserveNewlines, $source);
+            $visible = preg_replace_callback('/<style\b[^>]*>.*?<\/style>/is', $preserveNewlines, $visible);
+            $visible = preg_replace_callback('/@php\b.*?@endphp/s', $preserveNewlines, $visible);
+            $visible = preg_replace_callback('/\{\{.*?\}\}|\{!!.*?!!\}/s', $preserveNewlines, $visible);
+            $visible = preg_replace_callback('/@[a-zA-Z_]+\s*\((?:[^()]|\((?:[^()]|\([^)]*\))*\))*\)/s', $preserveNewlines, $visible);
+            $visible = preg_replace_callback('/<\/?[a-zA-Z][\w:-]*'.self::TAG_BODY.'>/s', $preserveNewlines, $visible);
+
+            if (preg_match_all('/\b(?:import|export)\b/i', $visible, $textMatches, PREG_OFFSET_CAPTURE)) {
+                foreach ($textMatches[0] as [, $offset]) {
+                    $violations[] = $path.':'.(substr_count($visible, "\n", 0, $offset) + 1);
+                }
+            }
+        }
+
+        $violations = array_values(array_unique($violations));
+        sort($violations);
+
+        $this->assertNoViolations(
+            $violations,
+            'Teks antarmuka pengguna wajib memakai istilah baku "Impor" / "Ekspor", bukan ejaan Inggris "Import" / "Export" (DOMAIN.md §2.0).'
+        );
     }
 
     public function test_unescaped_blade_output_is_limited_to_the_highlight_component(): void

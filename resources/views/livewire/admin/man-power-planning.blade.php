@@ -80,7 +80,7 @@
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300/80 bg-primary-50 text-primary-800 hover:bg-primary-100 hover:border-primary-400 text-xs font-semibold transition-all shadow-2xs disabled:opacity-60 disabled:cursor-wait">
                     <i class="fas fa-file-excel text-primary-700" wire:loading.remove wire:target="exportExcel" aria-hidden="true"></i>
                     <i class="fas fa-spinner fa-spin text-primary-700" wire:loading wire:target="exportExcel" aria-hidden="true"></i>
-                    <span>Export Excel</span>
+                    <span>Ekspor Excel</span>
                 </button>
             </div>
         </div>
@@ -423,10 +423,10 @@
                 <x-slot:footer>
                     <button type="button" wire:click="exportDrilldownExcel" wire:loading.attr="disabled" wire:target="exportDrilldownExcel"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300 bg-white hover:bg-primary-50 text-primary-800 text-xs font-semibold transition shadow-2xs disabled:opacity-60 disabled:cursor-wait"
-                        title="Export daftar personil ini ke Excel">
+                        title="Ekspor daftar personil ini ke Excel">
                         <i class="fas fa-file-excel text-primary-600" wire:loading.remove wire:target="exportDrilldownExcel" aria-hidden="true"></i>
                         <i class="fas fa-spinner fa-spin text-primary-600" wire:loading wire:target="exportDrilldownExcel" aria-hidden="true"></i>
-                        <span>Export Excel</span>
+                        <span>Ekspor Excel</span>
                     </button>
                 </x-slot:footer>
             @endif

@@ -155,7 +155,7 @@ class EmployeeImportRowValidator
             if (! $isSameJabatan ||
                 $existingUnit !== $data['unit_kerja'] ||
                 $existingLevel !== $data['level']) {
-                $businessErrors[] = 'Perubahan Jabatan/Unit Kerja/Level tidak diizinkan melalui import (Gunakan Modul Mutasi Karyawan).';
+                $businessErrors[] = 'Perubahan Jabatan/Unit Kerja/Level tidak diizinkan melalui impor (Gunakan Modul Mutasi Karyawan).';
             } else {
                 $data['jabatan'] = $existingJabatan;
 

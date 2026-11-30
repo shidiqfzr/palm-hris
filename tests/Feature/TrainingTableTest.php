@@ -108,9 +108,9 @@ class TrainingTableTest extends TestCase
             ->assertDontSeeHtml("sortBy('jenis')")
             ->assertDontSeeHtml("sortBy('sertifikat')")
             ->assertDontSeeHtml("sortBy('aksi')")
-            // A cancelled delete confirm must stop the wire:click listener (Livewire ignores preventDefault).
-            ->assertSeeHtml('event.stopImmediatePropagation()')
-            ->assertDontSeeHtml('return confirm(');
+            // Delete confirmation uses the shared x-admin.modal dialog rather than browser confirm().
+            ->assertSee('Hapus Riwayat Pelatihan')
+            ->assertDontSeeHtml('confirm(');
 
         $this->assertCount(7, $component->instance()->rows->items());
         $this->assertSame([10, 25, 50, 100], invade($component->instance())->perPageOptions());

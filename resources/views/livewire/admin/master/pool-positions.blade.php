@@ -59,28 +59,28 @@
                 <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
                     <thead>
                         <tr class="bg-surface-50 border-b border-surface-200">
-                            <x-admin.table.th class="py-3.5 px-5">Jabatan</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Jenis</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">RM Band</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Dibuka di Unit</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Karyawan</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5 text-right">Aksi</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Jabatan</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Jenis</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">RM Band</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Dibuka di Unit</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Karyawan</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4 text-right">Aksi</x-admin.table.th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-surface-200 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="{{ $loadingTargets }}">
+                    <tbody class="divide-y divide-surface-100 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="{{ $loadingTargets }}">
                         @forelse ($rows as $row)
                             <tr class="hover:bg-surface-50/75 transition" wire:key="pool-{{ $row->id }}">
-                                <td class="py-3.5 px-5 font-semibold text-surface-900 text-sm">
+                                <td class="py-3 px-4 font-semibold text-surface-900">
                                     {{ $row->nama }}
                                     @unless ($row->is_active)
                                         <span class="ml-1 inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold bg-surface-100 text-surface-600">Nonaktif</span>
                                     @endunless
                                 </td>
-                                <td class="py-3.5 px-5"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ $jenisClass($row->jenis_label) }}">{{ $row->jenis_label }}</span></td>
-                                <td class="py-3.5 px-5"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($row->rm_level) }}">{{ $row->rm_level ?? '-' }}</span></td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $row->units }} unit</td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $fmt($row->holders) }}</td>
-                                <td class="py-3.5 px-5 text-right whitespace-nowrap">
+                                <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ $jenisClass($row->jenis_label) }}">{{ $row->jenis_label }}</span></td>
+                                <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($row->rm_level) }}">{{ $row->rm_level ?? '-' }}</span></td>
+                                <td class="py-3 px-4 font-mono tabular-nums">{{ $row->units }} unit</td>
+                                <td class="py-3 px-4 font-mono tabular-nums">{{ $fmt($row->holders) }}</td>
+                                <td class="py-3 px-4 text-right whitespace-nowrap">
                                     <x-admin.row-menu :label="$row->nama">
                                         @if ($row->is_active)
                                             <x-admin.master.menu-item icon="fas fa-door-open" wire:click="startOpen({{ $row->id }})">Buka di Unit</x-admin.master.menu-item>
@@ -100,32 +100,32 @@
                 <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
                     <thead>
                         <tr class="bg-surface-50 border-b border-surface-200">
-                            <x-admin.table.th class="py-3.5 px-5">Unit Kerja</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Jabatan</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">RM Band</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Karyawan</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Status</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5 text-right">Aksi</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Unit Kerja</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Jabatan</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">RM Band</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Karyawan</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Status</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4 text-right">Aksi</x-admin.table.th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-surface-200 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="{{ $loadingTargets }}">
+                    <tbody class="divide-y divide-surface-100 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="{{ $loadingTargets }}">
                         @forelse ($rows as $row)
                             <tr class="hover:bg-surface-50/75 transition" wire:key="pool-unit-{{ $row->position_id }}-{{ md5($row->unit_nama) }}">
-                                <td class="py-3.5 px-5 font-semibold text-surface-900">{{ $row->unit_nama }}</td>
-                                <td class="py-3.5 px-5">
-                                    <span class="font-semibold text-surface-900 text-sm">{{ $row->nama }}</span>
+                                <td class="py-3 px-4 font-semibold text-surface-900">{{ $row->unit_nama }}</td>
+                                <td class="py-3 px-4">
+                                    <span class="font-semibold text-surface-900">{{ $row->nama }}</span>
                                     <span class="ml-1 inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ $jenisClass($row->jenis_label) }}">{{ $row->jenis_label }}</span>
                                 </td>
-                                <td class="py-3.5 px-5"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($row->rm_level) }}">{{ $row->rm_level ?? '-' }}</span></td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $fmt($row->holders) }}</td>
-                                <td class="py-3.5 px-5">
+                                <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($row->rm_level) }}">{{ $row->rm_level ?? '-' }}</span></td>
+                                <td class="py-3 px-4 font-mono tabular-nums">{{ $fmt($row->holders) }}</td>
+                                <td class="py-3 px-4">
                                     @if ($row->opened)
                                         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-100 text-primary-800 border border-primary-200"><span class="w-1.5 h-1.5 rounded-full bg-primary-600" aria-hidden="true"></span>Dibuka</span>
                                     @else
                                         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-surface-100 text-surface-700 border border-surface-200" title="Karyawan sudah tercatat pada jabatan ini tetapi unitnya belum membuka jabatan tersebut"><span class="w-1.5 h-1.5 rounded-full bg-surface-400" aria-hidden="true"></span>Belum dibuka di unit</span>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-5 text-right whitespace-nowrap">
+                                <td class="py-3 px-4 text-right whitespace-nowrap">
                                     @if (! $row->opened && $row->unit_id)
                                         <x-admin.row-menu :label="$row->nama.' di '.$row->unit_nama">
                                             <x-admin.master.menu-item icon="fas fa-door-open" wire:click="startOpen({{ $row->position_id }}, {{ $row->unit_id }})">Buka di Unit</x-admin.master.menu-item>

@@ -40,7 +40,7 @@
                         <tr wire:key="row-{{ $key }}" class="hover:bg-surface-50/75 transition">
                             <td class="px-4 py-3">
                                 <div class="font-semibold text-surface-900">{{ $employee->nama }}</div>
-                                <div class="text-xs text-surface-500 font-mono">{{ $employee->nik }}</div>
+                                <div class="text-[11px] text-surface-500 font-mono tabular-nums">{{ $employee->nik }}</div>
                             </td>
                             <td class="px-4 py-3">{{ $employee->jabatan }}</td>
                             <td class="px-4 py-3">{{ $employee->unit_kerja }}</td>
@@ -52,26 +52,12 @@
                                     <span class="text-surface-500">Tidak ada</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3">
-                                <div class="flex items-center gap-2 justify-center">
-                                    <a href="{{ route('admin.trainings.participants.edit', ['training' => $trainingId, 'employee' => $employee->nik]) }}"
-                                        class="p-2 bg-warning-700 text-white rounded-md hover:bg-warning-700 transition"
-                                        title="Edit Sertifikat">
-                                        <i class="fas fa-edit" aria-hidden="true"></i>
-                                    </a>
-                                    <form
-                                        action="{{ route('admin.trainings.participants.destroy', ['training' => $trainingId, 'employee' => $employee->nik]) }}"
-                                        method="POST" onsubmit="return confirm('Yakin hapus peserta?')"
-                                        class="inline">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit"
-                                            class="p-2 bg-danger text-white rounded-md hover:bg-danger transition"
-                                            title="Hapus Peserta">
-                                            <i class="fas fa-trash" aria-hidden="true"></i>
-                                        </button>
-                                    </form>
-                                </div>
+                            <td class="px-4 py-3 text-center">
+                                <x-admin.row-menu :label="$employee->nama">
+                                    <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.trainings.participants.edit', ['training' => $trainingId, 'employee' => $employee->nik])">Ubah Sertifikat</x-admin.master.menu-item>
+                                    <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated
+                                        @click="$dispatch('confirm-delete', { action: {{ \Illuminate\Support\Js::from(route('admin.trainings.participants.destroy', ['training' => $trainingId, 'employee' => $employee->nik])) }}, name: {{ \Illuminate\Support\Js::from($employee->nama) }} })">Hapus Peserta</x-admin.master.menu-item>
+                                </x-admin.row-menu>
                             </td>
                         </tr>
                     @empty
@@ -91,4 +77,6 @@
 
         <x-admin.table.pagination :paginator="$rows" noun="peserta" :per-page-options="$this->perPageOptions()" />
     </x-admin.table.card>
+
+    <x-admin.confirm-delete-modal title="Hapus Peserta Pelatihan" noun="peserta" consequence="Keikutsertaan karyawan pada pelatihan ini akan dihapus dan total man-hours dihitung ulang." />
 </div>

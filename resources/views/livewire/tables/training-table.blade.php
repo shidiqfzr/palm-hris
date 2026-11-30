@@ -9,7 +9,7 @@
     $loadingTargets = $this->tableLoadingTargets('detachTraining');
     $columnCount = $this->tableColumnCount();
 @endphp
-<div>
+<div x-data="{ confirmOpen: false, targetId: null, targetLabel: '' }">
     <x-admin.table.card :notice="$tableNotice">
         <x-admin.table.toolbar
             :table-id="$this->getId()"
@@ -107,4 +107,16 @@
 
         <x-admin.table.pagination :paginator="$rows" noun="pelatihan" :per-page-options="$this->perPageOptions()" />
     </x-admin.table.card>
+
+    <x-admin.modal open="confirmOpen" close="confirmOpen = false" tone="danger" title-id="confirm-delete-training-{{ $this->getId() }}" title="Hapus Riwayat Pelatihan" icon="fas fa-triangle-exclamation">
+        <p class="text-sm text-surface-600 leading-relaxed">
+            Apakah Anda yakin ingin menghapus pelatihan <strong class="text-surface-900 font-semibold" x-text="targetLabel"></strong> dari karyawan ini?
+        </p>
+        <p class="text-xs text-danger font-medium">
+            <i class="fas fa-circle-exclamation mr-1" aria-hidden="true"></i> Kepesertaan karyawan pada pelatihan ini akan dilepas.
+        </p>
+        <x-slot:footer>
+            <x-admin.button variant="danger" type="button" icon="fas fa-trash-can" target="detachTraining" @click="$wire.detachTraining(targetId); confirmOpen = false">Ya, Hapus</x-admin.button>
+        </x-slot:footer>
+    </x-admin.modal>
 </div>

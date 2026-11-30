@@ -148,7 +148,7 @@ class ManPowerPlanningTest extends TestCase
     {
         Livewire::actingAs($this->user)
             ->test(ManPowerPlanning::class)
-            ->assertSee('Export Excel')
+            ->assertSee('Ekspor Excel')
             ->assertDontSee('CSV')
             ->assertDontSee('Cetak');
     }
@@ -594,7 +594,7 @@ class ManPowerPlanningTest extends TestCase
             ->assertSee('Rincian Pasokan CKP Internal')
             ->assertSee('Terealisasi melebihi rencana: 2')
             ->assertSee('3 Personil')
-            ->assertSee('Export Excel');
+            ->assertSee('Ekspor Excel');
     }
 
     public function test_supply_and_formula_drawers_share_one_breakdown_card(): void

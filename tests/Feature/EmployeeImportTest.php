@@ -542,7 +542,7 @@ class EmployeeImportTest extends TestCase
             ->get(route('admin.employees.index'));
 
         $response->assertOk();
-        $response->assertSee('Import Selesai dengan Beberapa Catatan');
+        $response->assertSee('Impor Selesai dengan Beberapa Catatan');
         $response->assertSee('13009988');
         $response->assertSee('Format NIK harus berupa 8 digit angka numerik.');
     }
