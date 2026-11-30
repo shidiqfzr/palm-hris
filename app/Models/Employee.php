@@ -341,7 +341,28 @@ class Employee extends Model
 
     public function evaluations()
     {
-        return $this->hasMany(Evaluation::class, 'employee_nik', 'nik');
+        return $this->hasMany(Evaluation::class, 'employee_nik', 'nik')
+            ->orderByDesc('tahun')
+            ->orderByDesc('id');
+    }
+
+    public function latestEvaluation()
+    {
+        return $this->hasOne(Evaluation::class, 'employee_nik', 'nik')
+            ->ofMany(['tahun' => 'max', 'id' => 'max']);
+    }
+
+    public function assessments()
+    {
+        return $this->hasMany(EmployeeAssessment::class, 'employee_nik', 'nik')
+            ->orderByDesc('tanggal_pelaksanaan')
+            ->orderByDesc('id');
+    }
+
+    public function latestAssessment()
+    {
+        return $this->hasOne(EmployeeAssessment::class, 'employee_nik', 'nik')
+            ->ofMany(['tanggal_pelaksanaan' => 'max', 'id' => 'max']);
     }
 
     public function jobHistories()

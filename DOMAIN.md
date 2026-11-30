@@ -45,6 +45,7 @@ Satu konsep memakai satu istilah di seluruh antarmuka, pesan, ekspor, dan dokume
 | Strata | **Karyawan Pimpinan (Karpim)** dan **Karyawan Pelaksana (Karpel)** | Istilah resmi perusahaan; tidak diubah. |
 | Fungsi, regulasi, dan kebijakan | **Kepegawaian** | Tetap dipakai pada nama fungsi dan regulasi, misalnya "Peraturan Kepegawaian" dan `KepegawaianPolicy`. |
 | Nilai status tersimpan | `Calon Pegawai` | Nilai enum pada `status_karyawan`; tidak diubah agar data dan validasi impor tetap sah. |
+| Unggah / unduh data massal | **Impor** dan **Ekspor** | Istilah baku KBBI di seluruh teks antarmuka, tombol, pesan validasi, dan notifikasi (mis. "Impor Excel", "Ekspor Excel", "Riwayat Impor"). Menggantikan ejaan Inggris "Import"/"Export" pada tampilan, sementara identifier kode (`import`, `export`) tetap berbahasa Inggris. |
 
 Aturan: identifier kode (kelas, tabel, kolom, rute, kunci kolom tabel) tidak diubah demi istilah; hanya teks yang terlihat pengguna dan komentar. Istilah baru wajib ditambahkan ke glosarium ini lebih dahulu.
 
@@ -104,21 +105,36 @@ Aturan: identifier kode (kelas, tabel, kolom, rute, kunci kolom tabel) tidak diu
 | `tanggal_berakhir_sanksi` | `date?` | Batas waktu sanksi indisipliner; diterapkan ke profil karyawan saat mutasi diaktivasi. |
 | `cancelled_by` / `alasan_pembatalan` / `deleted_at` | `fk?` / `string?` / `timestamp?` | Jejak audit pembatalan. Riwayat jabatan **tidak pernah dihapus permanen** (soft delete). |
 
-### 2.3 Entitas Evaluasi Kinerja & 9-Box (`Evaluation` / `evaluations`)
+### 2.3 Entitas Evaluasi Kinerja Tahunan (`Evaluation` / `evaluations`) & Riwayat Asesmen (`EmployeeAssessment` / `employee_assessments`)
+
+Penilaian dipisahkan menjadi dua entitas sesuai siklus hidupnya:
+
+1. **Evaluasi Kinerja & 9-Box Tahunan (`evaluations`, unik per `employee_nik` × `tahun`)**:
 
 | Field / Atribut | Tipe Data | Deskripsi |
 |---|---|---|
 | `employee_nik` | `string(8)` | FK ke `employees.nik`. |
-| `skor_smkbk_9box` | `float/decimal` | Skor Sistem Manajemen Kinerja Berbasis Kompetensi (Sumbu X: Performance). |
-| `skor_cli_9box` | `float/decimal` | Skor Capacity / Leadership Index (Sumbu Y: Potential). |
-| `kategori_9box` | `string(100)?` | Kuadran 9-box talent matrix dalam format baku `Box N: Label` dengan N = 1 s.d. 9 (daftar pada §6, `Evaluation::BOX_LABELS`), mis. `Box 9: Star`. Dipilih dari daftar pada formulir dan divalidasi `EvaluationRequest`; aturan mutasi membaca nomor Box (`MutasiPolicy::GOOD_EVALUATION_BOXES`). Nilai bebas lama (mis. `Solid Performer`) tetap tersimpan dan dapat dipertahankan saat penilaian itu diubah, tetapi tidak berlaku untuk penilaian baru. |
-| `nilai_kepemimpinan` | `decimal` | Komponen penilaian pilar kepemimpinan. |
-| `nilai_perilaku_budaya`| `decimal` | Komponen penilaian budaya kerja AKHLAK BUMN. |
-| `nilai_pengalaman_teknis`| `decimal` | Komponen keahlian teknis agro/pabrik/keuangan. |
-| `nilai_tertimbang` | `decimal` | Nilai agregat akhir evaluasi kinerja tahunan. |
-| `lembaga_asesmen` | `string?` | Lembaga penguji eksternal (Assessment Center Holding BUMN). |
-| `tanggal_pelaksanaan_asesmen` | `date?` | Waktu asesmen dilaksanakan. |
-| `expired_asesmen` | `date?` | Tanggal berakhir masa berlaku asesmen (umumnya 2 tahun sejak asesmen). |
+| `tahun` | `smallint` | Tahun periode penilaian (`2015` s.d. `2035`). |
+| `sistem_kinerja` | `string(20)` | Sistem kinerja tahunan: `SMKBK` (2022–2024) atau `APMS` (2025 dst.). |
+| `skor_smkbk_9box` | `decimal(6,2)?` | Skor kinerja tahunan SMK-BK / APMS (rentang `0` s.d. `150`; skor APMS dapat melebihi 100). |
+| `performance_rating` | `string(50)?` | Rating kinerja tahunan (`Outstanding`, `Above Target`, `On Target`, `Below Target`, `Poor`, atau skala historis `Very Good`–`Very Poor`). |
+| `skor_cli_9box` | `decimal(5,2)?` | Skor Capacity / Leadership Index (`0` s.d. `100`, Sumbu Y: Potential). |
+| `kategori_9box` | `string(100)?` | Kuadran 9-Box resmi Holding Perkebunan (`Evaluation::BOX_CATEGORIES`, §6): `High Potential`, `Promotable 1`, `Promotable 2`, `Promotable 3`, `Promotable 4`, `Solid Contributor`, `Sleeping Tiger`, `Unfit`. |
+| `bidang_tugas` | `string?` | Kode bidang fungsional (`KEU`, `TAN`, `TEK`, `UMU`). Diturunkan otomatis dari jabatan pada Master Formasi (`ManPowerPlanningService::determineBidang`) sebagai snapshot periode evaluasi, bukan input manual. |
+| `keterangan` | `text?` | Catatan penilaian (opsional). |
+
+2. **Riwayat Asesmen Kompetensi (`employee_assessments`, periodik berlaku 3 tahun)**:
+
+| Field / Atribut | Tipe Data | Deskripsi |
+|---|---|---|
+| `employee_nik` | `string(8)` | FK ke `employees.nik`. |
+| `tanggal_pelaksanaan` | `date?` | Tanggal asesmen dilaksanakan. |
+| `expired_at` | `date?` | Tanggal berakhir masa berlaku asesmen (bawaan otomatis `+3 tahun` sejak `tanggal_pelaksanaan`). |
+| `skor` | `decimal(5,2)?` | Skor hasil asesmen kompetensi (`0` s.d. `5`). |
+| `kategori_hasil` | `string(100)?` | Kategori hasil asesmen baku (`EmployeeAssessment::KATEGORI_HASIL_OPTIONS`), mis. `Disarankan`, `Disarankan Dengan Pengembangan`, `Masih Dapat Disarankan`, `Tidak Disarankan`, `Ready to the Job Target`, `Qualified`, dll. |
+| `keterangan_kompetensi` | `string(100)?` | Cakupan asesmen, mis. `14 Kompetensi`, `Psikotes`, `Asesmen Kompetensi 2026`. |
+| `lembaga_asesmen` | `string(255)?` | Lembaga penguji eksternal (bawaan: Assessment Center Holding Perkebunan). |
+| `keterangan` | `text?` | Catatan tambahan asesmen (opsional). |
 
 ### 2.4 Entitas Pelatihan & Sertifikasi (`Training` / `trainings` & `employee_training`)
 
@@ -402,8 +418,8 @@ Klasifikasi bidang ditentukan secara deterministik oleh `ManPowerPlanningService
    - Aktivasi manual satu mutasi hanya mengaktifkan baris tersebut beserta anggota `batch_id`-nya; mutasi terjadwal lain tidak ikut teraktivasi.
    - Pembatalan dilakukan dengan soft delete yang mencatat `cancelled_by` dan `alasan_pembatalan`.
 5. **Jalur Karir & Promosi**:
-   - **RM-3 $\rightarrow$ RM-2**: Syarat minimal Golongan `IIIC` atau masa dinas Asisten $\ge 4$ tahun dengan evaluasi kinerja minimal kategori "Baik".
-   - **RM-2 $\rightarrow$ RM-1**: Syarat minimal Golongan `IIID` / `IVA` dan telah menjabat Askep/Kasubag minimal 3 tahun. (Kriteria sertifikat asesmen holding ditangguhkan).
+   - **RM-3 $\rightarrow$ RM-2**: Syarat minimal Golongan `IIIC` atau masa dinas Asisten $\ge 4$ tahun dengan evaluasi kinerja terbaru memenuhi minimal kategori "Baik": `skor_smkbk_9box` $\ge 75$, ATAU `performance_rating` $\in$ (`Outstanding`, `Above Target`, `On Target`, `Very Good`, `Good`), ATAU `kategori_9box` $\in$ (`High Potential`, `Promotable 1`–`4`, `Solid Contributor`).
+   - **RM-2 $\rightarrow$ RM-1**: Syarat minimal Golongan `IIID` / `IVA` dan telah menjabat Askep/Kasubag minimal 3 tahun. Status masa berlaku asesmen ditampilkan sebagai informasi pada Profil Talenta tanpa memblokir transaksi.
 6. **Usulan Mutasi Berantai: Draf & Persetujuan Empat Mata** (`ChainProposalService`, tabel `mutasi_chain_proposals` + `mutasi_chain_proposal_events`):
    - **Draf**: penyusun dapat menyimpan rantai kapan saja tanpa validasi kelengkapan. Yang disimpan hanya isian admin per peserta (`ChainProposalService::INPUT_FIELDS`: NIK, jenis, unit/formasi tujuan, status, golongan/job grade baru, catatan, bukti dispensasi Direksi) dan header SK, terenkripsi saat disimpan. Penghuni formasi, masa dinas, dan kelayakan promosi **selalu dihitung ulang** setiap kali draf dibuka, sehingga draf lama tidak membawa hasil analisis basi. Draf hanya terlihat dan dapat diubah oleh penyusunnya; draf yang belum pernah diajukan boleh dihapus.
    - **Kebijakan persetujuan** (`config/hris.php` → `mutasi_chain.require_approval`, env `HRIS_MUTASI_CHAIN_REQUIRE_APPROVAL`, bawaan nonaktif). Aktif: penyusun mengajukan setelah seluruh pemeriksaan SK lolos; usulan dikunci dan diberi sidik jari SHA-256 atas header + isian; admin **lain** yang berhak `mutasi.approve` menyetujui (SK langsung terbit lewat `processChainMutasi`, divalidasi ulang di transaksinya) atau mengembalikan dengan alasan (min. 10 karakter). Yang disetujui adalah yang diajukan: sidik jari harus tetap sama. Penyusun dapat menarik usulan selama belum diputuskan. Usulan yang tidak diputuskan dalam `approval_ttl_days` (bawaan 7) kedaluwarsa (`hris:expire-mutasi-proposals`, harian). Nonaktif: admin yang berhak `mutasi.approve` menerbitkan SK langsung; draf asalnya ditutup sebagai "SK Diterbitkan" dalam transaksi yang sama.
@@ -443,30 +459,20 @@ Bezetting adalah daftar personil Karyawan Pimpinan per bulan (satu baris per kar
 
 ## 6. Manajemen Kinerja & Matriks Talenta (9-Box Grid)
 
-Pemetaan talenta merujuk pada standar Kementerian BUMN & Holding Perkebunan menggunakan Matriks 9-Box:
+Pemetaan talenta merujuk pada standar Kementerian BUMN & Holding Perkebunan (PTPN IV) menggunakan taksonomi Matriks 9-Box resmi (`Evaluation::BOX_CATEGORIES`):
 
-```
-POTENSI (CLI)
-  ▲
-  │ [Box 7: Diamond]      [Box 8: High Potential]  [Box 9: Star]
-H │ Potensi Tinggi /      Potensi Tinggi /         Potensi Tinggi /
-  │ Kinerja Rendah        Kinerja Sedang           Kinerja Tinggi
-  │ ─────────────────────────────────────────────────────────────
-  │ [Box 4: Dilemma]      [Box 5: Core Talent]     [Box 6: High Performer]
-M │ Potensi Sedang /      Potensi Sedang /         Potensi Sedang /
-  │ Kinerja Rendah        Kinerja Sedang           Kinerja Tinggi
-  │ ─────────────────────────────────────────────────────────────
-  │ [Box 1: Risk]         [Box 2: Effective]       [Box 3: Specialist]
-L │ Potensi Rendah /      Potensi Rendah /         Potensi Rendah /
-  │ Kinerja Rendah        Kinerja Sedang           Kinerja Tinggi
-  └─────────────────────────────────────────────────────────────► KINERJA (SMKBK)
-               LOW (L)           MEDIUM (M)             HIGH (H)
-```
-
-- **Sumbu X**: Kinerja individual berdasarkan SMKBK (Key Performance Indicators tahunan).
-- **Sumbu Y**: Potensi & kapabilitas kepemimpinan berdasarkan Capacity & Leadership Index (CLI).
-- **Penomoran Box**: dihitung dari kiri-bawah ke kanan-atas; baris naik menurut potensi (CLI), kolom naik menurut kinerja (SMK-BK). Nilai tersimpan berformat `Box N: Label` (Risk, Effective, Specialist, Dilemma, Core Talent, High Performer, Diamond, High Potential, Star) dan artinya diturunkan dari posisi N pada matriks (`Evaluation::boxMeaning()`), bukan ditulis dua kali. Sistem belum menurunkan Box dari skor karena ambang Rendah/Sedang/Tinggi pada skor SMK-BK dan CLI belum ditetapkan di dokumen ini; Box dipilih dari hasil asesmen resmi sampai ambang itu ditetapkan.
-- **Asesmen Eksternal**: Karyawan di Box 8 & Box 9 adalah kandidat utama suksesi RM-1 dan RM-2, dengan syarat `expired_asesmen` belum kedaluwarsa.
+- **Sumbu X**: Kinerja individual tahunan berdasarkan **SMK-BK** (2022–2024) atau **APMS** (2025 dst.), dengan rentang skor `0–150` dan **Performance Rating** (`Outstanding`, `Above Target`, `On Target`, `Below Target`, `Poor`).
+- **Sumbu Y**: Potensi & kapabilitas kepemimpinan berdasarkan **Capacity & Leadership Index (CLI)** (`0–100`).
+- **Taksonomi Kategori 9-Box**:
+  1. `High Potential` — Potensi Tinggi, Kinerja Tinggi (prioritas suksesi utama).
+  2. `Promotable 1` — Siap Promosi Prioritas 1.
+  3. `Promotable 2` — Siap Promosi Prioritas 2.
+  4. `Promotable 3` — Siap Promosi / Pengembangan 3.
+  5. `Promotable 4` — Pengembangan Terarah 4.
+  6. `Solid Contributor` — Kinerja Baik, Kontributor Andal.
+  7. `Sleeping Tiger` — Potensi Tinggi, Kinerja Perlu Dorongan (perlu pembinaan).
+  8. `Unfit` — Perlu Pembinaan Khusus.
+- **Asesmen Kompetensi Eksternal**: Disimpan terpisah pada `employee_assessments` dengan skala skor `0–5`, kategori hasil baku (`EmployeeAssessment::KATEGORI_HASIL_OPTIONS`), dan masa berlaku **3 tahun** sejak tanggal pelaksanaan (status: *Aktif*, *Segera Kedaluwarsa* $\le 6$ bulan, dan *Kedaluwarsa*).
 
 ---
 
@@ -612,6 +618,14 @@ Pelanggaran aturan bisnis dilempar sebagai `MutasiRuleViolationException` (pesan
   9. **Jejak dan retensi**: `employee_import_logs` memuat pengaju, penyetuju, waktu, IP, alasan keputusan/pembatalan, dan sidik jari berkas; catatan riwayat penugasan pada impor yang disetujui menyebut pengaju dan penyetuju. Rekaman data sebelum impor dihapus setelah masa pembatalan (UU PDP) oleh `php artisan hris:purge-import-governance` (terjadwal harian), yang juga menandai pengajuan kedaluwarsa.
   10. **Layar riwayat**: `/admin/employees/import/batches` menampilkan tab status, panel baris yang dilewati (alasan dikelompokkan dari ringkasan tersimpan; pesan dengan NIK disamarkan `12****78`), linimasa keputusan, serta pemeriksaan kesiapan pembatalan (`EmployeeImportGovernanceService@rollbackReadiness`). Pembatalan yang menyentuh `typed_confirmation_threshold` (bawaan 50) karyawan atau lebih wajib dikonfirmasi dengan mengetik `BATALKAN`; aturan ini ditegakkan di layanan, bukan hanya di antarmuka.
   11. **Pensiun otomatis saat komit**: setelah baris ditulis dan sebelum jejak audit dicatat (masih dalam transaksi atomik yang sama), `EmployeeImportService@retireDueImportedEmployees` memberhentikan karyawan hasil impor yang tanggal pensiun efektifnya sudah tiba (§5.1 butir 4), sehingga arsip Pensiun, daftar aktif, dan kursi formasi langsung konsisten tanpa menunggu `hr:process-retirements`. Agar pembatalan (butir 8) tetap sah, sidik jari pascaimpor diperbarui setelah pemberhentian dan riwayat jabatan yang ditutup direkam pada `jobs`; pembatalan mengembalikan karyawan ke kondisi sebelum impor, termasuk status aktif dan jabatannya yang terbuka. Batasan: mutasi terjadwal yang dibatalkan karena pemberhentian tidak dipulihkan oleh pembatalan impor. Pratinjau (dry-run) belum menampilkan perkiraan jumlah yang akan diberhentikan.
+
+### 9.5a `EvaluationImportService`
+Alur 3-tahap (`Unggah & Panduan Kolom` → `Analisis & Pratinjau Perubahan` → `Konfirmasi & Selesai`) yang seragam dengan Impor Data Karyawan:
+- `preview(UploadedFile $file, ?User $actor)`: mendeteksi Template Baku (2 sheet: `Evaluasi Tahunan` & `Asesmen`) maupun berkas rekap multi-tahun resmi, menganalisis diff per baris (`CREATE` / `UPDATE` / `UNCHANGED`) dan baris terkendala, lalu menyimpan sesi pratinjau terenkripsi (UU PDP) dengan sidik jari SHA-256 berkas.
+- `commit(string $token, ?User $actor)`: menyimpan data dalam satu transaksi `DB::transaction()`, mencatat `evaluation_import_logs` dan `evaluation_import_changes` (snapshot pra-impor terenkripsi dan sidik jari pasca-impor `after_fingerprint`), serta menulis `MasterAuditLog` (`evaluation.imported`) tanpa memuat skor mentah.
+- `rollback(EvaluationImportLog $log, User $actor, string $reason)`: pembatalan atomik dalam `undo_window_days` (bawaan 7 hari) yang menghapus rekaman baru dan memulihkan rekaman terubah beserta audit `evaluation.import_rolled_back`. Pembatalan ditolak seluruhnya apabila ada rekaman yang sudah diubah atau dihapus manual sesudah impor.
+- **Retensi UU PDP**: berkas staging terbengkalai dibersihkan otomatis oleh `hris:purge-import-files`, dan snapshot pra-impor terenkripsi yang melewati masa pembatalan dibersihkan oleh `hris:purge-import-governance`.
+- **Ekspor Excel Penilaian & Asesmen**: `EvaluationIndexTable` (`EvaluationsExport`, 14 kolom) dan `AssessmentIndexTable` (`AssessmentsExport`, 14 kolom) mengikuti pencarian, filter aktif, filter kartu KPI, dan urutan tabel lewat `WithDataTable::export()`, dibatasi izin `export-data`, menetralkan formula lewat `SpreadsheetCell::neutralise()`, mencantumkan metadata dan footer kerahasiaan UU PDP, serta mencatat `data_table.export` pada `master_audit_logs` tanpa menyimpan skor mentah.
 
 ### 9.6 Master Formasi (`App\Services\Formasi\`)
 - `FormasiExcelParser::parse(string $path): array` $\rightarrow$ `['seats' => [...], 'errors' => [...]]`; membaca Excel formasi menjadi kursi per (unit, jabatan), menolak Level RM/Bidang tidak valid, kursi ganda bertentangan, dan jabatan dengan Level RM berbeda antar unit. Tidak mengakses database.

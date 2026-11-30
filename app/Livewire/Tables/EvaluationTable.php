@@ -4,6 +4,7 @@ namespace App\Livewire\Tables;
 
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Evaluation;
+use App\Services\EvaluationService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\QueryPipeline;
 use Illuminate\Contracts\View\View;
@@ -12,15 +13,20 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * Evaluation (assessment and 9-box) history of one employee, embedded on the employee profile page.
+ * Annual performance evaluation & 9-box history of one employee, embedded on the employee profile page.
  */
 class EvaluationTable extends Component
 {
     use WithDataTable;
 
-    /** NIK of the profiled employee; locked so the client cannot read another employee's scores. */
     #[Locked]
     public string $employeeId;
+
+    /** Admin-only embedded table: Livewire updates bypass route middleware, so enforce admin role on every request. */
+    public function boot(): void
+    {
+        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+    }
 
     public function mount(string $employeeId): void
     {
@@ -30,7 +36,7 @@ class EvaluationTable extends Component
     public function deleteRow(int $id): void
     {
         $record = Evaluation::where('employee_nik', $this->employeeId)->findOrFail($id);
-        $record->delete();
+        app(EvaluationService::class)->processDestroy($record, 'Penghapusan evaluasi melalui profil karyawan');
 
         session()->flash('message', 'Data evaluasi berhasil dihapus.');
     }
@@ -43,24 +49,25 @@ class EvaluationTable extends Component
     protected function columns(): array
     {
         return [
-            Column::make('tanggal_pelaksanaan_asesmen', 'Periode Asesmen')->sortable(),
-            Column::make('nilai_tertimbang', 'Nilai Tertimbang')->sortable()->mono(),
-            Column::make('kategori_9box', '9-Box Performance')->searchable(),
+            Column::make('tahun', 'Tahun & Sistem')->sortable(),
+            Column::make('skor_smkbk_9box', 'Skor Kinerja & Rating')->sortable()->mono(),
+            Column::make('skor_cli_9box', 'Skor CLI')->sortable()->mono(),
+            Column::make('kategori_9box', 'Kategori 9-Box')->searchable(
+                fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['kategori_9box', 'performance_rating'], $term)
+            ),
             Column::make('bidang_tugas', 'Bidang Tugas')->sortable()->searchable(),
-            // One visible column shows both the assessing institution and the assessment category.
-            Column::make('lembaga_asesmen', 'Lembaga & Tanggal')->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['lembaga_asesmen', 'kategori_asesmen'], $term)),
             Column::make('aksi', 'Aksi')->align('center'),
         ];
     }
 
     protected function defaultSort(): array
     {
-        return ['tanggal_pelaksanaan_asesmen', 'desc'];
+        return ['tahun', 'desc'];
     }
 
     protected function tableLabel(): string
     {
-        return 'Riwayat Evaluasi';
+        return 'Riwayat Evaluasi Tahunan';
     }
 
     protected function exportName(): ?string

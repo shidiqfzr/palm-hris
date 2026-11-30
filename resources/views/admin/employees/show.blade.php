@@ -484,8 +484,8 @@
                 <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs p-6 sm:p-8 space-y-6">
                     <div class="flex items-center justify-between border-b border-surface-100 pb-4">
                         <div>
-                            <h3 class="text-base font-bold text-surface-900">Hasil Evaluasi Kinerja Terakhir</h3>
-                            <p class="text-xs text-surface-500 mt-0.5">Ringkasan matriks kinerja dan asesmen kompetensi talenta</p>
+                            <h3 class="text-base font-bold text-surface-900">Hasil Evaluasi Kinerja Terakhir (Tahun {{ $ev->tahun }})</h3>
+                            <p class="text-xs text-surface-500 mt-0.5">Ringkasan capaian kinerja tahunan dan pemetaan matriks talenta 9-Box</p>
                         </div>
                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-primary-50 text-primary-800 border border-primary-200">
                             {{ $evaluations->total() }} Periode Penilaian
@@ -494,27 +494,28 @@
 
                     <!-- Modern Score Cards -->
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <!-- Nilai Tertimbang -->
-                        <div class="p-5 rounded-2xl bg-primary-50/60 border border-primary-200/80 space-y-3">
+                        <!-- Skor Kinerja -->
+                        <div class="p-5 rounded-2xl bg-primary-50/60 border border-primary-200/80 space-y-2">
                             <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-primary-800 uppercase tracking-wider">Nilai Tertimbang</span>
+                                <span class="text-xs font-bold text-primary-800 uppercase tracking-wider">
+                                    Skor {{ $ev->sistem_kinerja === 'APMS' ? 'APMS' : 'SMK-BK' }}
+                                </span>
                                 <div class="w-8 h-8 rounded-xl bg-primary-600 text-white flex items-center justify-center text-xs">
-                                    <i class="fas fa-balance-scale" aria-hidden="true"></i>
+                                    <i class="fas fa-chart-line" aria-hidden="true"></i>
                                 </div>
                             </div>
                             <div class="flex items-baseline gap-2">
                                 <span class="text-3xl font-extrabold text-primary-950 font-mono">
-                                    {{ number_format($ev->nilai_tertimbang ?? 0, 1) }}
+                                    {{ is_null($ev->skor_smkbk_9box) ? '-' : number_format($ev->skor_smkbk_9box, 2) }}
                                 </span>
-                                <span class="text-xs font-semibold text-primary-700">/ 100</span>
                             </div>
-                            <div class="w-full bg-primary-200/60 rounded-full h-1.5 overflow-hidden">
-                                <div class="h-1.5 rounded-full bg-primary-600" style="width: {{ max(0, min(100, (float)($ev->nilai_tertimbang ?? 0))) }}%"></div>
+                            <div class="text-xs font-semibold text-primary-800">
+                                Rating: {{ $ev->performance_rating ?? '-' }}
                             </div>
                         </div>
 
                         <!-- 9-Box Grid Position -->
-                        <div class="p-5 rounded-2xl bg-info-50/60 border border-info-200/80 space-y-3">
+                        <div class="p-5 rounded-2xl bg-info-50/60 border border-info-200/80 space-y-2">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-info-800 uppercase tracking-wider">Kategori 9-Box</span>
                                 <div class="w-8 h-8 rounded-xl bg-info text-white flex items-center justify-center text-xs">
@@ -524,14 +525,13 @@
                             <div class="text-base font-extrabold text-info-800 pt-1">
                                 {{ $ev->kategori_9box ?? 'Belum Dikategorikan' }}
                             </div>
-                            <div class="flex items-center justify-between text-xs text-info-800 font-medium pt-1">
-                                <span>SMKBK: <strong>{{ number_format($ev->skor_smkbk_9box ?? 0, 1) }}</strong></span>
-                                <span>CLI: <strong>{{ number_format($ev->skor_cli_9box ?? 0, 1) }}</strong></span>
+                            <div class="text-xs text-info-800 font-medium pt-1">
+                                Skor CLI: <strong>{{ is_null($ev->skor_cli_9box) ? '-' : number_format($ev->skor_cli_9box, 2) }}</strong>
                             </div>
                         </div>
 
                         <!-- Bidang Tugas -->
-                        <div class="p-5 rounded-2xl bg-warning-50/60 border border-warning-200/80 space-y-3">
+                        <div class="p-5 rounded-2xl bg-warning-50/60 border border-warning-200/80 space-y-2">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-warning-800 uppercase tracking-wider">Bidang Tugas</span>
                                 <div class="w-8 h-8 rounded-xl bg-warning-700 text-white flex items-center justify-center text-xs">
@@ -539,21 +539,43 @@
                                 </div>
                             </div>
                             <div class="text-base font-extrabold text-warning-800 pt-1 truncate">
-                                {{ $ev->bidang_tugas ?? 'Umum' }}
+                                {{ $ev->bidang_tugas ?? '-' }}
                             </div>
                             <div class="text-xs text-warning-800 font-medium pt-1">
-                                Lembaga: <strong>{{ $ev->lembaga_asesmen ?? 'Internal PTPN' }}</strong>
+                                Tahun Evaluasi: <strong>{{ $ev->tahun }}</strong>
                             </div>
                         </div>
                     </div>
 
                     <!-- Evaluation Table -->
                     <div class="pt-4 border-t border-surface-100">
-                        <h4 class="text-xs font-bold text-surface-500 uppercase tracking-wider mb-3">Tabel Histori Penilaian</h4>
+                        <h4 class="text-xs font-bold text-surface-500 uppercase tracking-wider mb-3">Tabel Histori Evaluasi Tahunan</h4>
                         @livewire('tables.evaluation-table', ['employeeId' => $employee->nik], key('riwayat-evaluasi-' . $employee->nik))
                     </div>
                 </div>
             @endif
+        @endisset
+
+        <!-- 4.2 Competency Assessments Section -->
+        @isset($assessments)
+            <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs p-6 sm:p-8 space-y-6">
+                <div class="flex items-center justify-between border-b border-surface-100 pb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-surface-900">Riwayat Asesmen Kompetensi</h3>
+                        <p class="text-xs text-surface-500 mt-0.5">Rekam jejak asesmen eksternal dan status masa berlaku (3 tahun)</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-surface-100 text-surface-700 border border-surface-200">
+                            {{ $assessments->total() }} Asesmen
+                        </span>
+                        <x-admin.button href="{{ route('admin.assessments.create', $employee->nik) }}" variant="secondary" size="sm" icon="fas fa-plus">
+                            Tambah Asesmen
+                        </x-admin.button>
+                    </div>
+                </div>
+
+                @livewire('tables.assessment-table', ['employeeId' => $employee->nik], key('riwayat-asesmen-' . $employee->nik))
+            </div>
         @endisset
 
         <!-- 4.2 Training History Livewire Section -->

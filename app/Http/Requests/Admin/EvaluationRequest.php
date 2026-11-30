@@ -7,8 +7,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Validasi tunggal untuk simpan dan ubah Penilaian Karyawan (DOMAIN.md §2.3 dan §6).
- * Rentang nilai mengikuti isian pada formulir; kolom desimal basis data adalah (5,2).
+ * Validasi tunggal untuk simpan dan ubah Evaluasi Kinerja & 9-Box Tahunan (DOMAIN.md §2.3 dan §6).
+ * Bidang Tugas diturunkan otomatis dari Master Formasi jabatan karyawan (DOMAIN.md §3.6 & §4.3).
  */
 class EvaluationRequest extends FormRequest
 {
@@ -22,25 +22,24 @@ class EvaluationRequest extends FormRequest
      */
     public function rules(): array
     {
-        // Pada perubahan, kategori lama yang tersimpan sebelum daftar baku berlaku tetap boleh dipertahankan.
         $current = $this->route('evaluation');
         $current = $current instanceof Evaluation ? $current : null;
+        $nik = $current?->employee_nik ?? $this->input('employee_nik');
 
         $rules = [
-            'nilai_kepemimpinan' => ['nullable', 'numeric', 'between:0,'.Evaluation::NILAI_MAX],
-            'nilai_perilaku_budaya' => ['nullable', 'numeric', 'between:0,'.Evaluation::NILAI_MAX],
-            'nilai_pengalaman_teknis' => ['nullable', 'numeric', 'between:0,'.Evaluation::NILAI_MAX],
-            'nilai_kematangan_pribadi' => ['nullable', 'numeric', 'between:0,'.Evaluation::NILAI_MAX],
-            'skor_smkbk_9box' => ['nullable', 'numeric', 'between:0,'.Evaluation::SKOR_MAX],
-            'skor_cli_9box' => ['nullable', 'numeric', 'between:0,'.Evaluation::SKOR_MAX],
+            'tahun' => [
+                'required',
+                'integer',
+                'between:'.Evaluation::TAHUN_MIN.','.Evaluation::TAHUN_MAX,
+                Rule::unique('evaluations', 'tahun')
+                    ->where(fn ($query) => $query->where('employee_nik', $nik))
+                    ->ignore($current?->id),
+            ],
+            'sistem_kinerja' => ['required', 'string', Rule::in(array_keys(Evaluation::SISTEM_KINERJA))],
+            'skor_smkbk_9box' => ['nullable', 'numeric', 'between:0,'.Evaluation::SKOR_KINERJA_MAX],
+            'performance_rating' => ['nullable', 'string', Rule::in(array_keys(Evaluation::ratingOptions($current?->performance_rating)))],
+            'skor_cli_9box' => ['nullable', 'numeric', 'between:0,'.Evaluation::SKOR_CLI_MAX],
             'kategori_9box' => ['nullable', 'string', Rule::in(array_keys(Evaluation::boxOptions($current?->kategori_9box)))],
-            'bidang_tugas' => ['nullable', 'string', 'max:255'],
-            'lembaga_asesmen' => ['nullable', 'string', 'max:255'],
-            'tanggal_pelaksanaan_asesmen' => ['nullable', 'date'],
-            'hasil_skor_asesmen' => ['nullable', 'numeric', 'between:0,'.Evaluation::NILAI_MAX],
-            'kategori_asesmen' => ['nullable', 'string', 'max:255'],
-            'keterangan_asesmen' => ['nullable', 'string', 'max:255'],
-            'expired_asesmen' => ['nullable', 'date', 'after_or_equal:tanggal_pelaksanaan_asesmen'],
             'keterangan' => ['nullable', 'string', 'max:5000'],
         ];
 
@@ -59,21 +58,13 @@ class EvaluationRequest extends FormRequest
     {
         return [
             'employee_nik' => 'Nomor Induk Karyawan',
-            'nilai_kepemimpinan' => 'Nilai Kepemimpinan',
-            'nilai_perilaku_budaya' => 'Nilai Perilaku Budaya',
-            'nilai_pengalaman_teknis' => 'Nilai Pengalaman Teknis',
-            'nilai_kematangan_pribadi' => 'Nilai Kematangan Pribadi',
-            'skor_smkbk_9box' => 'Skor SMK-BK',
+            'tahun' => 'Tahun Penilaian',
+            'sistem_kinerja' => 'Sistem Kinerja',
+            'skor_smkbk_9box' => 'Skor Kinerja',
+            'performance_rating' => 'Performance Rating',
             'skor_cli_9box' => 'Skor CLI',
             'kategori_9box' => 'Kategori 9-Box',
-            'bidang_tugas' => 'Bidang Tugas',
-            'lembaga_asesmen' => 'Lembaga Asesmen',
-            'tanggal_pelaksanaan_asesmen' => 'Tanggal Pelaksanaan Asesmen',
-            'hasil_skor_asesmen' => 'Hasil Skor Asesmen',
-            'kategori_asesmen' => 'Kategori Asesmen',
-            'keterangan_asesmen' => 'Keterangan Asesmen',
-            'expired_asesmen' => 'Masa Berlaku Asesmen',
-            'keterangan' => 'Keterangan',
+            'keterangan' => 'Catatan Penilaian',
         ];
     }
 
@@ -86,12 +77,16 @@ class EvaluationRequest extends FormRequest
             'employee_nik.required' => 'Karyawan yang dinilai wajib dipilih.',
             'employee_nik.regex' => 'Nomor Induk Karyawan harus terdiri dari 8 digit angka.',
             'employee_nik.exists' => 'Karyawan yang dipilih tidak terdaftar.',
-            'kategori_9box.in' => 'Kategori 9-Box harus dipilih dari sembilan kuadran yang tersedia.',
+            'tahun.required' => 'Tahun penilaian wajib diisi.',
+            'tahun.unique' => 'Evaluasi untuk karyawan dan tahun tersebut sudah tercatat.',
+            'sistem_kinerja.in' => 'Sistem Kinerja harus SMK-BK atau APMS.',
+            'kategori_9box.in' => 'Kategori 9-Box harus dipilih dari daftar resmi.',
+            'performance_rating.in' => 'Performance Rating harus dipilih dari daftar resmi.',
             'numeric' => ':attribute harus berupa angka.',
-            'date' => ':attribute harus berupa tanggal yang valid.',
-            'expired_asesmen.after_or_equal' => 'Masa Berlaku Asesmen tidak boleh lebih awal dari Tanggal Pelaksanaan Asesmen.',
+            'integer' => ':attribute harus berupa bilangan bulat.',
             'between' => [
                 'numeric' => ':attribute harus berada pada rentang :min sampai :max.',
+                'integer' => ':attribute harus berada pada rentang :min sampai :max.',
             ],
             'max' => [
                 'string' => ':attribute tidak boleh lebih dari :max karakter.',

@@ -184,7 +184,8 @@ class EmployeeController extends Controller
 
         $histories = $employee->jobHistories()->paginate((int) config('hris.pagination.default'));
         $trainings = $employee->trainings()->paginate((int) config('hris.pagination.default'));
-        $evaluations = $employee->evaluations()->latest()->paginate((int) config('hris.pagination.default'));
+        $evaluations = $employee->evaluations()->orderByDesc('tahun')->orderByDesc('id')->paginate((int) config('hris.pagination.default'));
+        $assessments = $employee->assessments()->orderByDesc('tanggal_pelaksanaan')->orderByDesc('id')->paginate((int) config('hris.pagination.default'));
 
         // Dampak pemberhentian yang ditampilkan pada modal sebelum eksekusi (DESIGN.md §7.2).
         // Pemberhentian berlaku seketika, jadi tanggal bawaan tidak pernah melewati hari ini.
@@ -197,7 +198,7 @@ class EmployeeController extends Controller
             'today' => $today,
         ];
 
-        return view('admin.employees.show', compact('employee', 'histories', 'trainings', 'evaluations', 'separationImpact'));
+        return view('admin.employees.show', compact('employee', 'histories', 'trainings', 'evaluations', 'assessments', 'separationImpact'));
     }
 
     /**
