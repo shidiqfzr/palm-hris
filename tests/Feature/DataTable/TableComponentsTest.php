@@ -97,10 +97,14 @@ class TableComponentsTest extends TestCase
 
     public function test_toolbar_without_filters_shows_only_search(): void
     {
-        Livewire::test(TrainingTable::class, ['employeeId' => '12345678'])
+        $component = Livewire::test(TrainingTable::class, ['employeeId' => '12345678']);
+        $panel = $component->id().'-filter-panel';
+
+        $component
             ->assertSeeHtml('wire:model.live.debounce.300ms="search"')
-            ->assertDontSeeHtml('aria-controls=')
-            ->assertDontSeeHtml('-filter-panel')
+            ->assertDontSee('Filter Lanjutan')
+            ->assertDontSeeHtml('aria-controls="'.$panel.'"')
+            ->assertDontSeeHtml($panel)
             ->assertDontSeeHtml('data-filter-count');
     }
 
@@ -152,7 +156,9 @@ class TableComponentsTest extends TestCase
 
     public function test_controlless_filter_shows_as_a_chip_but_has_no_field(): void
     {
-        $html = Livewire::test(FixtureTableControlless::class)->assertDontSeeHtml('aria-controls=')->set('bidang', 'KEU')->html();
+        $component = Livewire::test(FixtureTableControlless::class);
+        $panel = $component->id().'-filter-panel';
+        $html = $component->assertDontSeeHtml('aria-controls="'.$panel.'"')->set('bidang', 'KEU')->html();
 
         $this->assertStringContainsString('Filter Aktif:', $html);
         $this->assertStringContainsString('Bidang: KEU', $this->plainText($html));

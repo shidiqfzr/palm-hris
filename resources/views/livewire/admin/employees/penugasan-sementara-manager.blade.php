@@ -58,38 +58,55 @@
             <!-- Status Penugasan -->
             <div>
                 <label for="penugasan-status-{{ $this->getId() }}" class="block text-xs font-semibold text-surface-700 mb-1.5">Jenis Penugasan <span class="text-danger">*</span></label>
-                <select id="penugasan-status-{{ $this->getId() }}" wire:model="statusPenugasan" required
-                    class="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-sm text-surface-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus:border-primary-600 transition">
-                    <option value="Plt">Pelaksana Tugas (Plt)</option>
-                    <option value="Pejabat Sementara (Pjs)">Pejabat Sementara (Pjs)</option>
-                    <option value="Diperbantukan">Diperbantukan / BKO</option>
-                </select>
+                <x-admin.listbox
+                    :id="'penugasan-status-'.$this->getId()"
+                    label="Jenis Penugasan"
+                    model="statusPenugasan"
+                    :live="false"
+                    :value="$statusPenugasan"
+                    :options="[
+                        'Plt' => 'Pelaksana Tugas (Plt)',
+                        'Pejabat Sementara (Pjs)' => 'Pejabat Sementara (Pjs)',
+                        'Diperbantukan' => 'Diperbantukan / BKO',
+                    ]"
+                    required
+                    :invalid="$errors->has('statusPenugasan')"
+                />
                 @error('statusPenugasan') <span class="text-danger-700 text-xs mt-1 block">{{ $message }}</span> @enderror
             </div>
 
             <!-- Unit Kerja -->
             <div>
                 <label for="penugasan-unit-{{ $this->getId() }}" class="block text-xs font-semibold text-surface-700 mb-1.5">Unit Kerja Tujuan <span class="text-danger">*</span></label>
-                <select id="penugasan-unit-{{ $this->getId() }}" wire:model.live="unitKerja" required
-                    class="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-sm text-surface-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus:border-primary-600 transition">
-                    <option value="">-- Pilih Unit Kerja --</option>
-                    @foreach($units as $u)
-                        <option value="{{ $u->nama }}">{{ $u->nama }}</option>
-                    @endforeach
-                </select>
+                <x-admin.listbox
+                    :id="'penugasan-unit-'.$this->getId()"
+                    label="Unit Kerja Tujuan"
+                    model="unitKerja"
+                    :live="true"
+                    :value="$unitKerja"
+                    placeholder="-- Pilih Unit Kerja --"
+                    :options="collect($units)->mapWithKeys(fn ($u) => [$u->nama => $u->nama])->all()"
+                    required
+                    :invalid="$errors->has('unitKerja')"
+                />
                 @error('unitKerja') <span class="text-danger-700 text-xs mt-1 block">{{ $message }}</span> @enderror
             </div>
 
             <!-- Jabatan -->
             <div>
                 <label for="penugasan-jabatan-{{ $this->getId() }}" class="block text-xs font-semibold text-surface-700 mb-1.5">Jabatan Tujuan <span class="text-danger">*</span></label>
-                <select id="penugasan-jabatan-{{ $this->getId() }}" wire:model="jabatan" required @if(empty($positions)) disabled @endif
-                    class="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-sm text-surface-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus:border-primary-600 disabled:bg-surface-100 disabled:text-surface-400 disabled:cursor-not-allowed transition">
-                    <option value="">-- Pilih Jabatan --</option>
-                    @foreach($positions as $p)
-                        <option value="{{ $p->nama }}">{{ $p->nama }}</option>
-                    @endforeach
-                </select>
+                <x-admin.listbox
+                    :id="'penugasan-jabatan-'.$this->getId()"
+                    label="Jabatan Tujuan"
+                    model="jabatan"
+                    :live="false"
+                    :value="$jabatan"
+                    placeholder="-- Pilih Jabatan --"
+                    :options="collect($positions)->mapWithKeys(fn ($p) => [$p->nama => $p->nama])->all()"
+                    :disabled="empty($positions)"
+                    required
+                    :invalid="$errors->has('jabatan')"
+                />
                 @error('jabatan') <span class="text-danger-700 text-xs mt-1 block">{{ $message }}</span> @enderror
             </div>
 

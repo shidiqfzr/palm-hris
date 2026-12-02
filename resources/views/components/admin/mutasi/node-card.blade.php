@@ -131,43 +131,39 @@
             <!-- Jenis Mutasi & Status Jabatan -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                    <label for="node-jenis-{{ $index }}" class="block text-xs font-semibold text-surface-700 mb-1.5">
                         Jenis Mutasi <span class="text-danger font-bold">*</span>
                     </label>
-                    <div class="relative">
-                        <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                            <i class="fas fa-arrows-split-up-and-left text-xs" aria-hidden="true"></i>
-                        </div>
-                        <select wire:model.live="nodes.{{ $index }}.jenis_mutasi"
-                            class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-300 bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition appearance-none cursor-pointer">
-                            @foreach (\App\Models\JobHistory::MUTASI_TYPES as $type)
-                                <option value="{{ $type }}">{{ \App\Models\JobHistory::labelFor($type) }}</option>
-                            @endforeach
-                        </select>
-                        <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                            <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                        </div>
-                    </div>
+                    <x-admin.listbox
+                        :id="'node-jenis-'.$index"
+                        label="Jenis Mutasi"
+                        :model="'nodes.'.$index.'.jenis_mutasi'"
+                        :value="$node['jenis_mutasi'] ?? 'MUTASI_UNIT'"
+                        :options="collect(\App\Models\JobHistory::MUTASI_TYPES)->mapWithKeys(fn ($type) => [$type => \App\Models\JobHistory::labelFor($type)])->all()"
+                        variant="mutasi"
+                        icon="fas fa-arrows-split-up-and-left"
+                        required
+                    />
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                    <label for="node-status-{{ $index }}" class="block text-xs font-semibold text-surface-700 mb-1.5">
                         Status Penugasan <span class="text-danger font-bold">*</span>
                     </label>
-                    <div class="relative">
-                        <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                            <i class="fas fa-user-check text-xs" aria-hidden="true"></i>
-                        </div>
-                        <select wire:model.live="nodes.{{ $index }}.status_jabatan"
-                            class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-300 bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition appearance-none cursor-pointer">
-                            <option value="Definitif">Definitif (Pejabat Tetap)</option>
-                            <option value="Pj">Pj (Pejabat Sementara)</option>
-                            <option value="Plt">Plt (Pelaksana Tugas)</option>
-                        </select>
-                        <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                            <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                        </div>
-                    </div>
+                    <x-admin.listbox
+                        :id="'node-status-'.$index"
+                        label="Status Penugasan"
+                        :model="'nodes.'.$index.'.status_jabatan'"
+                        :value="$node['status_jabatan'] ?? 'Definitif'"
+                        :options="[
+                            'Definitif' => 'Definitif (Pejabat Tetap)',
+                            'Pj' => 'Pj (Pejabat Sementara)',
+                            'Plt' => 'Plt (Pelaksana Tugas)',
+                        ]"
+                        variant="mutasi"
+                        icon="fas fa-user-check"
+                        required
+                    />
                 </div>
             </div>
 
@@ -179,17 +175,14 @@
                         Target Unit Kerja <span class="text-danger font-bold">*</span>
                     </label>
                     @if (empty($node['employee_nik']))
-                        <div class="relative">
-                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-building text-xs" aria-hidden="true"></i>
-                            </div>
-                            <select disabled class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-200 bg-surface-100 text-surface-500 cursor-not-allowed text-xs sm:text-sm font-medium appearance-none">
-                                <option value="">-- Pilih Karyawan Terlebih Dahulu --</option>
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                            </div>
-                        </div>
+                        <x-admin.listbox
+                            :id="'node-unit-placeholder-'.$index"
+                            label="Target Unit Kerja"
+                            placeholder="-- Pilih Karyawan Terlebih Dahulu --"
+                            :disabled="true"
+                            variant="mutasi"
+                            icon="fas fa-building"
+                        />
                         <p class="text-[11px] text-surface-500 mt-1">Pilih karyawan pada slot ini terlebih dahulu.</p>
                     @elseif ($node['jenis_mutasi'] === 'ROTASI')
                         <div class="p-2.5 bg-surface-50 border border-surface-300 rounded-xl flex items-center justify-between text-xs sm:text-sm">
@@ -220,40 +213,37 @@
 
                 <!-- Target Formasi Jabatan (Cascading Dependent) -->
                 <div>
-                    <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                    <label for="node-jabatan-{{ $index }}" class="block text-xs font-semibold text-surface-700 mb-1.5">
                         Target Formasi Jabatan <span class="text-danger font-bold">*</span>
                     </label>
                     @if (empty($node['target_unit_kerja']))
-                        <div class="relative">
-                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-briefcase text-xs" aria-hidden="true"></i>
-                            </div>
-                            <select disabled class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-200 bg-surface-100 text-surface-500 cursor-not-allowed text-xs sm:text-sm font-medium appearance-none">
-                                <option value="">-- Pilih Unit Kerja Terlebih Dahulu --</option>
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                            </div>
-                        </div>
+                        <x-admin.listbox
+                            :id="'node-jabatan-'.$index"
+                            label="Target Formasi Jabatan"
+                            placeholder="-- Pilih Unit Kerja Terlebih Dahulu --"
+                            :disabled="true"
+                            variant="mutasi"
+                            icon="fas fa-briefcase"
+                        />
                         <p class="text-[11px] text-surface-500 mt-1">Pilih Unit Kerja Target terlebih dahulu untuk melihat formasi yang tersedia.</p>
                     @else
-                        <div class="relative">
-                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-primary-600">
-                                <i class="fas fa-briefcase text-xs" aria-hidden="true"></i>
-                            </div>
-                            <select wire:model.live="nodes.{{ $index }}.target_jabatan"
-                                class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-300 bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition appearance-none cursor-pointer">
-                                <option value="">-- Pilih Formasi Jabatan Target --</option>
-                                @forelse ($filteredJobs as $pos)
-                                    <option value="{{ $pos }}">{{ $pos }}</option>
-                                @empty
-                                    <option value="" disabled>-- Tidak Ada Formasi Eselon Sesuai di Unit Ini --</option>
-                                @endforelse
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                            </div>
-                        </div>
+                        @php
+                            $nodeJabatanOptions = empty($filteredJobs)
+                                ? [['value' => '', 'label' => '-- Tidak Ada Formasi Eselon Sesuai di Unit Ini --', 'disabled' => true]]
+                                : collect($filteredJobs)->mapWithKeys(fn ($pos) => [$pos => $pos])->all();
+                        @endphp
+                        <x-admin.listbox
+                            :id="'node-jabatan-'.$index"
+                            label="Target Formasi Jabatan"
+                            :model="'nodes.'.$index.'.target_jabatan'"
+                            :value="$node['target_jabatan'] ?? ''"
+                            placeholder="-- Pilih Formasi Jabatan Target --"
+                            :options="$nodeJabatanOptions"
+                            variant="mutasi"
+                            icon="fas fa-briefcase"
+                            icon-class="text-primary-600"
+                            required
+                        />
                         @if (empty($filteredJobs) && !empty($node['target_unit_kerja']))
                             <div class="mt-1.5 p-2.5 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-[11px] flex items-start gap-2">
                                 <i class="fas fa-circle-exclamation text-warning-700 text-xs shrink-0 mt-0.5" aria-hidden="true"></i>

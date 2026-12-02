@@ -136,19 +136,33 @@
                 <div class="px-5 py-3 border-b border-surface-200 flex flex-wrap items-center gap-4 text-xs">
                     <div class="flex items-center gap-2">
                         <label for="decision-filter" class="font-semibold text-surface-700">Status</label>
-                        <select id="decision-filter" wire:model.live="decisionFilter" class="h-8 py-0 pl-2 pr-7 appearance-none bg-white select-chevron border border-surface-300 rounded-md text-xs text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-100 focus:border-primary-600">
-                            <option value="undecided">Belum diputuskan ({{ $undecidedTotal }})</option>
-                            <option value="decided">Sudah diputuskan ({{ $decidedTotal }})</option>
-                        </select>
+                        <x-admin.listbox
+                            id="decision-filter"
+                            label="Status keputusan"
+                            model="decisionFilter"
+                            :value="$decisionFilter"
+                            :options="[
+                                'undecided' => 'Belum diputuskan ('.$undecidedTotal.')',
+                                'decided' => 'Sudah diputuskan ('.$decidedTotal.')',
+                            ]"
+                            variant="compact"
+                        />
                     </div>
                     <div class="flex items-center gap-2">
                         <label for="kind-filter" class="font-semibold text-surface-700">Jenis</label>
-                        <select id="kind-filter" wire:model.live="kindFilter" class="h-8 py-0 pl-2 pr-7 appearance-none bg-white select-chevron border border-surface-300 rounded-md text-xs text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-100 focus:border-primary-600">
-                            <option value="">Semua ({{ array_sum($blockingCounts) }})</option>
-                            <option value="unit">Unit kerja ({{ $blockingCounts['unit'] ?? 0 }})</option>
-                            <option value="jabatan">Jabatan ({{ $blockingCounts['jabatan'] ?? 0 }})</option>
-                            <option value="status">Frasa status ({{ $blockingCounts['status'] ?? 0 }})</option>
-                        </select>
+                        <x-admin.listbox
+                            id="kind-filter"
+                            label="Jenis nama"
+                            model="kindFilter"
+                            :value="$kindFilter"
+                            :options="[
+                                '' => 'Semua ('.array_sum($blockingCounts).')',
+                                'unit' => 'Unit kerja ('.($blockingCounts['unit'] ?? 0).')',
+                                'jabatan' => 'Jabatan ('.($blockingCounts['jabatan'] ?? 0).')',
+                                'status' => 'Frasa status ('.($blockingCounts['status'] ?? 0).')',
+                            ]"
+                            variant="compact"
+                        />
                     </div>
                 </div>
                 <x-admin.table.guide :guide="\App\Support\BezettingReviewGuide::names()" />

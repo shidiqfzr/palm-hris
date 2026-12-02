@@ -532,6 +532,16 @@ class ViewDesignGuardTest extends TestCase
         );
     }
 
+    public function test_views_never_use_visible_native_select_elements(): void
+    {
+        $violations = $this->tags('select', fn (string $tag) => ! str_contains($tag, 'sr-only'));
+
+        $this->assertNoViolations(
+            $violations,
+            'Dropdown wajib memakai custom listbox bertema hijau (x-admin.listbox, x-admin.filter-select, x-admin.form.select, atau x-admin.searchable-select); elemen <select> native hanya boleh tampil sebagai backing control sr-only (DESIGN.md §3.1, §7.5).'
+        );
+    }
+
     /**
      * @return array<string, string> path relatif => isi view dengan komentar Blade/HTML diganti baris kosong
      */

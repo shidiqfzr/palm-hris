@@ -346,20 +346,23 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label for="formasi-add-rm" class="block text-xs font-bold text-surface-700 mb-1.5">RM Band</label>
-                        <select id="formasi-add-rm" x-model="rm" x-bind:disabled="!!match" class="{{ $fieldClass }} disabled:opacity-60 disabled:cursor-not-allowed">
-                            @foreach ($rmOptions as $option)
-                                <option value="{{ $option['value'] }}">{{ $option['label'] }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.listbox
+                            id="formasi-add-rm"
+                            label="RM Band"
+                            x-model="rm"
+                            disabled-expr="!!match"
+                            :options="$rmOptions"
+                        />
                     </div>
                     <div>
                         <label for="formasi-add-bidang" class="block text-xs font-bold text-surface-700 mb-1.5">Bidang <span class="text-danger-700" aria-hidden="true">*</span></label>
-                        <select id="formasi-add-bidang" x-model="bidang" class="{{ $fieldClass }}">
-                            <option value="">— Pilih bidang —</option>
-                            @foreach ($bidangList as $code => $label)
-                                <option value="{{ $code }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.listbox
+                            id="formasi-add-bidang"
+                            label="Bidang"
+                            x-model="bidang"
+                            placeholder="— Pilih bidang —"
+                            :options="$bidangList"
+                        />
                     </div>
                 </div>
                 <div class="w-1/2 pr-1.5">
@@ -386,12 +389,13 @@
                 <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label for="formasi-edit-bidang" class="block text-xs font-bold text-surface-700 mb-1.5">Bidang</label>
-                                <select id="formasi-edit-bidang" x-model="bidang" class="{{ $fieldClass }}">
-                                    <option value="">—</option>
-                                    @foreach ($bidangList as $code => $label)
-                                        <option value="{{ $code }}">{{ $label }}</option>
-                                    @endforeach
-                                </select>
+                                <x-admin.listbox
+                                    id="formasi-edit-bidang"
+                                    label="Bidang"
+                                    x-model="bidang"
+                                    placeholder="—"
+                                    :options="$bidangList"
+                                />
                             </div>
                             <div>
                                 <label for="formasi-edit-kuota" class="block text-xs font-bold text-surface-700 mb-1.5">Kuota</label>

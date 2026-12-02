@@ -164,21 +164,29 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label for="pool-new-jenis" class="block text-xs font-bold text-surface-700 mb-1.5">Jenis <span class="text-danger-700" aria-hidden="true">*</span></label>
-                        <select id="pool-new-jenis" wire:model="newJenis" aria-required="true" class="{{ $fieldClass }}">
-                            <option value="">— Pilih jenis —</option>
-                            @foreach ($jenisLabels as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.listbox
+                            id="pool-new-jenis"
+                            label="Jenis"
+                            model="newJenis"
+                            :live="false"
+                            :value="$newJenis"
+                            placeholder="— Pilih jenis —"
+                            :options="$jenisLabels"
+                            required
+                        />
                     </div>
                     <div>
                         <label for="pool-new-rm" class="block text-xs font-bold text-surface-700 mb-1.5">RM Band <span class="text-danger-700" aria-hidden="true">*</span></label>
-                        <select id="pool-new-rm" wire:model="newRm" aria-required="true" class="{{ $fieldClass }}">
-                            <option value="">— Pilih RM Band —</option>
-                            @foreach ($rmLevels as $rm)
-                                <option value="{{ $rm }}">{{ $rm }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.listbox
+                            id="pool-new-rm"
+                            label="RM Band"
+                            model="newRm"
+                            :live="false"
+                            :value="$newRm"
+                            placeholder="— Pilih RM Band —"
+                            :options="array_combine($rmLevels, $rmLevels)"
+                            required
+                        />
                     </div>
                 </div>
                 @error('create')
@@ -199,12 +207,16 @@
                 <x-slot:subtitle>{{ $openingPosition->nama }} ({{ $openingPosition->rm_level }})</x-slot:subtitle>
                 <div>
                     <label for="pool-open-unit" class="block text-xs font-bold text-surface-700 mb-1.5">Unit Kerja <span class="text-danger-700" aria-hidden="true">*</span></label>
-                    <select id="pool-open-unit" wire:model="openUnitId" aria-required="true" class="{{ $fieldClass }}">
-                        <option value="">— Pilih unit kerja —</option>
-                        @foreach ($openableUnits as $unit)
-                            <option value="{{ $unit->id }}">{{ $unit->nama }}</option>
-                        @endforeach
-                    </select>
+                    <x-admin.listbox
+                        id="pool-open-unit"
+                        label="Unit Kerja"
+                        model="openUnitId"
+                        :live="false"
+                        :value="$openUnitId"
+                        placeholder="— Pilih unit kerja —"
+                        :options="$openableUnits->pluck('nama', 'id')->all()"
+                        required
+                    />
                     <p class="mt-1.5 text-[11px] text-surface-500">Setelah dibuka, karyawan dapat ditambahkan atau diimpor pada jabatan ini di unit tersebut tanpa menghabiskan kuota formasi.</p>
                 </div>
                 @error('open')

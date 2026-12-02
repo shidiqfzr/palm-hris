@@ -793,8 +793,8 @@ class EmployeeCrudTest extends TestCase
             ->assertSee('id="per-page-evaluasi_page"', false)
             ->assertSee('id="per-page-riwayat_jabatan_page"', false);
 
-        // The four tables (job history, evaluations, assessments, trainings) share one page, so their per-page select ids must not collide.
-        preg_match_all('/\sid="(per-page-[^"]+)"/', $response->getContent(), $matches);
+        // The four tables (job history, evaluations, assessments, trainings) share one page, so their per-page control ids must not collide.
+        preg_match_all('/\sid="(per-page-[^"-]+)"/', $response->getContent(), $matches);
         $this->assertSame(array_unique($matches[1]), $matches[1]);
         $this->assertCount(4, $matches[1]);
     }

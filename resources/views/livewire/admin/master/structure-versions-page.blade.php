@@ -21,18 +21,26 @@
         </div>
     @else
         {{-- Satu kendali waktu: versi dan tanggal saling mengikuti; pembanding memakai pilihan yang sama. --}}
+        @php
+            $versionOptions = [];
+            if ($version === '') {
+                $versionOptions[''] = 'Sebelum SK pertama';
+            }
+            foreach ($versions as $item) {
+                $versionOptions[(string) $item['decree']->id] = $item['decree']->sk_number.' · '.$day($item['from']).' – '.($item['to'] ? $day($item['to']) : 'sekarang').($item['is_current'] ? ' (berlaku sekarang)' : '');
+            }
+        @endphp
         <section class="bg-white rounded-2xl border border-surface-200 shadow-xs p-5" aria-label="Pilih waktu struktur">
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div class="md:col-span-6">
                     <label for="version" class="block text-xs font-bold text-surface-700 mb-1.5">Versi Struktur</label>
-                    <select id="version" wire:model.live="version" class="{{ $selectClass }}">
-                        @if ($version === '')
-                            <option value="">Sebelum SK pertama</option>
-                        @endif
-                        @foreach ($versions as $item)
-                            <option value="{{ $item['decree']->id }}">{{ $item['decree']->sk_number }} · {{ $day($item['from']) }} – {{ $item['to'] ? $day($item['to']) : 'sekarang' }}{{ $item['is_current'] ? ' (berlaku sekarang)' : '' }}</option>
-                        @endforeach
-                    </select>
+                    <x-admin.listbox
+                        id="version"
+                        label="Versi Struktur"
+                        model="version"
+                        :value="$version"
+                        :options="$versionOptions"
+                    />
                     @if (count($versions) === 1)
                         <p class="mt-1 text-[11px] text-surface-600">Baru ada satu versi. Versi berikutnya muncul setelah SK struktur baru diterapkan. <a href="{{ route('admin.master.sk.create') }}" wire:navigate class="font-semibold text-primary-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded">Catat SK dari Holding</a></p>
                     @endif
@@ -42,12 +50,15 @@
                 </div>
                 <div class="md:col-span-3">
                     <label for="compare" class="block text-xs font-bold text-surface-700 mb-1.5">Bandingkan dengan</label>
-                    <select id="compare" wire:model.live="compare" class="{{ $selectClass }}" @disabled($report === null || count($versions) < 2)>
-                        <option value="">Tanpa pembanding</option>
-                        @foreach ($this->compareOptions as $option)
-                            <option value="{{ $option['value'] }}">{{ $option['label'] }}</option>
-                        @endforeach
-                    </select>
+                    <x-admin.listbox
+                        id="compare"
+                        label="Bandingkan dengan"
+                        model="compare"
+                        :value="$compare"
+                        placeholder="Tanpa pembanding"
+                        :options="$this->compareOptions"
+                        :disabled="$report === null || count($versions) < 2"
+                    />
                 </div>
             </div>
 

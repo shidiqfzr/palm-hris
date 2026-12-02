@@ -89,26 +89,32 @@
         <div class="px-5 py-2.5 bg-surface-50 border-b border-surface-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
             <!-- Sisi Kiri: Tahun perencanaan dan tanggal posisi -->
             <div class="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
-                <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-surface-200 text-xs shadow-2xs">
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-surface-200 text-xs shadow-2xs">
                     <i class="fas fa-calendar-alt text-surface-400 text-xs" aria-hidden="true"></i>
-                    <span class="text-surface-500 font-medium">Tahun:</span>
-                    <select wire:model.live="planningYear" class="bg-transparent font-bold text-surface-900 text-xs focus:outline-hidden cursor-pointer">
-                        @foreach($availableYears as $yr)
-                            <option value="{{ $yr }}">{{ $yr }}</option>
-                        @endforeach
-                    </select>
-                </label>
+                    <label for="mpp-planning-year" class="text-surface-500 font-medium">Tahun:</label>
+                    <x-admin.listbox
+                        id="mpp-planning-year"
+                        label="Tahun perencanaan"
+                        model="planningYear"
+                        :value="$planningYear"
+                        :options="array_combine($availableYears, $availableYears)"
+                        variant="inline"
+                    />
+                </div>
 
-                <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-surface-200 text-xs shadow-2xs"
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-surface-200 text-xs shadow-2xs"
                     title="Realisasi dihitung pada akhir bulan ini; Pensiun mencakup bulan berikutnya s.d. Desember tahun depan">
                     <i class="fas fa-calendar-day text-surface-400 text-xs" aria-hidden="true"></i>
-                    <span class="text-surface-500 font-medium">Posisi per:</span>
-                    <select wire:model.live="asOfMonth" class="bg-transparent font-bold text-surface-900 text-xs focus:outline-hidden cursor-pointer">
-                        @foreach($months as $num => $name)
-                            <option value="{{ $num }}">{{ $name }}</option>
-                        @endforeach
-                    </select>
-                </label>
+                    <label for="mpp-as-of-month" class="text-surface-500 font-medium">Posisi per:</label>
+                    <x-admin.listbox
+                        id="mpp-as-of-month"
+                        label="Posisi per bulan"
+                        model="asOfMonth"
+                        :value="$asOfMonth"
+                        :options="$months"
+                        variant="inline"
+                    />
+                </div>
 
                 <span wire:loading.delay wire:target="planningYear,asOfMonth" class="text-[11px] text-surface-500">
                     <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> Menghitung…
