@@ -9,15 +9,29 @@ use Illuminate\Support\Facades\DB;
 
 class AssessmentService
 {
+    public function __construct(
+        private ?EvaluationPositionResolver $positionResolver = null,
+    ) {
+        $this->positionResolver ??= app(EvaluationPositionResolver::class);
+    }
+
     /**
-     * Menyimpan riwayat asesmen baru.
+     * Menyimpan riwayat asesmen baru beserta snapshot jabatan dari Riwayat Karir pada tanggal pelaksanaan.
      * Jika tanggal pelaksanaan terisi dan expired_at kosong, masa berlaku otomatis diisi +3 tahun.
      *
      * @param  array<string, mixed>  $data
      */
     public function processStore(array $data): EmployeeAssessment
     {
+        unset($data['jabatan'], $data['unit_kerja'], $data['rm_level']);
         $data = $this->withDefaultExpiry($data);
+
+        $nik = (string) ($data['employee_nik'] ?? '');
+        $snapshot = $nik !== ''
+            ? $this->positionResolver->resolveForAssessmentDate($nik, $data['tanggal_pelaksanaan'] ?? null)
+            : ['jabatan' => null, 'unit_kerja' => null, 'rm_level' => null];
+
+        $data = array_merge($data, $snapshot);
 
         return DB::transaction(function () use ($data): EmployeeAssessment {
             $assessment = EmployeeAssessment::create($data);
@@ -29,14 +43,31 @@ class AssessmentService
     }
 
     /**
-     * Memperbarui riwayat asesmen.
+     * Memperbarui riwayat asesmen. Snapshot jabatan dipertahankan dan hanya dihitung ulang bila tanggal
+     * pelaksanaan berubah.
      * Skor dan hasil asesmen bersifat rahasia (UU PDP): jejak audit hanya memuat nama kolom yang berubah.
      *
      * @param  array<string, mixed>  $data
      */
     public function processUpdate(EmployeeAssessment $assessment, array $data): bool
     {
+        unset($data['jabatan'], $data['unit_kerja'], $data['rm_level']);
         $data = $this->withDefaultExpiry($data);
+
+        if (array_key_exists('tanggal_pelaksanaan', $data)) {
+            $oldDate = $assessment->tanggal_pelaksanaan?->toDateString();
+            $newDate = ! empty($data['tanggal_pelaksanaan'])
+                ? Carbon::parse((string) $data['tanggal_pelaksanaan'])->toDateString()
+                : null;
+
+            if ($newDate !== $oldDate) {
+                $snapshot = $this->positionResolver->resolveForAssessmentDate(
+                    (string) $assessment->employee_nik,
+                    $newDate,
+                );
+                $data = array_merge($data, $snapshot);
+            }
+        }
 
         return DB::transaction(function () use ($assessment, $data): bool {
             $assessment->fill($data);

@@ -6,7 +6,9 @@ use App\Livewire\Tables\EvaluationTable;
 use App\Models\Employee;
 use App\Models\Evaluation;
 use App\Models\User;
+use App\Support\HrisPermission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -41,6 +43,9 @@ class EvaluationTableTest extends TestCase
                 'skor_cli_9box' => 78,
                 'kategori_9box' => $y === 2025 ? 'High Potential' : 'Solid Contributor',
                 'bidang_tugas' => 'TAN',
+                'jabatan' => $y === 2025 ? 'Askep Tanaman' : 'Asisten Afdeling I',
+                'unit_kerja' => 'Kebun Parindu',
+                'rm_level' => $y === 2025 ? 'RM-2' : 'RM-3',
             ]);
         }
 
@@ -64,6 +69,9 @@ class EvaluationTableTest extends TestCase
             ->assertSet('sortField', 'tahun')
             ->assertSet('sortDirection', 'desc')
             ->assertSee('High Potential')
+            ->assertSee('85,00')
+            ->assertSee('78,00')
+            ->assertDontSee('85.00')
             ->assertDontSee('Unfit');
 
         $this->assertSame(6, $component->instance()->rows->total());
@@ -74,6 +82,9 @@ class EvaluationTableTest extends TestCase
     {
         $component = $this->table()->set('search', 'High Potential');
         $this->assertSame([2025], collect($component->instance()->rows->items())->pluck('tahun')->all());
+
+        $component->set('search', 'Askep Tanaman');
+        $this->assertSame([2025], collect($component->instance()->rows->items())->pluck('tahun')->all());
     }
 
     public function test_row_delete_only_deletes_owned_record_and_writes_audit_log(): void
@@ -81,16 +92,37 @@ class EvaluationTableTest extends TestCase
         $owned = Evaluation::where('employee_nik', $this->employee->nik)->where('tahun', 2025)->firstOrFail();
         $foreign = Evaluation::where('employee_nik', $this->other->nik)->firstOrFail();
 
-        $this->table()->call('deleteRow', $owned->id);
+        $this->table()
+            ->set('deleteReason', 'Data ganda hasil impor evaluasi')
+            ->call('deleteRow', $owned->id)
+            ->assertDispatched('evaluation-row-deleted');
+
         $this->assertNull(Evaluation::find($owned->id));
         $this->assertDatabaseHas('master_audit_logs', [
             'action' => 'evaluation.deleted',
             'entity_type' => 'evaluation',
             'entity_id' => $owned->id,
+            'reason' => 'Data ganda hasil impor evaluasi',
         ]);
 
-        $this->table()->call('deleteRow', $foreign->id)->assertStatus(404);
+        $this->table()
+            ->set('deleteReason', 'Data ganda hasil impor evaluasi')
+            ->call('deleteRow', $foreign->id)
+            ->assertStatus(404);
         $this->assertNotNull(Evaluation::find($foreign->id));
+    }
+
+    public function test_row_delete_requires_valid_reason(): void
+    {
+        $owned = Evaluation::where('employee_nik', $this->employee->nik)->where('tahun', 2025)->firstOrFail();
+
+        $this->table()
+            ->set('deleteReason', 'pendek')
+            ->call('deleteRow', $owned->id)
+            ->assertHasErrors(['deleteReason'])
+            ->assertNotDispatched('evaluation-row-deleted');
+
+        $this->assertNotNull(Evaluation::find($owned->id));
     }
 
     public function test_non_admin_cannot_mount_or_delete_evaluation_table(): void
@@ -99,6 +131,20 @@ class EvaluationTableTest extends TestCase
 
         Livewire::test(EvaluationTable::class, ['employeeId' => $this->employee->nik])
             ->assertForbidden();
+    }
+
+    public function test_delete_requires_penilaian_manage_permission(): void
+    {
+        $owned = Evaluation::where('employee_nik', $this->employee->nik)->where('tahun', 2025)->firstOrFail();
+
+        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
+
+        $this->table()
+            ->set('deleteReason', 'Alasan yang memenuhi batas minimal karakter')
+            ->call('deleteRow', $owned->id)
+            ->assertForbidden();
+
+        $this->assertNotNull(Evaluation::find($owned->id));
     }
 
     public function test_employee_id_cannot_be_changed_from_the_client(): void

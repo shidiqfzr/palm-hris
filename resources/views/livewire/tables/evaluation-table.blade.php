@@ -8,7 +8,7 @@
     $loadingTargets = $this->tableLoadingTargets('deleteRow');
     $columnCount = $this->tableColumnCount();
 @endphp
-<div x-data="{ confirmOpen: false, targetId: null, targetLabel: '' }">
+<div x-data="{ confirmOpen: false, targetId: null, targetLabel: '' }" @evaluation-row-deleted.window="confirmOpen = false">
     <x-admin.table.card :notice="$tableNotice">
         <x-admin.table.toolbar
             :table-id="$this->getId()"
@@ -17,7 +17,7 @@
             :has-active-filters="$this->hasActiveFilters()"
             :search="$search"
             :search-shortcut="null"
-            search-placeholder="Cari kategori 9-box, rating..." />
+            search-placeholder="Cari jabatan, unit, kategori 9-box, rating..." />
         <x-admin.table.header :paginator="$rows" noun="Evaluasi" />
 
         <div class="overflow-x-auto">
@@ -39,16 +39,25 @@
                                 <div class="font-bold font-mono tabular-nums text-surface-900">{{ $evaluation->tahun }}</div>
                                 <span class="text-[11px] text-surface-500">{{ $evaluation->sistem_kinerja === 'APMS' ? 'APMS' : 'SMK-BK' }}</span>
                             </td>
+                            <td class="px-4 py-3 text-surface-700">
+                                @if (filled($evaluation->jabatan) || filled($evaluation->unit_kerja))
+                                    <div>{{ $evaluation->jabatan ?? '–' }}</div>
+                                    <div class="text-[11px] text-surface-500">{{ $evaluation->unit_kerja ?? '–' }}</div>
+                                @else
+                                    <div class="text-surface-400">–</div>
+                                    <div class="text-[11px] italic text-surface-400">Riwayat karir belum tercatat</div>
+                                @endif
+                            </td>
                             <td class="px-4 py-3 whitespace-nowrap">
-                                <div class="font-mono tabular-nums font-bold text-primary-700">
-                                    {{ is_null($evaluation->skor_smkbk_9box) ? '-' : number_format($evaluation->skor_smkbk_9box, 2) }}
+                                <div class="font-mono tabular-nums font-semibold text-surface-900">
+                                    {{ is_null($evaluation->skor_smkbk_9box) ? '–' : number_format($evaluation->skor_smkbk_9box, 2, ',', '.') }}
                                 </div>
                                 @if ($evaluation->performance_rating)
                                     <div class="text-[11px] text-surface-500">{{ $evaluation->performance_rating }}</div>
                                 @endif
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">
-                                {{ is_null($evaluation->skor_cli_9box) ? '-' : number_format($evaluation->skor_cli_9box, 2) }}
+                                {{ is_null($evaluation->skor_cli_9box) ? '–' : number_format($evaluation->skor_cli_9box, 2, ',', '.') }}
                             </td>
                             <td class="px-4 py-3">
                                 @if ($evaluation->kategori_9box)
@@ -56,11 +65,11 @@
                                         {{ $evaluation->kategori_9box }}
                                     </span>
                                 @else
-                                    <span class="text-surface-400">-</span>
+                                    <span class="text-surface-500">–</span>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-surface-700">
-                                {{ $evaluation->bidang_tugas ?? '-' }}
+                                {{ $evaluation->bidang_tugas ?? '–' }}
                             </td>
                             <td class="px-4 py-3 text-center whitespace-nowrap">
                                 @include('admin.employees.partials.evaluation-actions', ['row' => $evaluation])
@@ -82,11 +91,12 @@
         <p class="text-sm text-surface-600 leading-relaxed">
             Apakah Anda yakin ingin menghapus <strong class="text-surface-900 font-semibold" x-text="targetLabel"></strong>?
         </p>
-        <p class="text-xs text-danger font-medium">
+        <p class="text-xs text-danger-700 font-medium">
             <i class="fas fa-circle-exclamation mr-1" aria-hidden="true"></i> Skor kinerja, CLI, dan kategori 9-Box tahun tersebut akan dihapus permanen.
         </p>
+        <x-admin.form.reason-field id="delete-eval-reason-{{ $this->getId() }}" name="deleteReason" wire:model="deleteReason" :native-validation="false" />
         <x-slot:footer>
-            <x-admin.button variant="danger" type="button" icon="fas fa-trash-can" target="deleteRow" @click="$wire.deleteRow(targetId); confirmOpen = false">Ya, Hapus</x-admin.button>
+            <x-admin.button variant="danger" type="button" icon="fas fa-trash-can" target="deleteRow" @click="$wire.deleteRow(targetId)">Ya, Hapus</x-admin.button>
         </x-slot:footer>
     </x-admin.modal>
 </div>

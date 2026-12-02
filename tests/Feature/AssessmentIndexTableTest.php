@@ -55,7 +55,12 @@ class AssessmentIndexTableTest extends TestCase
             'kategori_hasil' => 'Tidak Disarankan',
         ]);
 
-        $component = Livewire::test(AssessmentIndexTable::class);
+        $component = Livewire::test(AssessmentIndexTable::class)
+            ->assertSeeHtml("sortBy('expired_at')")
+            ->assertSee('Masih Berlaku')
+            ->assertSee('Segera Kedaluwarsa')
+            ->assertSee('Kedaluwarsa')
+            ->assertSee('4,20');
 
         $this->assertSame(
             ['total' => 3, 'active' => 1, 'expiring_soon' => 1, 'expired' => 1],
@@ -78,12 +83,21 @@ class AssessmentIndexTableTest extends TestCase
 
     public function test_export_downloads_filtered_assessments_with_formula_guard_and_audit_without_scores(): void
     {
-        $emp = Employee::factory()->create(['nik' => '13008811', 'nama' => 'Asesmen Karyawan']);
+        $emp = Employee::factory()->create([
+            'nik' => '13008811',
+            'nama' => 'Asesmen Karyawan',
+            'jabatan' => 'Manajer Terkini',
+            'unit_kerja' => 'Unit Terkini',
+            'rm_level' => 'RM-1',
+        ]);
 
         $activeAssessment = EmployeeAssessment::create([
             'employee_nik' => $emp->nik,
             'tanggal_pelaksanaan' => '2026-01-15',
             'expired_at' => now()->addYears(2)->toDateString(),
+            'jabatan' => 'Askep Tanaman Historis',
+            'unit_kerja' => 'Kebun Historis',
+            'rm_level' => 'RM-2',
             'skor' => 4.35,
             'kategori_hasil' => 'Disarankan',
             'lembaga_asesmen' => 'LPP Agro',
@@ -117,7 +131,11 @@ class AssessmentIndexTableTest extends TestCase
                 $properties = $export->properties();
 
                 return count($mapped) === 14
+                    && $export->headings()[3] === 'JABATAN (SAAT ASESMEN)'
                     && $mapped[1] === '13008811'
+                    && $mapped[3] === 'Askep Tanaman Historis'
+                    && $mapped[4] === 'Kebun Historis'
+                    && $mapped[5] === 'RM-2'
                     && $mapped[6] === '2026-01-15'
                     && $mapped[8] === 'Masih Berlaku'
                     && $mapped[9] === 4.35
@@ -154,5 +172,48 @@ class AssessmentIndexTableTest extends TestCase
 
         $this->assertSame('error', $component->get('tableNotice')['type'] ?? null);
         $this->assertDatabaseMissing('master_audit_logs', ['action' => 'data_table.export']);
+    }
+
+    public function test_displays_and_searches_historical_snapshot_and_handles_missing_career_history(): void
+    {
+        $emp = Employee::factory()->create([
+            'jabatan' => 'Kepala Bagian SDM',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+        ]);
+
+        $withSnapshot = EmployeeAssessment::create([
+            'employee_nik' => $emp->nik,
+            'tanggal_pelaksanaan' => '2024-03-10',
+            'expired_at' => '2027-03-10',
+            'jabatan' => 'Asisten SDM Lama',
+            'unit_kerja' => 'Kebun Sungai Dekan',
+            'rm_level' => 'RM-3',
+            'skor' => 4.10,
+            'kategori_hasil' => 'Disarankan',
+        ]);
+
+        EmployeeAssessment::create([
+            'employee_nik' => $emp->nik,
+            'tanggal_pelaksanaan' => '2020-02-01',
+            'expired_at' => '2023-02-01',
+            'jabatan' => null,
+            'unit_kerja' => null,
+            'rm_level' => null,
+            'skor' => 3.50,
+            'kategori_hasil' => 'Masih Dapat Disarankan',
+        ]);
+
+        $component = Livewire::test(AssessmentIndexTable::class)
+            ->assertSee('Jabatan &amp; Unit (Saat Asesmen)', false)
+            ->assertSee('Asisten SDM Lama')
+            ->assertSee('Kebun Sungai Dekan')
+            ->assertSee('Riwayat karir belum tercatat')
+            ->assertDontSee('Kepala Bagian SDM');
+
+        $component->set('search', 'Asisten SDM Lama');
+        $this->assertSame([$withSnapshot->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('search', 'Kepala Bagian SDM');
+        $this->assertSame(0, $component->instance()->rows->total());
     }
 }

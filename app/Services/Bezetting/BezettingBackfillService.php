@@ -13,6 +13,7 @@ use App\Models\Position;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\EmployeeDeletionService;
+use App\Services\EvaluationSnapshotSyncService;
 use App\Support\HrisPermission;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +62,13 @@ class BezettingBackfillService
 
     private const ALLOWED_EXTENSIONS = ['xls', 'xlsx'];
 
-    public function __construct(private BezettingWorkbookReader $reader, private BackfillPlanner $planner) {}
+    public function __construct(
+        private BezettingWorkbookReader $reader,
+        private BackfillPlanner $planner,
+        private ?EvaluationSnapshotSyncService $snapshotSync = null,
+    ) {
+        $this->snapshotSync ??= app(EvaluationSnapshotSyncService::class);
+    }
 
     /**
      * Reads the uploaded workbooks, keeps only the minimized rows (encrypted on the run) and deletes each file.
@@ -229,6 +236,9 @@ class BezettingBackfillService
                 JobHistory::query()->insert(array_map(fn (array $row) => array_merge($row, $base), $chunk));
             }
 
+            $affectedNiks = array_values(array_unique(array_filter(array_column($plan['rows'], 'employee_nik'))));
+            $this->snapshotSync->sync(onlyMissing: true, dryRun: false, actor: $checker, nikScope: $affectedNiks);
+
             // Persist conflict-free hashed legacy PTPN XIII → 8-digit NIK links from dual-ID rows for older runs (2012–Sep 2022).
             $legacyPairs = $this->planner->identitySafeLegacyPairs($locked->payload['snapshots'] ?? [], $plan['excluded']);
             if ($legacyPairs !== []) {
@@ -365,6 +375,8 @@ class BezettingBackfillService
                 throw new ImportAbortedException('Sebagian riwayat dari proses ini sudah berubah sesudah disimpan, sehingga tidak dapat dibatalkan.');
             }
 
+            $affectedNiks = (clone $rows)->distinct()->pluck('employee_nik')->map(fn ($nik): string => (string) $nik)->all();
+
             $count = (clone $rows)->update([
                 'cancelled_by' => $actor->id,
                 'alasan_pembatalan' => mb_substr('Pembatalan rekonstruksi Bezetting: '.$reason, 0, 255),
@@ -372,6 +384,7 @@ class BezettingBackfillService
             ]);
 
             BezettingLegacyNikMap::query()->where('source_run_id', $locked->id)->delete();
+            $this->snapshotSync->sync(onlyMissing: false, dryRun: false, actor: $actor, nikScope: $affectedNiks);
 
             $locked->update([
                 'status' => BezettingBackfillRun::STATUS_ROLLED_BACK,

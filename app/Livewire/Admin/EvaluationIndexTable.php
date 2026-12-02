@@ -9,8 +9,10 @@ use App\Models\User;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -46,7 +48,7 @@ class EvaluationIndexTable extends Component
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(Gate::allows(HrisPermission::PENILAIAN_VIEW), 403, 'Unauthorized.');
     }
 
     public function clearKpiFilters(): void
@@ -154,8 +156,8 @@ class EvaluationIndexTable extends Component
                     $group->orWhereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['nama'], $term));
                 });
             }),
-            Column::make('jabatan_unit', 'Jabatan & Unit')->searchable(
-                fn (Builder $q, string $term) => $q->whereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['jabatan', 'unit_kerja'], $term))
+            Column::make('jabatan_unit', 'Jabatan & Unit (Periode)')->searchable(
+                fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
             Column::make('bidang_tugas', 'Bidang')->sortable()->align('center')->width('w-20'),
             Column::make('tahun', 'Tahun & Sistem')->sortable(),

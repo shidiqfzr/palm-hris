@@ -73,7 +73,7 @@
             :filter-values="$this->activeFilterValues()"
             :has-active-filters="$this->hasActiveFilters()"
             :search="$search"
-            search-placeholder="Cari NIK, nama, jabatan, atau unit kerja..." />
+            search-placeholder="Cari NIK, nama, jabatan periode, atau unit kerja..." />
         <x-admin.table.header title="Daftar Evaluasi Tahunan" :paginator="$rows" noun="Evaluasi" :export="$this->exportName() !== null" />
 
         <div class="overflow-x-auto">
@@ -96,8 +96,13 @@
                                 <div class="text-[11px] text-surface-500 font-mono tabular-nums">{{ $eval->employee_nik }}</div>
                             </td>
                             <td class="px-4 py-3 text-surface-700">
-                                <div>{{ $eval->employee->jabatan ?? '-' }}</div>
-                                <div class="text-[11px] text-surface-500">{{ $eval->employee->unit_kerja ?? '-' }}</div>
+                                @if (filled($eval->jabatan) || filled($eval->unit_kerja))
+                                    <div>{{ $eval->jabatan ?? '–' }}</div>
+                                    <div class="text-[11px] text-surface-500">{{ $eval->unit_kerja ?? '–' }}</div>
+                                @else
+                                    <div class="text-surface-400">–</div>
+                                    <div class="text-[11px] italic text-surface-400">Riwayat karir belum tercatat</div>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-center whitespace-nowrap text-xs font-medium text-surface-700">
                                 {{ $eval->bidang_tugas ?: '-' }}

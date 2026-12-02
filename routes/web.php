@@ -133,6 +133,7 @@ Route::prefix('admin')
         // Evaluations & Import
         Route::prefix('evaluations')->name('evaluations.')->group(function () {
             Route::get('/', [AdminEvaluationController::class, 'index'])->name('index');
+            Route::post('/sync-snapshots', [AdminEvaluationController::class, 'syncSnapshots'])->name('syncSnapshots');
             Route::get('/import', [AdminEvaluationImportController::class, 'index'])->name('import');
             Route::get('/import/template', [AdminEvaluationImportController::class, 'template'])->name('import.template');
             Route::post('/import/preview', [AdminEvaluationImportController::class, 'preview'])->name('import.preview');

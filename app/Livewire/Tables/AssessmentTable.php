@@ -7,8 +7,11 @@ use App\Models\EmployeeAssessment;
 use App\Services\AssessmentService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
+use App\Support\ReasonRule;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -22,10 +25,12 @@ class AssessmentTable extends Component
     #[Locked]
     public string $employeeId;
 
-    /** Admin-only embedded table: Livewire updates bypass route middleware, so enforce admin role on every request. */
+    public string $deleteReason = '';
+
+    /** Confidential assessment data: Livewire updates bypass route middleware, so enforce Gate permission on every request. */
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(Gate::allows(HrisPermission::PENILAIAN_VIEW), 403, 'Unauthorized.');
     }
 
     public function mount(string $employeeId): void
@@ -33,12 +38,28 @@ class AssessmentTable extends Component
         $this->employeeId = $employeeId;
     }
 
+    public function clearDeleteState(): void
+    {
+        $this->deleteReason = '';
+        $this->resetErrorBag('deleteReason');
+    }
+
     public function deleteRow(int $id): void
     {
-        $record = EmployeeAssessment::where('employee_nik', $this->employeeId)->findOrFail($id);
-        app(AssessmentService::class)->processDestroy($record, 'Penghapusan asesmen melalui profil karyawan');
+        abort_unless(Gate::allows(HrisPermission::PENILAIAN_MANAGE), 403, 'Unauthorized.');
 
+        $validated = $this->validate(
+            ['deleteReason' => ReasonRule::rules()],
+            ReasonRule::messages('deleteReason', 'penghapusan'),
+        );
+
+        $record = EmployeeAssessment::where('employee_nik', $this->employeeId)->findOrFail($id);
+        app(AssessmentService::class)->processDestroy($record, trim($validated['deleteReason']));
+
+        $this->clearDeleteState();
+        $this->tableNotice = ['type' => 'success', 'message' => 'Data asesmen berhasil dihapus.'];
         session()->flash('message', 'Data asesmen berhasil dihapus.');
+        $this->dispatch('assessment-row-deleted');
     }
 
     protected function baseQuery(): Builder
@@ -50,6 +71,10 @@ class AssessmentTable extends Component
     {
         return [
             Column::make('tanggal_pelaksanaan', 'Tanggal & Masa Berlaku')->sortable(),
+            Column::make('jabatan', 'Jabatan & Unit (Saat Asesmen)')->searchable(
+                fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
+            ),
+            Column::make('expired_at', 'Status')->sortable(),
             Column::make('skor', 'Skor Asesmen')->sortable()->mono(),
             Column::make('kategori_hasil', 'Kategori Hasil')->sortable()->searchable(),
             Column::make('keterangan_kompetensi', 'Keterangan & Lembaga')->searchable(

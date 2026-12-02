@@ -90,7 +90,34 @@
                     <div>
                         <dt class="text-xs font-medium text-surface-500">Bidang Tugas</dt>
                         <dd class="font-semibold text-surface-900 mt-1">{{ $evaluation->bidang_tugas ?: '-' }}</dd>
-                        <dd class="text-[11px] text-surface-500 mt-0.5">Snapshot jabatan periode evaluasi</dd>
+                        <dd class="text-[11px] text-surface-500 mt-0.5">Snapshot Riwayat Karir periode evaluasi</dd>
+                    </div>
+
+                    <div>
+                        <dt class="text-xs font-medium text-surface-500">Jabatan (Periode {{ $evaluation->tahun }})</dt>
+                        <dd class="font-semibold text-surface-900 mt-1">
+                            {{ $evaluation->jabatan ?: 'Belum tercatat di Riwayat Karir' }}
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt class="text-xs font-medium text-surface-500">Unit Kerja (Periode {{ $evaluation->tahun }})</dt>
+                        <dd class="font-semibold text-surface-900 mt-1">
+                            {{ $evaluation->unit_kerja ?: 'Belum tercatat di Riwayat Karir' }}
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt class="text-xs font-medium text-surface-500">RM Band (Periode {{ $evaluation->tahun }})</dt>
+                        <dd class="mt-1">
+                            @if (filled($evaluation->rm_level))
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ \App\Models\Position::rmTheme($evaluation->rm_level) }}">
+                                    {{ $evaluation->rm_level }}
+                                </span>
+                            @else
+                                <span class="font-semibold text-surface-500">-</span>
+                            @endif
+                        </dd>
                     </div>
 
                     <div>

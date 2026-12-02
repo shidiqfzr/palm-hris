@@ -60,6 +60,9 @@ class EmployeeAssessment extends Model
         'employee_nik',
         'tanggal_pelaksanaan',
         'expired_at',
+        'jabatan',
+        'unit_kerja',
+        'rm_level',
         'skor',
         'kategori_hasil',
         'keterangan_kompetensi',
@@ -164,9 +167,9 @@ class EmployeeAssessment extends Model
     }
 
     /**
-     * Label dan kelas badge semantik status masa berlaku asesmen.
+     * Label, kelas badge, dan warna dot semantik status masa berlaku asesmen (DESIGN.md §5.1).
      *
-     * @return array{label: string, class: string}
+     * @return array{label: string, class: string, dot: string}
      */
     public function validityBadge(?Carbon $asOf = null): array
     {
@@ -174,19 +177,36 @@ class EmployeeAssessment extends Model
             'active' => [
                 'label' => 'Masih Berlaku',
                 'class' => 'bg-primary-100 text-primary-800 border-primary-200',
+                'dot' => 'bg-primary-600',
             ],
             'expiring_soon' => [
                 'label' => 'Segera Kedaluwarsa',
                 'class' => 'bg-warning-100 text-warning-800 border-warning-200',
+                'dot' => 'bg-warning',
             ],
             'expired' => [
                 'label' => 'Kedaluwarsa',
                 'class' => 'bg-danger-100 text-danger-800 border-danger-200',
+                'dot' => 'bg-danger',
             ],
             default => [
                 'label' => 'Tanpa Masa Berlaku',
-                'class' => 'bg-surface-100 text-surface-700 border-surface-200',
+                'class' => 'bg-surface-100 text-surface-600 border-surface-200',
+                'dot' => 'bg-surface-400',
             ],
+        };
+    }
+
+    /**
+     * Tema kartu KPI semantik untuk status masa berlaku asesmen.
+     */
+    public function validityKpiTheme(?Carbon $asOf = null): string
+    {
+        return match ($this->validityStatus($asOf)) {
+            'active' => 'primary',
+            'expiring_soon' => 'warning',
+            'expired' => 'danger',
+            default => 'neutral',
         };
     }
 }

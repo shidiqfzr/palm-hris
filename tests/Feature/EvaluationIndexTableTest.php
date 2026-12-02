@@ -49,6 +49,9 @@ class EvaluationIndexTableTest extends TestCase
             'skor_cli_9box' => 84.0,
             'kategori_9box' => 'High Potential',
             'bidang_tugas' => 'TAN',
+            'jabatan' => $emp->jabatan,
+            'unit_kerja' => $emp->unit_kerja,
+            'rm_level' => 'RM-3',
         ]);
     }
 
@@ -66,6 +69,7 @@ class EvaluationIndexTableTest extends TestCase
             ->assertSee('Manajemen Penilaian')
             ->assertSee('Evaluasi Kinerja &amp; 9-Box', false)
             ->assertSee('Riwayat Asesmen')
+            ->assertSee('Sinkronkan Riwayat')
             ->assertSee('Impor Excel')
             ->assertSee('fa-file-arrow-up text-primary-600', false)
             ->assertSee('Tambah Evaluasi')
@@ -170,8 +174,11 @@ class EvaluationIndexTableTest extends TestCase
             'performance_rating' => 'Outstanding',
             'kategori_9box' => 'High Potential',
             'bidang_tugas' => 'TAN',
+            'jabatan' => 'Asisten Afdeling Historis',
+            'unit_kerja' => 'Kebun Historis',
+            'rm_level' => 'RM-3',
             'keterangan' => '=SUM(A1:A2)',
-        ], ['nik' => '13004521', 'nama' => 'Siti Formula']);
+        ], ['nik' => '13004521', 'nama' => 'Siti Formula', 'jabatan' => 'Manajer Terkini', 'unit_kerja' => 'Unit Terkini', 'rm_level' => 'RM-1']);
 
         Excel::fake();
         Carbon::setTestNow(Carbon::create(2026, 11, 30, 12, 30, 0));
@@ -192,7 +199,11 @@ class EvaluationIndexTableTest extends TestCase
                 $properties = $export->properties();
 
                 return count($mapped) === 14
+                    && $export->headings()[3] === 'JABATAN (PERIODE)'
                     && $mapped[1] === '13004521'
+                    && $mapped[3] === 'Asisten Afdeling Historis'
+                    && $mapped[4] === 'Kebun Historis'
+                    && $mapped[5] === 'RM-3'
                     && $mapped[6] === 2025
                     && $mapped[8] === 107.25
                     && $mapped[13] === "'=SUM(A1:A2)"
@@ -239,5 +250,52 @@ class EvaluationIndexTableTest extends TestCase
 
         $component->call('sortBy', 'bidang_tugas');
         $this->assertSame([$umu->id, $keu->id], collect($component->instance()->rows->items())->pluck('id')->all());
+    }
+
+    public function test_displays_and_searches_historical_snapshot_not_current_employee_position(): void
+    {
+        $promoted = $this->makeEvaluation([
+            'tahun' => 2023,
+            'jabatan' => 'Asisten Tanaman Lama',
+            'unit_kerja' => 'Kebun Sungai Dekan',
+            'rm_level' => 'RM-3',
+            'bidang_tugas' => 'TAN',
+        ], [
+            'nik' => '13004853',
+            'nama' => 'DJOKO PURWANTO',
+            'jabatan' => 'Kepala Sub Bagian Pengembangan SDM & Talenta',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+        ]);
+
+        $missingHistory = $this->makeEvaluation([
+            'tahun' => 2022,
+            'jabatan' => null,
+            'unit_kerja' => null,
+            'rm_level' => null,
+            'bidang_tugas' => null,
+        ], [
+            'nik' => '13004899',
+            'nama' => 'TANPA RIWAYAT',
+            'jabatan' => 'Jabatan Baru Saat Ini',
+            'unit_kerja' => 'Unit Baru Saat Ini',
+        ]);
+
+        $component = $this->table()
+            ->assertSee('Jabatan &amp; Unit (Periode)', false)
+            ->assertSee('Asisten Tanaman Lama')
+            ->assertSee('Kebun Sungai Dekan')
+            ->assertSee('Riwayat karir belum tercatat')
+            ->assertDontSee('Kepala Sub Bagian Pengembangan SDM &amp; Talenta', false)
+            ->assertDontSee('Jabatan Baru Saat Ini');
+
+        // Search matches historical position
+        $component->set('search', 'Asisten Tanaman Lama');
+        $this->assertSame([$promoted->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        // Search does NOT falsely match newer employee.jabatan when historical snapshot differs
+        $component->set('search', 'Pengembangan SDM & Talenta');
+        $this->assertSame(0, $component->instance()->rows->total());
+
+        $this->assertNotNull($missingHistory);
     }
 }

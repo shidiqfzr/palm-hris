@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Mutasi\MutasiPolicy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -104,6 +105,9 @@ class Evaluation extends Model
         'skor_cli_9box',
         'kategori_9box',
         'bidang_tugas',
+        'jabatan',
+        'unit_kerja',
+        'rm_level',
         'keterangan',
     ];
 
@@ -262,6 +266,55 @@ class Evaluation extends Model
     public static function boxMeaning(?string $category): ?string
     {
         return $category !== null ? (self::BOX_CATEGORIES[$category]['meaning'] ?? null) : null;
+    }
+
+    /**
+     * Tema kartu KPI semantik untuk skor/rating kinerja tahunan.
+     */
+    public function performanceTheme(): string
+    {
+        if (filled($this->performance_rating)) {
+            if (in_array($this->performance_rating, MutasiPolicy::GOOD_PERFORMANCE_RATINGS, true)) {
+                return 'primary';
+            }
+
+            if (in_array($this->performance_rating, ['Below Target', 'Average'], true)) {
+                return 'warning';
+            }
+
+            if (in_array($this->performance_rating, ['Poor', 'Very Poor'], true)) {
+                return 'danger';
+            }
+
+            return 'neutral';
+        }
+
+        if ($this->skor_smkbk_9box !== null) {
+            if ($this->skor_smkbk_9box >= MutasiPolicy::GOOD_EVALUATION_MIN_SCORE) {
+                return 'primary';
+            }
+
+            return $this->skor_smkbk_9box >= 60 ? 'warning' : 'danger';
+        }
+
+        return 'neutral';
+    }
+
+    /**
+     * Tema kartu KPI semantik untuk pemetaan kategori 9-Box.
+     */
+    public function boxKpiTheme(): string
+    {
+        if ($this->kategori_9box === 'Unfit') {
+            return 'danger';
+        }
+
+        return match (self::boxGroup($this->kategori_9box)) {
+            'high_potential', 'promotable' => 'primary',
+            'solid' => 'info',
+            'pembinaan' => 'warning',
+            default => 'neutral',
+        };
     }
 
     private static function cleanToken(?string $raw): ?string

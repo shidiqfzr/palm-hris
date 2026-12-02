@@ -42,8 +42,8 @@ class EvaluationImportPreviewTableTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $otherAdmin = User::factory()->create(['role' => 'admin']);
 
-        Employee::factory()->create(['nik' => '13004521', 'nama' => 'ANDI WIJAYA', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu']);
-        Employee::factory()->create(['nik' => '13004522', 'nama' => 'SITI RAHMA', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu']);
+        Employee::factory()->create(['nik' => '13004521', 'nama' => 'ANDI WIJAYA', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu', 'tanggal_dalam_jabatan' => '2024-01-01']);
+        Employee::factory()->create(['nik' => '13004522', 'nama' => 'SITI RAHMA', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu', 'tanggal_dalam_jabatan' => '2024-01-01']);
 
         Evaluation::create([
             'employee_nik' => '13004521',
@@ -54,6 +54,9 @@ class EvaluationImportPreviewTableTest extends TestCase
             'skor_cli_9box' => 70.0,
             'kategori_9box' => 'Solid Contributor',
             'bidang_tugas' => 'TAN',
+            'jabatan' => 'Asisten Afdeling I',
+            'unit_kerja' => 'Kebun Parindu',
+            'rm_level' => 'RM-3',
         ]);
 
         $preview = (new EvaluationImportService)->preview($this->makeWorkbook(), $admin);

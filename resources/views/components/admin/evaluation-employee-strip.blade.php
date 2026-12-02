@@ -39,7 +39,7 @@
             </div>
             <p class="text-xs text-surface-500 mt-0.5 truncate">
                 @if ($employee)
-                    {{ $employee->jabatan ?: '-' }} &middot; {{ $employee->unit_kerja ?: '-' }}
+                    <span class="font-medium text-surface-600">Jabatan saat ini:</span> {{ $employee->jabatan ?: '-' }} &middot; {{ $employee->unit_kerja ?: '-' }}
                 @else
                     Data induk karyawan tidak tersedia di direktori aktif.
                 @endif

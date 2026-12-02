@@ -7,6 +7,7 @@ use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
 use App\Models\EvaluationImportChange;
 use App\Models\EvaluationImportLog;
+use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\User;
 use App\Services\EvaluationImportService;
@@ -40,6 +41,7 @@ class EvaluationImportServiceTest extends TestCase
             'nik' => '13004521',
             'jabatan' => 'Asisten Afdeling I',
             'unit_kerja' => 'Kebun Parindu',
+            'tanggal_dalam_jabatan' => '2024-01-01',
         ]);
 
         $ss = new Spreadsheet;
@@ -69,10 +71,16 @@ class EvaluationImportServiceTest extends TestCase
             'sistem_kinerja' => 'APMS',
             'kategori_9box' => 'High Potential',
             'bidang_tugas' => 'TAN',
+            'jabatan' => 'Asisten Afdeling I',
+            'unit_kerja' => 'Kebun Parindu',
+            'rm_level' => 'RM-3',
         ]);
         $assessment = EmployeeAssessment::where('employee_nik', $employee->nik)->firstOrFail();
         $this->assertSame('2025-06-18', $assessment->tanggal_pelaksanaan?->toDateString());
         $this->assertSame('2028-06-18', $assessment->expired_at?->toDateString());
+        $this->assertSame('Asisten Afdeling I', $assessment->jabatan);
+        $this->assertSame('Kebun Parindu', $assessment->unit_kerja);
+        $this->assertSame('RM-3', $assessment->rm_level);
 
         $audit = MasterAuditLog::where('action', 'evaluation.imported')->firstOrFail();
         $encoded = json_encode($audit->toArray());
@@ -87,6 +95,7 @@ class EvaluationImportServiceTest extends TestCase
             'nik' => '13005471',
             'jabatan' => 'Asisten SDM',
             'unit_kerja' => 'Bagian Sumber Daya Manusia',
+            'tanggal_dalam_jabatan' => '2023-01-01',
         ]);
 
         $ss = new Spreadsheet;
@@ -169,9 +178,9 @@ class EvaluationImportServiceTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $other = User::factory()->create(['role' => 'admin']);
-        $empUpdate = Employee::factory()->create(['nik' => '13004521', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu']);
-        $empUnchanged = Employee::factory()->create(['nik' => '13004522', 'jabatan' => 'Asisten Pengolahan', 'unit_kerja' => 'PKS Parindu']);
-        $empNew = Employee::factory()->create(['nik' => '13004523', 'jabatan' => 'Asisten Akuntansi', 'unit_kerja' => 'Bagian Akuntansi & Keuangan']);
+        $empUpdate = Employee::factory()->create(['nik' => '13004521', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu', 'tanggal_dalam_jabatan' => '2024-01-01']);
+        $empUnchanged = Employee::factory()->create(['nik' => '13004522', 'jabatan' => 'Asisten Pengolahan', 'unit_kerja' => 'PKS Parindu', 'tanggal_dalam_jabatan' => '2024-01-01']);
+        $empNew = Employee::factory()->create(['nik' => '13004523', 'jabatan' => 'Asisten Akuntansi', 'unit_kerja' => 'Bagian Akuntansi & Keuangan', 'tanggal_dalam_jabatan' => '2024-01-01']);
 
         Evaluation::create([
             'employee_nik' => $empUpdate->nik,
@@ -182,6 +191,9 @@ class EvaluationImportServiceTest extends TestCase
             'skor_cli_9box' => 75.0,
             'kategori_9box' => 'Solid Contributor',
             'bidang_tugas' => 'TAN',
+            'jabatan' => 'Asisten Afdeling I',
+            'unit_kerja' => 'Kebun Parindu',
+            'rm_level' => 'RM-3',
         ]);
 
         Evaluation::create([
@@ -193,6 +205,9 @@ class EvaluationImportServiceTest extends TestCase
             'skor_cli_9box' => 85.0,
             'kategori_9box' => 'Promotable 1',
             'bidang_tugas' => 'TEK',
+            'jabatan' => 'Asisten Pengolahan',
+            'unit_kerja' => 'PKS Parindu',
+            'rm_level' => 'RM-3',
         ]);
 
         $ss = new Spreadsheet;
@@ -239,8 +254,8 @@ class EvaluationImportServiceTest extends TestCase
     public function test_rollback_is_blocked_if_any_imported_record_was_modified_manually(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $empA = Employee::factory()->create(['nik' => '13004521']);
-        $empB = Employee::factory()->create(['nik' => '13004522']);
+        $empA = Employee::factory()->create(['nik' => '13004521', 'tanggal_dalam_jabatan' => '2024-01-01']);
+        $empB = Employee::factory()->create(['nik' => '13004522', 'tanggal_dalam_jabatan' => '2024-01-01']);
 
         $ss = new Spreadsheet;
         $eval = $ss->getActiveSheet()->setTitle('Evaluasi Tahunan');
@@ -274,7 +289,7 @@ class EvaluationImportServiceTest extends TestCase
     {
         Storage::fake('local');
         $admin = User::factory()->create(['role' => 'admin']);
-        $emp = Employee::factory()->create(['nik' => '13004521']);
+        $emp = Employee::factory()->create(['nik' => '13004521', 'tanggal_dalam_jabatan' => '2024-01-01']);
         Evaluation::create([
             'employee_nik' => $emp->nik,
             'tahun' => 2025,
@@ -307,5 +322,122 @@ class EvaluationImportServiceTest extends TestCase
 
         $this->assertSame(1, $service->purgeExpiredFiles(2));
         $this->assertFileDoesNotExist($stalePath);
+    }
+
+    public function test_multi_year_import_aligns_each_year_and_assessment_with_historical_job_history_and_rollback_restores_snapshots(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $employee = Employee::factory()->create([
+            'nik' => '13004853',
+            'jabatan' => 'Kepala Sub Bagian Pengembangan SDM & Talenta',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+            'level' => 'Karpim',
+            'golongan' => 'IIID/01',
+            'tanggal_dalam_jabatan' => '2025-07-01',
+        ]);
+        JobHistory::where('employee_nik', $employee->nik)->forceDelete();
+
+        // 2023-2024: Kebun Parindu (TAN, RM-3); 2025: Jul 1 promoted to Bagian SDM (UMU, RM-2) -> 2025 longest tenure is Kebun Parindu (181 days) vs Bagian SDM (184 days)
+        JobHistory::create([
+            'employee_nik' => $employee->nik,
+            'jabatan' => 'Asisten Afdeling I',
+            'unit_kerja' => 'Kebun Parindu',
+            'status_penugasan' => Employee::STATUS_DEFINITIF,
+            'level' => 'Karpim',
+            'golongan' => 'IIIB/01',
+            'tmt_awal' => '2023-01-01',
+            'tmt_akhir' => '2025-06-30',
+            'sumber' => JobHistory::SUMBER_BEZETTING,
+            'is_applied' => true,
+        ]);
+        JobHistory::create([
+            'employee_nik' => $employee->nik,
+            'jabatan' => 'Kepala Sub Bagian Pengembangan SDM & Talenta',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+            'status_penugasan' => Employee::STATUS_DEFINITIF,
+            'level' => 'Karpim',
+            'golongan' => 'IIID/01',
+            'tmt_awal' => '2025-07-01',
+            'tmt_akhir' => null,
+            'sumber' => JobHistory::SUMBER_MUTASI,
+            'is_applied' => true,
+        ]);
+
+        // Pre-existing 2023 evaluation with stale snapshot to test rollback restoration
+        Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2023,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 82.0,
+            'bidang_tugas' => 'KEU',
+            'jabatan' => 'Stale Role',
+            'unit_kerja' => 'Stale Unit',
+            'rm_level' => 'RM-1',
+        ]);
+
+        $ss = new Spreadsheet;
+        $sheet = $ss->getActiveSheet()->setTitle('DBASE OK');
+        $sheet->setCellValue('B2', 'NIK SAP');
+        $sheet->setCellValue('C2', 'NAMA');
+        $sheet->setCellValue('B3', '13004853');
+        $sheet->setCellValue('C3', 'DJOKO PURWANTO');
+        // 2022 (uncovered by job_histories -> must remain null)
+        $sheet->setCellValue('M3', '86.84');
+        $sheet->setCellValue('N3', 'Average');
+        // 2023 (Asisten Afdeling I / Kebun Parindu / TAN)
+        $sheet->setCellValue('O3', '90.84');
+        $sheet->setCellValue('P3', 'On Target');
+        $sheet->setCellValue('U3', '94.64');
+        $sheet->setCellValue('W3', 'High Potential');
+        // 2024 (Asisten Afdeling I / Kebun Parindu / TAN)
+        $sheet->setCellValue('Q3', '86.24');
+        $sheet->setCellValue('R3', 'Outstanding');
+        $sheet->setCellValue('V3', '100.00');
+        $sheet->setCellValue('X3', 'High Potential');
+        // 2025 (longest tenure: Jul 1-Dec 31 = 184 days -> Kasubag SDM / UMU)
+        $sheet->setCellValue('S3', '97.01');
+        $sheet->setCellValue('T3', 'Above Target');
+        // Assessment on 2024-05-10 -> Asisten Afdeling I / Kebun Parindu / RM-3
+        $sheet->setCellValue('Z3', '2024-05-10');
+        $sheet->setCellValue('AA3', '4.10');
+        $sheet->setCellValue('AB3', 'Disarankan');
+
+        $service = new EvaluationImportService;
+        $preview = $service->preview($this->makeUploadedWorkbook($ss, 'multi_year_alignment.xlsx'), $admin);
+        $result = $service->commit($preview['token'], $admin);
+
+        $eval2022 = Evaluation::where('employee_nik', $employee->nik)->where('tahun', 2022)->firstOrFail();
+        $this->assertNull($eval2022->jabatan);
+        $this->assertNull($eval2022->unit_kerja);
+        $this->assertNull($eval2022->rm_level);
+        $this->assertNull($eval2022->bidang_tugas);
+
+        $eval2023 = Evaluation::where('employee_nik', $employee->nik)->where('tahun', 2023)->firstOrFail();
+        $this->assertSame('Asisten Afdeling I', $eval2023->jabatan);
+        $this->assertSame('Kebun Parindu', $eval2023->unit_kerja);
+        $this->assertSame('RM-3', $eval2023->rm_level);
+        $this->assertSame('TAN', $eval2023->bidang_tugas);
+
+        $eval2025 = Evaluation::where('employee_nik', $employee->nik)->where('tahun', 2025)->firstOrFail();
+        $this->assertSame('Kepala Sub Bagian Pengembangan SDM & Talenta', $eval2025->jabatan);
+        $this->assertSame('Bagian Sumber Daya Manusia', $eval2025->unit_kerja);
+        $this->assertSame('RM-2', $eval2025->rm_level);
+        $this->assertSame('UMU', $eval2025->bidang_tugas);
+
+        $assess = EmployeeAssessment::where('employee_nik', $employee->nik)->firstOrFail();
+        $this->assertSame('Asisten Afdeling I', $assess->jabatan);
+        $this->assertSame('Kebun Parindu', $assess->unit_kerja);
+        $this->assertSame('RM-3', $assess->rm_level);
+
+        // Rollback restores 2023's previous snapshot and deletes 2022/2024/2025 & assessment
+        $log = EvaluationImportLog::findOrFail($result['log_id']);
+        $service->rollback($log, $admin, 'Pembatalan uji coba keselarasan historis');
+
+        $restored2023 = Evaluation::where('employee_nik', $employee->nik)->where('tahun', 2023)->firstOrFail();
+        $this->assertSame('Stale Role', $restored2023->jabatan);
+        $this->assertSame('Stale Unit', $restored2023->unit_kerja);
+        $this->assertSame('RM-1', $restored2023->rm_level);
+        $this->assertSame('KEU', $restored2023->bidang_tugas);
+        $this->assertDatabaseMissing('evaluations', ['employee_nik' => $employee->nik, 'tahun' => 2025]);
     }
 }

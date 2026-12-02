@@ -25,7 +25,11 @@ class AssessmentControllerTest extends TestCase
         parent::setUp();
 
         $this->admin = User::factory()->create(['role' => 'admin']);
-        $this->employee = Employee::factory()->create();
+        $this->employee = Employee::factory()->create([
+            'jabatan' => 'Asisten Afdeling I',
+            'unit_kerja' => 'Kebun Parindu',
+            'tanggal_dalam_jabatan' => '2024-01-01',
+        ]);
     }
 
     /** @param array<string, mixed> $overrides */
@@ -58,6 +62,9 @@ class AssessmentControllerTest extends TestCase
 
         $assessment = EmployeeAssessment::firstOrFail();
         $this->assertSame('2028-06-18', $assessment->expired_at?->toDateString());
+        $this->assertSame('Asisten Afdeling I', $assessment->jabatan);
+        $this->assertSame('Kebun Parindu', $assessment->unit_kerja);
+        $this->assertSame('RM-3', $assessment->rm_level);
 
         $log = MasterAuditLog::where('action', 'assessment.created')->firstOrFail();
         $this->assertStringNotContainsString('3.85', json_encode($log->toArray()));
@@ -105,6 +112,9 @@ class AssessmentControllerTest extends TestCase
             'employee_nik' => $this->employee->nik,
             'tanggal_pelaksanaan' => '2025-06-18',
             'expired_at' => '2028-06-18',
+            'jabatan' => 'Asisten Kebun Lama',
+            'unit_kerja' => 'Kebun Gunung Emas',
+            'rm_level' => 'RM-3',
             'skor' => 3.88,
             'kategori_hasil' => 'Tidak Disarankan',
             'keterangan_kompetensi' => 'Kompetensi Teknis Perkebunan',
@@ -118,6 +128,11 @@ class AssessmentControllerTest extends TestCase
         $this->assertStringContainsString('bg-danger-100', $html);
         $this->assertStringContainsString('Tanggal Kedaluwarsa', $html);
         $this->assertStringNotContainsString('(Expired)', $html);
+        $this->assertStringContainsString('Jabatan saat ini:', $html);
+        $this->assertStringContainsString('Jabatan (Saat Asesmen)', $html);
+        $this->assertStringContainsString('Unit Kerja (Saat Asesmen)', $html);
+        $this->assertStringContainsString('Asisten Kebun Lama', $html);
+        $this->assertStringContainsString('Kebun Gunung Emas', $html);
         $this->assertStringContainsString(route('admin.employees.show', $this->employee->nik), $html);
         $this->assertStringContainsString('<dl', $html);
         $this->assertMatchesRegularExpression('/href="'.preg_quote(route('admin.evaluations.index'), '/').'"[^>]*aria-current="page"/s', $html);

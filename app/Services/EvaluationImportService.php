@@ -7,10 +7,12 @@ use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
 use App\Models\EvaluationImportChange;
 use App\Models\EvaluationImportLog;
+use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -56,16 +58,28 @@ class EvaluationImportService
         'skor_cli_9box' => 'Skor CLI',
         'kategori_9box' => 'Kategori 9-Box',
         'bidang_tugas' => 'Bidang Tugas',
+        'jabatan' => 'Jabatan (Periode)',
+        'unit_kerja' => 'Unit Kerja (Periode)',
+        'rm_level' => 'RM Band (Periode)',
         'keterangan' => 'Catatan',
     ];
 
     private const ASSESS_DIFF_LABELS = [
         'expired_at' => 'Masa Berlaku Asesmen',
+        'jabatan' => 'Jabatan (Saat Asesmen)',
+        'unit_kerja' => 'Unit Kerja (Saat Asesmen)',
+        'rm_level' => 'RM Band (Saat Asesmen)',
         'skor' => 'Skor Asesmen',
         'kategori_hasil' => 'Kategori Hasil',
         'lembaga_asesmen' => 'Lembaga Asesmen',
         'keterangan' => 'Catatan',
     ];
+
+    public function __construct(
+        private ?EvaluationPositionResolver $positionResolver = null,
+    ) {
+        $this->positionResolver ??= app(EvaluationPositionResolver::class);
+    }
 
     /**
      * Membaca berkas Excel, mendeteksi format (Template Baku atau Rekap Multi-Tahun),
@@ -255,6 +269,9 @@ class EvaluationImportService
                             'skor_cli_9box' => $payload['skor_cli_9box'],
                             'kategori_9box' => $payload['kategori_9box'],
                             'bidang_tugas' => $payload['bidang_tugas'],
+                            'jabatan' => $payload['jabatan'] ?? null,
+                            'unit_kerja' => $payload['unit_kerja'] ?? null,
+                            'rm_level' => $payload['rm_level'] ?? null,
                             'keterangan' => $payload['keterangan'],
                         ];
 
@@ -301,6 +318,9 @@ class EvaluationImportService
 
                         $attributes = [
                             'expired_at' => $payload['expired_at'],
+                            'jabatan' => $payload['jabatan'] ?? null,
+                            'unit_kerja' => $payload['unit_kerja'] ?? null,
+                            'rm_level' => $payload['rm_level'] ?? null,
                             'skor' => $payload['skor'],
                             'kategori_hasil' => $payload['kategori_hasil'],
                             'lembaga_asesmen' => $payload['lembaga_asesmen'],
@@ -575,6 +595,9 @@ class EvaluationImportService
                 'skor_cli_9box' => $record->skor_cli_9box !== null ? round((float) $record->skor_cli_9box, 2) : null,
                 'kategori_9box' => $record->kategori_9box,
                 'bidang_tugas' => $record->bidang_tugas,
+                'jabatan' => $record->jabatan,
+                'unit_kerja' => $record->unit_kerja,
+                'rm_level' => $record->rm_level,
                 'keterangan' => $record->keterangan,
             ];
         } else {
@@ -582,6 +605,9 @@ class EvaluationImportService
                 'employee_nik' => $record->employee_nik,
                 'tanggal_pelaksanaan' => $record->tanggal_pelaksanaan?->toDateString(),
                 'expired_at' => $record->expired_at?->toDateString(),
+                'jabatan' => $record->jabatan,
+                'unit_kerja' => $record->unit_kerja,
+                'rm_level' => $record->rm_level,
                 'skor' => $record->skor !== null ? round((float) $record->skor, 2) : null,
                 'kategori_hasil' => $record->kategori_hasil,
                 'keterangan_kompetensi' => $record->keterangan_kompetensi,
@@ -673,8 +699,8 @@ class EvaluationImportService
                 'record_type' => EvaluationImportChange::TYPE_EVALUATION,
                 'nik' => $nik,
                 'nama' => $emp?->nama ?? '-',
-                'jabatan' => $emp?->jabatan ?? '-',
-                'unit_kerja' => $emp?->unit_kerja ?? '-',
+                'jabatan' => $item['jabatan'] ?? 'Riwayat karir belum tercatat',
+                'unit_kerja' => $item['unit_kerja'] ?? '-',
                 'period_label' => 'Evaluasi '.$item['tahun'],
                 'sub_label' => $sistemLabel.($item['bidang_tugas'] ? ' · Bidang '.$item['bidang_tugas'] : ''),
                 'score_summary' => 'Skor: '.($item['skor_smkbk_9box'] !== null ? number_format((float) $item['skor_smkbk_9box'], 2) : '-')
@@ -720,8 +746,8 @@ class EvaluationImportService
                 'record_type' => EvaluationImportChange::TYPE_ASSESSMENT,
                 'nik' => $nik,
                 'nama' => $emp?->nama ?? '-',
-                'jabatan' => $emp?->jabatan ?? '-',
-                'unit_kerja' => $emp?->unit_kerja ?? '-',
+                'jabatan' => $item['jabatan'] ?? 'Riwayat karir belum tercatat',
+                'unit_kerja' => $item['unit_kerja'] ?? '-',
                 'period_label' => 'Asesmen · '.$tglLabel,
                 'sub_label' => ($item['keterangan_kompetensi'] ?? 'Asesmen Kompetensi').' · '.$expLabel,
                 'score_summary' => 'Skor Asesmen: '.($item['skor'] !== null ? number_format((float) $item['skor'], 2) : '-'),
@@ -887,37 +913,35 @@ class EvaluationImportService
 
         $spreadsheet = $reader->load($fullPath);
         $loadedNames = $spreadsheet->getSheetNames();
-        $employees = Employee::query()->get(['nik', 'jabatan', 'unit_kerja'])->keyBy('nik');
-        $planning = app(ManPowerPlanningService::class);
-        $bidangByNik = [];
-        foreach ($employees as $nik => $emp) {
-            $bidangByNik[(string) $nik] = $planning->determineBidang($emp);
-        }
+        $nikList = Employee::query()->pluck('nik')->map(fn ($n) => (string) $n)->all();
+        $registeredNiks = array_fill_keys($nikList, true);
+        $historiesByNik = $this->positionResolver->preloadHistoriesForNiks($nikList);
 
         if (in_array('DBASE OK', $loadedNames, true)) {
             $sheet = $spreadsheet->getSheetByName('DBASE OK');
 
-            return $this->parseRekapMultiTahun($sheet, $bidangByNik);
+            return $this->parseRekapMultiTahun($sheet, $registeredNiks, $historiesByNik);
         }
 
         if (in_array('Evaluasi Tahunan', $loadedNames, true) || in_array('Asesmen', $loadedNames, true)) {
-            return $this->parseTemplateBaku($spreadsheet, $bidangByNik);
+            return $this->parseTemplateBaku($spreadsheet, $registeredNiks, $historiesByNik);
         }
 
         $first = $spreadsheet->getSheet(0);
         $row2B = strtoupper(trim((string) $this->cellScalar($first, 'B', 2)));
         if (str_contains($row2B, 'NIK')) {
-            return $this->parseRekapMultiTahun($first, $bidangByNik);
+            return $this->parseRekapMultiTahun($first, $registeredNiks, $historiesByNik);
         }
 
         throw new \InvalidArgumentException('Format berkas Excel tidak dikenali. Gunakan Template Baku Penilaian atau berkas rekap multi-tahun resmi.');
     }
 
     /**
-     * @param  array<string, string>  $bidangByNik
+     * @param  array<string, true>  $registeredNiks
+     * @param  Collection<string, Collection<int, JobHistory>>  $historiesByNik
      * @return array<string, mixed>
      */
-    private function parseRekapMultiTahun(Worksheet $sheet, array $bidangByNik): array
+    private function parseRekapMultiTahun(Worksheet $sheet, array $registeredNiks, Collection $historiesByNik): array
     {
         $highestRow = $sheet->getHighestRow();
         $evaluations = [];
@@ -946,13 +970,13 @@ class EvaluationImportService
                 continue;
             }
 
-            if (! isset($bidangByNik[$rawNik])) {
+            if (! isset($registeredNiks[$rawNik])) {
                 $skipped[] = ['row' => $r, 'nik' => $rawNik, 'nama' => $rawName ?: '-', 'reason' => 'NIK belum terdaftar pada data karyawan'];
 
                 continue;
             }
 
-            $bidang = $bidangByNik[$rawNik];
+            $empHistories = $historiesByNik->get($rawNik) ?? collect();
 
             foreach ($yearSpecs as $spec) {
                 $skor = $this->parseNumber($this->cellScalar($sheet, $spec['skor'], $r), 0, Evaluation::SKOR_KINERJA_MAX);
@@ -970,6 +994,8 @@ class EvaluationImportService
                     continue;
                 }
 
+                $snapshot = $this->positionResolver->resolveForEvaluationYear($rawNik, $spec['tahun'], $empHistories);
+
                 $evaluations[] = [
                     'employee_nik' => $rawNik,
                     'tahun' => $spec['tahun'],
@@ -978,7 +1004,10 @@ class EvaluationImportService
                     'performance_rating' => $rating,
                     'skor_cli_9box' => $cli,
                     'kategori_9box' => $kat,
-                    'bidang_tugas' => $bidang,
+                    'bidang_tugas' => $snapshot['bidang_tugas'],
+                    'jabatan' => $snapshot['jabatan'],
+                    'unit_kerja' => $snapshot['unit_kerja'],
+                    'rm_level' => $snapshot['rm_level'],
                     'keterangan' => null,
                 ];
             }
@@ -998,10 +1027,15 @@ class EvaluationImportService
             }
 
             if ($tglHist !== null || $skorHist !== null || $katHist !== null) {
+                $assessSnapshotHist = $this->positionResolver->resolveForAssessmentDate($rawNik, $tglHist, $empHistories);
+
                 $assessments[] = [
                     'employee_nik' => $rawNik,
                     'tanggal_pelaksanaan' => $tglHist,
                     'expired_at' => $expHist,
+                    'jabatan' => $assessSnapshotHist['jabatan'],
+                    'unit_kerja' => $assessSnapshotHist['unit_kerja'],
+                    'rm_level' => $assessSnapshotHist['rm_level'],
                     'skor' => $skorHist,
                     'kategori_hasil' => $katHist,
                     'keterangan_kompetensi' => $ketHist,
@@ -1020,12 +1054,17 @@ class EvaluationImportService
             }
 
             if ($tgl2026 !== null || $skor2026 !== null || $kat2026 !== null) {
+                $assessSnapshot2026 = $this->positionResolver->resolveForAssessmentDate($rawNik, $tgl2026, $empHistories);
+
                 $assessments[] = [
                     'employee_nik' => $rawNik,
                     'tanggal_pelaksanaan' => $tgl2026,
                     'expired_at' => $tgl2026
                         ? Carbon::parse($tgl2026)->addYears(EmployeeAssessment::DEFAULT_VALIDITY_YEARS)->toDateString()
                         : null,
+                    'jabatan' => $assessSnapshot2026['jabatan'],
+                    'unit_kerja' => $assessSnapshot2026['unit_kerja'],
+                    'rm_level' => $assessSnapshot2026['rm_level'],
                     'skor' => $skor2026,
                     'kategori_hasil' => $kat2026,
                     'keterangan_kompetensi' => 'Asesmen Kompetensi 2026',
@@ -1045,10 +1084,11 @@ class EvaluationImportService
     }
 
     /**
-     * @param  array<string, string>  $bidangByNik
+     * @param  array<string, true>  $registeredNiks
+     * @param  Collection<string, Collection<int, JobHistory>>  $historiesByNik
      * @return array<string, mixed>
      */
-    private function parseTemplateBaku(Spreadsheet $spreadsheet, array $bidangByNik): array
+    private function parseTemplateBaku(Spreadsheet $spreadsheet, array $registeredNiks, Collection $historiesByNik): array
     {
         $evaluations = [];
         $assessments = [];
@@ -1063,7 +1103,7 @@ class EvaluationImportService
                 if ($nik === '') {
                     continue;
                 }
-                if (! preg_match('/^\d{8}$/', $nik) || ! isset($bidangByNik[$nik])) {
+                if (! preg_match('/^\d{8}$/', $nik) || ! isset($registeredNiks[$nik])) {
                     $skipped[] = [
                         'row' => "Evaluasi #{$r}",
                         'nik' => $nik,
@@ -1088,7 +1128,7 @@ class EvaluationImportService
                 $rating = Evaluation::normalizeRating($this->byHeader($evalSheet, $headers, $r, 'Performance Rating'));
                 $cli = $this->parseNumber($this->byHeader($evalSheet, $headers, $r, 'Skor CLI'), 0, Evaluation::SKOR_CLI_MAX);
                 $kat = Evaluation::normalizeKategori($this->byHeader($evalSheet, $headers, $r, 'Kategori 9-Box'));
-                $bidang = $bidangByNik[$nik];
+                $snapshot = $this->positionResolver->resolveForEvaluationYear($nik, $tahun, $historiesByNik->get($nik) ?? collect());
                 $ket = $this->cleanCompetencyNote($this->byHeader($evalSheet, $headers, $r, 'Keterangan'));
 
                 $evaluations[] = [
@@ -1099,7 +1139,10 @@ class EvaluationImportService
                     'performance_rating' => $rating,
                     'skor_cli_9box' => $cli,
                     'kategori_9box' => $kat,
-                    'bidang_tugas' => $bidang,
+                    'bidang_tugas' => $snapshot['bidang_tugas'],
+                    'jabatan' => $snapshot['jabatan'],
+                    'unit_kerja' => $snapshot['unit_kerja'],
+                    'rm_level' => $snapshot['rm_level'],
                     'keterangan' => $ket,
                 ];
             }
@@ -1113,7 +1156,7 @@ class EvaluationImportService
                 if ($nik === '') {
                     continue;
                 }
-                if (! preg_match('/^\d{8}$/', $nik) || ! isset($bidangByNik[$nik])) {
+                if (! preg_match('/^\d{8}$/', $nik) || ! isset($registeredNiks[$nik])) {
                     $skipped[] = [
                         'row' => "Asesmen #{$r}",
                         'nik' => $nik,
@@ -1142,10 +1185,15 @@ class EvaluationImportService
                     continue;
                 }
 
+                $assessSnapshot = $this->positionResolver->resolveForAssessmentDate($nik, $tgl, $historiesByNik->get($nik) ?? collect());
+
                 $assessments[] = [
                     'employee_nik' => $nik,
                     'tanggal_pelaksanaan' => $tgl,
                     'expired_at' => $exp,
+                    'jabatan' => $assessSnapshot['jabatan'],
+                    'unit_kerja' => $assessSnapshot['unit_kerja'],
+                    'rm_level' => $assessSnapshot['rm_level'],
                     'skor' => $skor,
                     'kategori_hasil' => $kat,
                     'keterangan_kompetensi' => $ketKomp,

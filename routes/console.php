@@ -6,6 +6,7 @@ use App\Services\Bezetting\BezettingBackfillService;
 use App\Services\EmployeeImportGovernanceService;
 use App\Services\EmployeeImportService;
 use App\Services\EvaluationImportService;
+use App\Services\EvaluationSnapshotSyncService;
 use App\Services\ManPowerPlanningService;
 use App\Services\Mpp\MppPeriodService;
 use App\Services\Mutasi\ChainProposalService;
@@ -79,6 +80,19 @@ Artisan::command('hris:expire-mutasi-proposals', function (ChainProposalService 
     $expired = $proposals->expireStale();
     $this->info("Usulan mutasi berantai kedaluwarsa: {$expired}.");
 })->purpose('Menandai usulan mutasi berantai yang melewati batas waktu persetujuan sebagai kedaluwarsa');
+
+Artisan::command('hris:sync-evaluation-snapshots {--only-missing : Hanya mengisi evaluasi dan asesmen yang snapshot jabatannya masih kosong} {--dry-run : Simulasikan tanpa menyimpan perubahan ke basis data}', function (EvaluationSnapshotSyncService $syncService) {
+    $onlyMissing = (bool) $this->option('only-missing');
+    $dryRun = (bool) $this->option('dry-run');
+
+    $summary = $syncService->sync($onlyMissing, $dryRun, null);
+    $prefix = $dryRun ? '[Simulasi] ' : '';
+
+    $this->info(
+        "{$prefix}Evaluasi diperiksa: {$summary['evaluations_scanned']}, diperbarui: {$summary['evaluations_updated']}; "
+        ."Asesmen diperiksa: {$summary['assessments_scanned']}, diperbarui: {$summary['assessments_updated']}."
+    );
+})->purpose('Menyelaraskan snapshot jabatan, unit kerja, RM Band, dan bidang penilaian serta asesmen dari Riwayat Karir');
 
 Schedule::command('hris:purge-import-files')->hourly();
 Schedule::command('hris:purge-import-governance')->daily();

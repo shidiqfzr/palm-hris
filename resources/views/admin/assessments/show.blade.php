@@ -88,6 +88,33 @@
                         <dd class="font-semibold text-surface-900 mt-1">{{ $assessment->lembaga_asesmen ?: '-' }}</dd>
                     </div>
 
+                    <div>
+                        <dt class="text-xs font-medium text-surface-500">Jabatan (Saat Asesmen)</dt>
+                        <dd class="font-semibold text-surface-900 mt-1">
+                            {{ $assessment->jabatan ?: 'Belum tercatat di Riwayat Karir' }}
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt class="text-xs font-medium text-surface-500">Unit Kerja (Saat Asesmen)</dt>
+                        <dd class="font-semibold text-surface-900 mt-1">
+                            {{ $assessment->unit_kerja ?: 'Belum tercatat di Riwayat Karir' }}
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt class="text-xs font-medium text-surface-500">RM Band (Saat Asesmen)</dt>
+                        <dd class="mt-1">
+                            @if (filled($assessment->rm_level))
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ \App\Models\Position::rmTheme($assessment->rm_level) }}">
+                                    {{ $assessment->rm_level }}
+                                </span>
+                            @else
+                                <span class="font-semibold text-surface-500">-</span>
+                            @endif
+                        </dd>
+                    </div>
+
                     <div class="sm:col-span-3 pt-4 border-t border-surface-100">
                         <dt class="text-xs font-medium text-surface-500">Keterangan Kompetensi</dt>
                         <dd class="text-sm font-medium text-surface-800 mt-1">{{ $assessment->keterangan_kompetensi ?: '-' }}</dd>

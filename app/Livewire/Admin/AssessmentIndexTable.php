@@ -9,8 +9,10 @@ use App\Models\User;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -42,7 +44,7 @@ class AssessmentIndexTable extends Component
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(Gate::allows(HrisPermission::PENILAIAN_VIEW), 403, 'Unauthorized.');
     }
 
     public function clearKpiFilters(): void
@@ -122,7 +124,11 @@ class AssessmentIndexTable extends Component
                     $group->orWhereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['nama'], $term));
                 });
             }),
+            Column::make('jabatan_unit', 'Jabatan & Unit (Saat Asesmen)')->searchable(
+                fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
+            ),
             Column::make('tanggal_pelaksanaan', 'Tanggal & Masa Berlaku')->sortable(),
+            Column::make('expired_at', 'Status')->sortable(),
             Column::make('skor', 'Skor Asesmen')->sortable()->mono(),
             Column::make('kategori_hasil', 'Kategori Hasil')->sortable(),
             Column::make('keterangan_kompetensi', 'Keterangan / Kompetensi')->searchable(

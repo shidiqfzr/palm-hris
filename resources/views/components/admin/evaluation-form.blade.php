@@ -16,8 +16,9 @@
     use App\Services\ManPowerPlanningService;
 
     $fixedEmployee = $employee ?? $evaluation?->employee;
-    $derivedBidang = $evaluation?->bidang_tugas
-        ?? ($fixedEmployee ? app(ManPowerPlanningService::class)->determineBidang($fixedEmployee) : null);
+    $derivedBidang = $evaluation
+        ? $evaluation->bidang_tugas
+        : ($fixedEmployee ? app(ManPowerPlanningService::class)->determineBidang($fixedEmployee) : null);
     $resolvedBidangByNik = ! empty($bidangByNik)
         ? $bidangByNik
         : collect($employees)->mapWithKeys(function ($emp) {
@@ -47,8 +48,16 @@
                 <div>
                     <label for="bidang_display" class="block text-xs font-bold text-surface-700 mb-1.5">Bidang Tugas</label>
                     <input id="bidang_display" type="text" value="{{ $derivedBidang ?: '-' }}" class="w-full px-3.5 py-2.5 bg-surface-100 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-600 cursor-not-allowed" readonly>
-                    <p class="text-[11px] text-surface-500 mt-1">Diturunkan otomatis dari Master Formasi jabatan karyawan.</p>
+                    <p class="text-[11px] text-surface-500 mt-1">Diturunkan otomatis dari Riwayat Karir dan Master Formasi sesuai tahun penilaian.</p>
                 </div>
+
+                @if ($evaluation)
+                    <div class="md:col-span-2">
+                        <label for="snapshot_position_display" class="block text-xs font-bold text-surface-700 mb-1.5">Jabatan &amp; Unit (Periode {{ $evaluation->tahun }})</label>
+                        <input id="snapshot_position_display" type="text" value="{{ filled($evaluation->jabatan) ? ($evaluation->jabatan.($evaluation->unit_kerja ? ' — '.$evaluation->unit_kerja : '')) : 'Belum tercatat di Riwayat Karir' }}" class="w-full px-3.5 py-2.5 bg-surface-100 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-600 cursor-not-allowed" readonly>
+                        <p class="text-[11px] text-surface-500 mt-1">Snapshot otomatis dari Riwayat Karir pada tahun evaluasi (diperbarui otomatis bila tahun evaluasi diubah).</p>
+                    </div>
+                @endif
             @else
                 <div
                     class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6"
@@ -88,7 +97,7 @@
                         >
                         <p id="bidang_display_hint" class="text-[11px] text-surface-500 mt-1">
                             <span x-show="!selectedBidang">Terisi otomatis setelah karyawan dipilih.</span>
-                            <span x-show="selectedBidang" x-cloak>Diturunkan otomatis dari Master Formasi jabatan karyawan.</span>
+                            <span x-show="selectedBidang" x-cloak>Pratinjau bidang terkini; jabatan, unit, RM Band, dan bidang historis diselaraskan otomatis dari Riwayat Karir sesuai tahun penilaian.</span>
                         </p>
                     </div>
                 </div>

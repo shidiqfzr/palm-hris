@@ -6,7 +6,9 @@ use App\Livewire\Tables\AssessmentTable;
 use App\Models\Employee;
 use App\Models\EmployeeAssessment;
 use App\Models\User;
+use App\Support\HrisPermission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -35,6 +37,9 @@ class AssessmentTableTest extends TestCase
             'employee_nik' => $this->employee->nik,
             'tanggal_pelaksanaan' => '2025-06-18',
             'expired_at' => '2028-06-18',
+            'jabatan' => 'Asisten Afdeling I',
+            'unit_kerja' => 'Kebun Parindu',
+            'rm_level' => 'RM-3',
             'skor' => 4.25,
             'kategori_hasil' => 'Disarankan',
             'keterangan_kompetensi' => '14 Kompetensi',
@@ -59,7 +64,17 @@ class AssessmentTableTest extends TestCase
     public function test_lists_only_this_employees_assessments_and_masks_other_employees(): void
     {
         $component = $this->table()
+            ->assertSeeHtml("sortBy('expired_at')")
+            ->assertSee('Asisten Afdeling I')
+            ->assertSee('Kebun Parindu')
+            ->assertSee('Masih Berlaku')
+            ->assertSee('bg-primary-600', false)
             ->assertSee('Disarankan')
+            ->assertSee('bg-primary-100 text-primary-800 border-primary-200', false)
+            ->assertSee('4,25')
+            ->assertSee('18 Jun 2025')
+            ->assertSee('Berlaku s.d. 18 Jun 2028')
+            ->assertDontSee('4.25')
             ->assertSee('14 Kompetensi')
             ->assertDontSee('Tidak Disarankan');
 
@@ -71,16 +86,37 @@ class AssessmentTableTest extends TestCase
         $owned = EmployeeAssessment::where('employee_nik', $this->employee->nik)->firstOrFail();
         $foreign = EmployeeAssessment::where('employee_nik', $this->other->nik)->firstOrFail();
 
-        $this->table()->call('deleteRow', $owned->id);
+        $this->table()
+            ->set('deleteReason', 'Data asesmen ganda perlu dihapus')
+            ->call('deleteRow', $owned->id)
+            ->assertDispatched('assessment-row-deleted');
+
         $this->assertNull(EmployeeAssessment::find($owned->id));
         $this->assertDatabaseHas('master_audit_logs', [
             'action' => 'assessment.deleted',
             'entity_type' => 'assessment',
             'entity_id' => $owned->id,
+            'reason' => 'Data asesmen ganda perlu dihapus',
         ]);
 
-        $this->table()->call('deleteRow', $foreign->id)->assertStatus(404);
+        $this->table()
+            ->set('deleteReason', 'Data asesmen ganda perlu dihapus')
+            ->call('deleteRow', $foreign->id)
+            ->assertStatus(404);
         $this->assertNotNull(EmployeeAssessment::find($foreign->id));
+    }
+
+    public function test_row_delete_requires_valid_reason(): void
+    {
+        $owned = EmployeeAssessment::where('employee_nik', $this->employee->nik)->firstOrFail();
+
+        $this->table()
+            ->set('deleteReason', 'singkat')
+            ->call('deleteRow', $owned->id)
+            ->assertHasErrors(['deleteReason'])
+            ->assertNotDispatched('assessment-row-deleted');
+
+        $this->assertNotNull(EmployeeAssessment::find($owned->id));
     }
 
     public function test_employee_id_is_locked_and_non_admin_is_refused(): void
@@ -95,5 +131,19 @@ class AssessmentTableTest extends TestCase
 
         Livewire::test(AssessmentTable::class, ['employeeId' => $this->employee->nik])
             ->assertForbidden();
+    }
+
+    public function test_delete_requires_penilaian_manage_permission(): void
+    {
+        $owned = EmployeeAssessment::where('employee_nik', $this->employee->nik)->firstOrFail();
+
+        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
+
+        $this->table()
+            ->set('deleteReason', 'Alasan yang memenuhi batas minimal karakter')
+            ->call('deleteRow', $owned->id)
+            ->assertForbidden();
+
+        $this->assertNotNull(EmployeeAssessment::find($owned->id));
     }
 }

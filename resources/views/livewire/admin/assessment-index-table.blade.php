@@ -73,7 +73,7 @@
             :filter-values="$this->activeFilterValues()"
             :has-active-filters="$this->hasActiveFilters()"
             :search="$search"
-            search-placeholder="Cari NIK, nama, kompetensi, atau lembaga..." />
+            search-placeholder="Cari NIK, nama, jabatan, unit, kompetensi, atau lembaga..." />
         <x-admin.table.header title="Daftar Riwayat Asesmen" :paginator="$rows" noun="Asesmen" :export="$this->exportName() !== null" />
 
         <div class="overflow-x-auto">
@@ -91,46 +91,50 @@
                     @forelse ($rows as $assess)
                         @php
                             $key = (string) $assess->getAttribute($rowKey);
-                            $validity = $assess->validityStatus();
-                            $badgeClass = match ($validity) {
-                                'active' => 'bg-primary-100 text-primary-800 border-primary-200',
-                                'expiring_soon' => 'bg-warning-100 text-warning-800 border-warning-200',
-                                'expired' => 'bg-danger-100 text-danger-800 border-danger-200',
-                                default => 'bg-surface-100 text-surface-700 border-surface-200',
-                            };
-                            $badgeLabel = match ($validity) {
-                                'active' => 'Aktif',
-                                'expiring_soon' => 'Segera Kedaluwarsa',
-                                'expired' => 'Kedaluwarsa',
-                                default => 'Tanpa Masa Berlaku',
-                            };
+                            $badge = $assess->validityBadge();
                         @endphp
                         <tr wire:key="assess-row-{{ $key }}" class="hover:bg-surface-50/75 transition">
                             <td class="px-4 py-3">
-                                <div class="font-medium text-surface-900">{{ $assess->employee->nama ?? '-' }}</div>
+                                <div class="font-medium text-surface-900">{{ $assess->employee->nama ?? '–' }}</div>
                                 <div class="text-[11px] text-surface-500 font-mono tabular-nums">{{ $assess->employee_nik }}</div>
                             </td>
+                            <td class="px-4 py-3 text-surface-700">
+                                @if (filled($assess->jabatan) || filled($assess->unit_kerja))
+                                    <div>{{ $assess->jabatan ?? '–' }}</div>
+                                    <div class="text-[11px] text-surface-500">{{ $assess->unit_kerja ?? '–' }}</div>
+                                @else
+                                    <div class="text-surface-400">–</div>
+                                    <div class="text-[11px] italic text-surface-400">Riwayat karir belum tercatat</div>
+                                @endif
+                            </td>
                             <td class="px-4 py-3 whitespace-nowrap">
-                                <div class="font-medium text-surface-900">
-                                    {{ $assess->tanggal_pelaksanaan ? $assess->tanggal_pelaksanaan->format('d M Y') : '-' }}
+                                <div class="font-semibold text-surface-900 tabular-nums">
+                                    {{ $assess->tanggal_pelaksanaan?->copy()->locale('id')->translatedFormat('d M Y') ?? '–' }}
                                 </div>
-                                <div class="mt-1 flex items-center gap-1.5">
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border {{ $badgeClass }}">
-                                        {{ $badgeLabel }}
+                                @if ($assess->expired_at)
+                                    <div class="text-[11px] text-surface-500 tabular-nums">Berlaku s.d. {{ $assess->expired_at->copy()->locale('id')->translatedFormat('d M Y') }}</div>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 whitespace-nowrap">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border {{ $badge['class'] }}">
+                                    <span class="w-1.5 h-1.5 rounded-full shrink-0 {{ $badge['dot'] }}" aria-hidden="true"></span>
+                                    <span>{{ $badge['label'] }}</span>
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums font-semibold text-surface-900">
+                                {{ is_null($assess->skor) ? '–' : number_format($assess->skor, 2, ',', '.') }}
+                            </td>
+                            <td class="px-4 py-3 whitespace-nowrap">
+                                @if ($assess->kategori_hasil)
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border {{ \App\Models\EmployeeAssessment::kategoriBadgeClass($assess->kategori_hasil) }}">
+                                        {{ $assess->kategori_hasil }}
                                     </span>
-                                    @if ($assess->expired_at)
-                                        <span class="text-[11px] text-surface-500">s.d. {{ $assess->expired_at->format('d M Y') }}</span>
-                                    @endif
-                                </div>
-                            </td>
-                            <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums font-semibold">
-                                {{ is_null($assess->skor) ? '-' : number_format($assess->skor, 2) }}
-                            </td>
-                            <td class="px-4 py-3">
-                                {{ $assess->kategori_hasil ?? '-' }}
+                                @else
+                                    <span class="text-surface-500">–</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-surface-700">
-                                <div>{{ $assess->keterangan_kompetensi ?? '-' }}</div>
+                                <div>{{ $assess->keterangan_kompetensi ?? '–' }}</div>
                                 @if ($assess->lembaga_asesmen)
                                     <div class="text-[11px] text-surface-500">{{ $assess->lembaga_asesmen }}</div>
                                 @endif
@@ -141,7 +145,7 @@
                                     <x-admin.master.menu-item icon="fas fa-eye" :href="route('admin.assessments.show', $assess->id)">Lihat Detail</x-admin.master.menu-item>
                                     <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.assessments.edit', $assess->id)">Ubah Asesmen</x-admin.master.menu-item>
                                     <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated
-                                        @click="$dispatch('confirm-delete', { action: {{ \Illuminate\Support\Js::from(route('admin.assessments.destroy', $assess->id)) }}, name: {{ \Illuminate\Support\Js::from($assessName.' ('.($assess->tanggal_pelaksanaan?->format('d M Y') ?? 'tanpa tanggal').')') }} })">Hapus Asesmen</x-admin.master.menu-item>
+                                        @click="$dispatch('confirm-delete', { action: {{ \Illuminate\Support\Js::from(route('admin.assessments.destroy', $assess->id)) }}, name: {{ \Illuminate\Support\Js::from($assessName.' ('.($assess->tanggal_pelaksanaan?->copy()->locale('id')->translatedFormat('d M Y') ?? 'tanpa tanggal').')') }} })">Hapus Asesmen</x-admin.master.menu-item>
                                 </x-admin.row-menu>
                             </td>
                         </tr>
