@@ -33,12 +33,6 @@ class AssessmentIndexTable extends Component
     #[Url(as: 'asesmen_unit', except: '')]
     public string $unit = '';
 
-    #[Url(as: 'asesmen_rm', except: '')]
-    public string $rmLevel = '';
-
-    #[Url(as: 'asesmen_riwayat', except: '')]
-    public string $riwayat = '';
-
     #[Url(as: 'asesmen_from', except: '')]
     public string $from = '';
 
@@ -80,8 +74,6 @@ class AssessmentIndexTable extends Component
             'asesmen_status' => $this->status,
             'asesmen_kategori' => $this->kategori,
             'asesmen_unit' => $this->unit,
-            'asesmen_rm' => $this->rmLevel,
-            'asesmen_riwayat' => $this->riwayat,
             'asesmen_from' => $this->from,
             'asesmen_to' => $this->to,
         ];
@@ -127,13 +119,6 @@ class AssessmentIndexTable extends Component
         return $this->distinctOptions('unit_kerja');
     }
 
-    /** @return array<string, string> */
-    #[Computed]
-    public function rmOptions(): array
-    {
-        return $this->distinctOptions('rm_level');
-    }
-
     protected function baseQuery(): Builder
     {
         return EmployeeAssessment::query()->with('employee');
@@ -176,19 +161,6 @@ class AssessmentIndexTable extends Component
                 ->icon('fas fa-building')
                 ->allLabel('Semua Unit Kerja')
                 ->apply(fn (Builder $query, string $value) => $query->where('unit_kerja', $value)),
-            Filter::select('rmLevel', 'RM Band', $this->rmOptions)
-                ->icon('fas fa-layer-group')
-                ->allLabel('Semua RM Band')
-                ->apply(fn (Builder $query, string $value) => $query->where('rm_level', $value)),
-            Filter::select('riwayat', 'Riwayat Karir', [
-                'tercatat' => 'Tercatat',
-                'belum' => 'Belum Tercatat',
-            ])
-                ->icon('fas fa-clock-rotate-left')
-                ->allLabel('Semua Status Riwayat')
-                ->apply(fn (Builder $query, string $value) => $value === 'tercatat'
-                    ? $query->where(fn (Builder $group) => $group->whereNotNull('jabatan')->orWhereNotNull('unit_kerja'))
-                    : $query->whereNull('jabatan')->whereNull('unit_kerja')),
             Filter::dateFrom('from', 'Dari Tanggal', 'tanggal_pelaksanaan'),
             Filter::dateTo('to', 'Sampai Tanggal', 'tanggal_pelaksanaan'),
             Filter::select('status', 'Status Masa Berlaku', [

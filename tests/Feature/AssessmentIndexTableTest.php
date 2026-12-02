@@ -220,11 +220,11 @@ class AssessmentIndexTableTest extends TestCase
         $this->assertSame(0, $component->instance()->rows->total());
     }
 
-    public function test_enterprise_filters_and_namespaced_kpi_url(): void
+    public function test_prioritized_four_filters_and_namespaced_kpi_url(): void
     {
         $emp = Employee::factory()->create();
 
-        $recorded = EmployeeAssessment::create([
+        $target = EmployeeAssessment::create([
             'employee_nik' => $emp->nik,
             'tanggal_pelaksanaan' => '2025-05-20',
             'expired_at' => '2028-05-20',
@@ -235,27 +235,32 @@ class AssessmentIndexTableTest extends TestCase
             'kategori_hasil' => 'Disarankan',
         ]);
 
-        $uncovered = EmployeeAssessment::create([
+        EmployeeAssessment::create([
             'employee_nik' => $emp->nik,
             'tanggal_pelaksanaan' => '2021-01-10',
             'expired_at' => '2024-01-10',
-            'jabatan' => null,
-            'unit_kerja' => null,
-            'rm_level' => null,
+            'jabatan' => 'Asisten Lama',
+            'unit_kerja' => 'Kebun Parindu',
+            'rm_level' => 'RM-3',
             'skor' => 3.20,
             'kategori_hasil' => 'Masih Dapat Disarankan',
         ]);
 
         $component = Livewire::test(AssessmentIndexTable::class);
 
-        $component->set('unit', 'Kebun Sungai Dekan')->set('rmLevel', 'RM-3')->set('kategori', 'Disarankan');
-        $this->assertSame([$recorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
+        // Filter Lanjutan keeps strictly 4 prioritized panel controls (plus 1 KPI-driven status filter withoutControl).
+        $filters = (new \ReflectionMethod(AssessmentIndexTable::class, 'filters'))->invoke($component->instance());
+        $panelControls = array_values(array_map(
+            fn ($f) => $f->property,
+            array_filter($filters, fn ($f) => $f->hasControl())
+        ));
+        $this->assertSame(['kategori', 'unit', 'from', 'to'], $panelControls);
 
-        $component->set('unit', '')->set('rmLevel', '')->set('kategori', '')->set('riwayat', 'belum');
-        $this->assertSame([$uncovered->id], collect($component->instance()->rows->items())->pluck('id')->all());
+        $component->set('unit', 'Kebun Sungai Dekan')->set('kategori', 'Disarankan');
+        $this->assertSame([$target->id], collect($component->instance()->rows->items())->pluck('id')->all());
 
-        $component->set('riwayat', '')->set('from', '2025-01-01')->set('to', '2025-12-31');
-        $this->assertSame([$recorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
+        $component->set('unit', '')->set('kategori', '')->set('from', '2025-01-01')->set('to', '2025-12-31');
+        $this->assertSame([$target->id], collect($component->instance()->rows->items())->pluck('id')->all());
 
         $component->set('search', 'Dekan');
         $url = $component->instance()->kpiUrl(['status' => AssessmentIndexTable::STATUS_ACTIVE]);

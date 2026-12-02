@@ -300,28 +300,26 @@ class EvaluationIndexTableTest extends TestCase
         $this->assertNotNull($missingHistory);
     }
 
-    public function test_enterprise_filters_indonesian_decimal_formatting_and_tab_url_isolation(): void
+    public function test_prioritized_four_filters_indonesian_decimal_formatting_and_tab_url_isolation(): void
     {
-        $apmsRecorded = $this->makeEvaluation([
+        $first = $this->makeEvaluation([
             'tahun' => 2025,
             'sistem_kinerja' => 'APMS',
             'skor_smkbk_9box' => 92.5,
             'skor_cli_9box' => 84.0,
-            'jabatan' => 'Kepala Sub Bagian Pengembangan SDM',
-            'unit_kerja' => 'Bagian Sumber Daya Manusia',
-            'rm_level' => 'RM-2',
+            'performance_rating' => 'Outstanding',
+            'kategori_9box' => 'High Potential',
             'bidang_tugas' => 'UMU',
         ]);
 
-        $smkbkUncovered = $this->makeEvaluation([
+        $second = $this->makeEvaluation([
             'tahun' => 2022,
             'sistem_kinerja' => 'SMKBK',
             'skor_smkbk_9box' => 81.25,
             'skor_cli_9box' => 75.0,
-            'jabatan' => null,
-            'unit_kerja' => null,
-            'rm_level' => null,
-            'bidang_tugas' => null,
+            'performance_rating' => 'Good',
+            'kategori_9box' => 'Solid Contributor',
+            'bidang_tugas' => 'TAN',
         ]);
 
         $component = $this->table()
@@ -329,20 +327,19 @@ class EvaluationIndexTableTest extends TestCase
             ->assertSee('84,00')
             ->assertDontSee('92.50');
 
-        $component->set('sistem', 'APMS');
-        $this->assertSame([$apmsRecorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
+        // Filter Lanjutan keeps strictly 4 prioritized panel controls (plus 1 KPI-driven filter withoutControl).
+        $filters = (new \ReflectionMethod(EvaluationIndexTable::class, 'filters'))->invoke($component->instance());
+        $panelControls = array_values(array_map(
+            fn ($f) => $f->property,
+            array_filter($filters, fn ($f) => $f->hasControl())
+        ));
+        $this->assertSame(['tahun', 'kategori', 'rating', 'bidang'], $panelControls);
 
-        $component->set('sistem', 'SMKBK');
-        $this->assertSame([$smkbkUncovered->id], collect($component->instance()->rows->items())->pluck('id')->all());
+        $component->set('rating', 'Outstanding')->set('bidang', 'UMU');
+        $this->assertSame([$first->id], collect($component->instance()->rows->items())->pluck('id')->all());
 
-        $component->set('sistem', '')->set('unit', 'Bagian Sumber Daya Manusia')->set('rmLevel', 'RM-2');
-        $this->assertSame([$apmsRecorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
-
-        $component->set('unit', '')->set('rmLevel', '')->set('riwayat', 'tercatat');
-        $this->assertSame([$apmsRecorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
-
-        $component->set('riwayat', 'belum');
-        $this->assertSame([$smkbkUncovered->id], collect($component->instance()->rows->items())->pluck('id')->all());
+        $component->set('rating', 'Good')->set('bidang', 'TAN')->set('tahun', '2022')->set('kategori', 'Solid Contributor');
+        $this->assertSame([$second->id], collect($component->instance()->rows->items())->pluck('id')->all());
 
         // URL query params belonging to Tab 2 (asesmen_*) must never bleed into Tab 1.
         $this->get(route('admin.evaluations.index', [

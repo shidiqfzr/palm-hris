@@ -36,18 +36,6 @@ class EvaluationIndexTable extends Component
     #[Url(except: '')]
     public string $bidang = '';
 
-    #[Url(except: '')]
-    public string $sistem = '';
-
-    #[Url(except: '')]
-    public string $unit = '';
-
-    #[Url(as: 'rm', except: '')]
-    public string $rmLevel = '';
-
-    #[Url(except: '')]
-    public string $riwayat = '';
-
     /** Kelompok distribusi 9-Box yang dikendalikan kartu KPI di atas tabel. */
     #[Url(except: '')]
     public string $kelompok = '';
@@ -82,10 +70,6 @@ class EvaluationIndexTable extends Component
             'kategori' => $this->kategori,
             'rating' => $this->rating,
             'bidang' => $this->bidang,
-            'sistem' => $this->sistem,
-            'unit' => $this->unit,
-            'rm' => $this->rmLevel,
-            'riwayat' => $this->riwayat,
             'kelompok' => $this->kelompok,
         ];
 
@@ -158,20 +142,6 @@ class EvaluationIndexTable extends Component
         return $this->distinctOptions('bidang_tugas');
     }
 
-    /** @return array<string, string> */
-    #[Computed]
-    public function unitOptions(): array
-    {
-        return $this->distinctOptions('unit_kerja');
-    }
-
-    /** @return array<string, string> */
-    #[Computed]
-    public function rmOptions(): array
-    {
-        return $this->distinctOptions('rm_level');
-    }
-
     protected function baseQuery(): Builder
     {
         return Evaluation::query()->with('employee');
@@ -205,15 +175,6 @@ class EvaluationIndexTable extends Component
                 ->icon('fas fa-calendar')
                 ->allLabel('Semua Tahun')
                 ->apply(fn (Builder $query, string $value) => $query->where('tahun', (int) $value)),
-            Filter::select('sistem', 'Sistem Kinerja', [
-                'APMS' => 'APMS',
-                'SMKBK' => 'SMK-BK',
-            ])
-                ->icon('fas fa-sliders')
-                ->allLabel('Semua Sistem')
-                ->apply(fn (Builder $query, string $value) => $value === 'APMS'
-                    ? $query->where('sistem_kinerja', 'APMS')
-                    : $query->where(fn (Builder $group) => $group->whereNull('sistem_kinerja')->orWhere('sistem_kinerja', '!=', 'APMS'))),
             Filter::select('kategori', 'Kategori 9-Box', $this->kategoriOptions)
                 ->icon('fas fa-table-cells')
                 ->allLabel('Semua Kategori')
@@ -226,23 +187,6 @@ class EvaluationIndexTable extends Component
                 ->icon('fas fa-sitemap')
                 ->allLabel('Semua Bidang')
                 ->apply(fn (Builder $query, string $value) => $query->where('bidang_tugas', $value)),
-            Filter::select('unit', 'Unit Kerja', $this->unitOptions)
-                ->icon('fas fa-building')
-                ->allLabel('Semua Unit Kerja')
-                ->apply(fn (Builder $query, string $value) => $query->where('unit_kerja', $value)),
-            Filter::select('rmLevel', 'RM Band', $this->rmOptions)
-                ->icon('fas fa-layer-group')
-                ->allLabel('Semua RM Band')
-                ->apply(fn (Builder $query, string $value) => $query->where('rm_level', $value)),
-            Filter::select('riwayat', 'Riwayat Karir', [
-                'tercatat' => 'Tercatat',
-                'belum' => 'Belum Tercatat',
-            ])
-                ->icon('fas fa-clock-rotate-left')
-                ->allLabel('Semua Status Riwayat')
-                ->apply(fn (Builder $query, string $value) => $value === 'tercatat'
-                    ? $query->where(fn (Builder $group) => $group->whereNotNull('jabatan')->orWhereNotNull('unit_kerja'))
-                    : $query->whereNull('jabatan')->whereNull('unit_kerja')),
             Filter::select('kelompok', 'Kelompok 9-Box', [
                 self::KELOMPOK_HIGH_POTENTIAL_PROMOTABLE => 'High Potential & Promotable',
                 self::KELOMPOK_SOLID => 'Solid Contributor',
