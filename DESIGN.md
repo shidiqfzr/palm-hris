@@ -281,6 +281,9 @@ Satu-satunya acuan warna status. Status baru **wajib** ditambahkan di sini lebih
 | Rekonstruksi riwayat Bezetting dibatalkan (undo) | Dibatalkan | `surface-100` | `surface-600` | `surface-300` | `fa-rotate-left` | 3 |
 | Rekonstruksi riwayat Bezetting kedaluwarsa (pengajuan tidak diputuskan, atau proses tidak diajukan dalam masa simpan) | Kedaluwarsa | `surface-100` | `surface-600` | `surface-300` | `fa-hourglass-end` | 3 |
 | Rekonstruksi riwayat Bezetting ditutup pengaju sebelum diajukan | Ditutup | `surface-100` | `surface-600` | `surface-300` | `fa-xmark` | 3 |
+| Asesmen kompetensi masih berlaku | Masih Berlaku | `primary-100` | `primary-800` | `primary-200`, dot `primary-600` | — | 3 |
+| Asesmen kompetensi segera kedaluwarsa (≤6 bulan) | Segera Kedaluwarsa | `warning-100` | `warning-800` | `warning-200`, dot `warning` | — | 1 |
+| Asesmen kompetensi kedaluwarsa | Kedaluwarsa | `danger-100` | `danger-800` | `danger-200`, dot `danger` | — | 1 |
 
 ### 5.2 Kategori (bukan status)
 
@@ -466,8 +469,10 @@ Data detail ditampilkan sebagai `<dl>` dalam grid 2–3 kolom: `<dt>` `text-xs f
 
 ### 7.4 Halaman profil karyawan
 
-1. **Hero:** avatar 80–96px (foto asli; tanpa foto → inisial), nama `<h1>`, strata, NIK `font-mono` + tombol salin, jabatan & unit. Aksi di kanan atas: Edit, Ajukan Mutasi, Cetak. Isian tidak pernah ditaruh sebaris pada hero (menyempitkan nama): SK Pemberhentian yang belum dicatat tampil sebagai pemberitahuan `warning` selebar hero di bawah baris identitas, dengan tombol yang membuka dialog isian.
-2. **Tab horizontal (Alpine):** Biodata · Kepegawaian & Formasi · Riwayat Jabatan · Pelatihan & Kinerja. Tab mengikuti pola ARIA tabs: `role="tablist"` berlabel, `role="tab"` dengan `aria-controls`, `aria-selected` dan roving `tabindex` (hanya tab aktif yang dapat di-Tab), panel `role="tabpanel"` + `aria-labelledby`; panah kiri/kanan, Home, dan End memindahkan sekaligus mengaktifkan tab. Dijaga penjaga §16.1.
+1. **Hero:** avatar 80px `rounded-full` (foto asli; tanpa foto → inisial; tanpa titik status "Aktif" rutin), nama `<h1>` (`text-xl sm:text-2xl font-bold`), chip RM Band (`Position::rmTheme()`, §5.2), lencana pengecualian Tier 1 hanya bila menyimpang (`Masa Sanksi`, `Sanksi Berakhir`, `Pensiun BUP`, `MBT`, `Menjelang MBT`, `Plt`/`Pj`, atau status berhenti, §5.1), baris jabatan · unit + micro-chip netral Bidang (§4.2 Tier 4), serta strip metadata netral berisi NIK `font-mono tabular-nums` + tombol salin, strata teks polos (Tier 3), golongan `font-mono tabular-nums` netral, dan TMT berbahasa Indonesia. Aksi di kanan atas: menu berlabel `Aksi Profil` (`x-admin.row-menu`, memuat `Edit Profil` dan `Berhentikan Karyawan` berikon `danger` terpisah garis; langsung tombol `Edit Profil` bila pengguna tidak berhak memberhentikan atau karyawan sudah berhenti) dan tombol primer `Ajukan Mutasi` (`x-admin.button`). Isian tidak pernah ditaruh sebaris pada hero (menyempitkan nama): SK Pemberhentian yang belum dicatat tampil sebagai pemberitahuan `warning` selebar hero di bawah baris identitas, dengan tombol yang membuka dialog isian.
+2. **Tab horizontal (Alpine):** Biodata Pribadi · Kepegawaian & Formasi · Riwayat Karir · Penilaian · Pelatihan, dengan sinkronisasi hash URL (`#biodata`, `#kepegawaian`, `#riwayat`, `#penilaian`, `#pelatihan`). Tab mengikuti pola ARIA tabs: `role="tablist"` berlabel, `role="tab"` dengan `aria-controls`, `aria-selected` dan roving `tabindex` (hanya tab aktif yang dapat di-Tab), panel `role="tabpanel"` + `aria-labelledby`; panah kiri/kanan, Home, dan End memindahkan sekaligus mengaktifkan tab. Dijaga penjaga §16.1.
+   - **Tab Penilaian:** hanya dirender untuk peran berizin rahasia evaluasi (`penilaian.view`, §11). Menampilkan baris ringkasan eksekutif 3 `<x-admin.kpi-card>` di puncak tab (Skor Kinerja Terakhir bertema semantik, Skor CLI & 9-Box dengan fallback periode terkalibrasi terakhir saat tahun terbaru belum dikategorikan, serta Asesmen Kompetensi dengan status masa berlaku), diikuti dua kartu tabel yang selalu tampil sekalipun belum ada riwayat: **Evaluasi Kinerja & 9-Box Tahunan** (tombol `+ Tambah Evaluasi` dan `EvaluationTable`) dan **Riwayat Asesmen Kompetensi** (tombol `+ Tambah Asesmen` dan `AssessmentTable`).
+   - **Tab Pelatihan:** menampilkan kartu **Riwayat Pelatihan & Sertifikasi** berisi strip ringkasan `<dl>` (Total Pelatihan, Total Jam Pembelajaran / JPL, Sertifikat Terunggah) di atas `TrainingTable`.
 
 ### 7.5 Tabel data
 

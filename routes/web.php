@@ -126,6 +126,7 @@ Route::prefix('admin')
             Route::get('/{employee}/edit', [AdminTrainingParticipantController::class, 'edit'])->name('edit');
             Route::put('/{employee}', [AdminTrainingParticipantController::class, 'update'])->name('update');
             Route::delete('/{employee}', [AdminTrainingParticipantController::class, 'destroy'])->name('destroy');
+            Route::get('/{employee}/certificate', [AdminTrainingParticipantController::class, 'downloadCertificate'])->name('certificate');
             Route::post('/{employee}/certificate', [AdminTrainingParticipantController::class, 'updateCertificate'])->name('updateCertificate');
         });
 

@@ -81,6 +81,10 @@ return [
         'karyawan.import' => ['admin'],
         'struktur.prepare' => ['admin'],
         'struktur.approve' => ['admin'],
+        'karyawan.manage' => ['admin'],
+        'penilaian.view' => ['admin'],
+        'penilaian.manage' => ['admin'],
+        'pelatihan.manage' => ['admin'],
     ],
 
     /*

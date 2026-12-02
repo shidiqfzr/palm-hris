@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Employee;
 use App\Models\MasterAuditLog;
 use App\Models\Training;
 use Carbon\Carbon;
@@ -74,6 +75,57 @@ class TrainingService
 
             $training->delete();
         });
+    }
+
+    /**
+     * Melepas kepesertaan satu karyawan dari pelatihan, menghitung ulang Man Hours, dan mencatat audit.
+     */
+    public function detachParticipant(Training $training, string $employeeNik, string $reason): void
+    {
+        DB::transaction(function () use ($training, $employeeNik, $reason): void {
+            $training->employees()->detach($employeeNik);
+            $this->recalculateManHours($training);
+
+            $this->audit(
+                'training.participant_removed',
+                $training,
+                null,
+                ['jumlah_peserta' => $training->employees()->count()],
+                $reason,
+            );
+        });
+    }
+
+    /**
+     * Ringkasan pembelajaran individual karyawan (jumlah pelatihan, akumulasi JPL pribadi, dan sertifikat terunggah).
+     *
+     * @return array{total_trainings: int, total_man_hours: int, certificates_count: int}
+     */
+    public function employeeLearningSummary(Employee $employee): array
+    {
+        $trainings = $employee->trainings()->get([
+            'trainings.id',
+            'tanggal_mulai',
+            'tanggal_akhir',
+            'jam_belajar_per_hari',
+        ]);
+
+        $totalManHours = 0;
+        $certificatesCount = 0;
+
+        foreach ($trainings as $training) {
+            $totalManHours += $training->individual_jpl ?? 0;
+
+            if (filled($training->pivot?->sertifikat)) {
+                $certificatesCount++;
+            }
+        }
+
+        return [
+            'total_trainings' => $trainings->count(),
+            'total_man_hours' => $totalManHours,
+            'certificates_count' => $certificatesCount,
+        ];
     }
 
     /**

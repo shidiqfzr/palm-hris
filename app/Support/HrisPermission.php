@@ -20,11 +20,23 @@ final class HrisPermission
     /** Whole employee import flow: upload, preview, commit, reports, and batch approval, rejection and rollback. */
     public const KARYAWAN_IMPORT = 'karyawan.import';
 
+    /** Manage employee profile records, job histories, and concurrent duties. */
+    public const KARYAWAN_MANAGE = 'karyawan.manage';
+
     /** Draft, review, submit and cancel organisation structure decrees (SK). */
     public const STRUKTUR_PREPARE = 'struktur.prepare';
 
     /** Approve or reject organisation structure decrees (SK). */
     public const STRUKTUR_APPROVE = 'struktur.approve';
+
+    /** View confidential employee evaluations, 9-box talent grid, and assessments. */
+    public const PENILAIAN_VIEW = 'penilaian.view';
+
+    /** Create, edit, and delete employee evaluations and assessments. */
+    public const PENILAIAN_MANAGE = 'penilaian.manage';
+
+    /** Manage employee training records, participants, and certificates. */
+    public const PELATIHAN_MANAGE = 'pelatihan.manage';
 
     /** Register every configured permission as a Gate ability. */
     public static function register(): void

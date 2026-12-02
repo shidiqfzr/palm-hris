@@ -6,6 +6,7 @@ use App\Livewire\Tables\TrainingTable;
 use App\Models\Employee;
 use App\Models\Training;
 use App\Models\User;
+use App\Services\TrainingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -175,19 +176,69 @@ class TrainingTableTest extends TestCase
     public function test_row_action_still_works(): void
     {
         $training = Training::where('judul', 'Pelatihan 07')->firstOrFail();
+        $training->employees()->attach($this->other->nik);
+        app(TrainingService::class)->recalculateManHours($training);
+        $this->assertSame(80, (int) $training->fresh()->jumlah_man_hours);
 
         $this->table()
+            ->set('deleteReason', 'Karyawan batal mengikuti pelatihan karena penugasan lain')
             ->call('detachTraining', $training->id)
+            ->assertDispatched('training-row-detached')
             ->assertDontSee('Pelatihan 07');
 
         $this->assertFalse($training->employees()->where('employee_nik', $this->employee->nik)->exists());
         $this->assertNotNull(Training::find($training->id));
+        $this->assertSame(40, (int) $training->fresh()->jumlah_man_hours);
+        $this->assertDatabaseHas('master_audit_logs', [
+            'action' => 'training.participant_removed',
+            'entity_type' => 'training',
+            'entity_id' => $training->id,
+            'reason' => 'Karyawan batal mengikuti pelatihan karena penugasan lain',
+        ]);
 
         // Livewire drops flash data at the end of an update request that does not redirect, so the
         // flashed text is checked by invoking the action directly on a mounted instance.
         $second = Training::where('judul', 'Pelatihan 06')->firstOrFail();
-        $this->table()->instance()->detachTraining($second->id);
+        $instance = $this->table()->instance();
+        $instance->deleteReason = 'Penyesuaian ulang data kepesertaan';
+        $instance->detachTraining($second->id);
         $this->assertSame('Pelatihan berhasil dihapus dari karyawan.', session('message'));
+    }
+
+    public function test_detach_training_requires_valid_reason(): void
+    {
+        $training = Training::where('judul', 'Pelatihan 07')->firstOrFail();
+
+        $this->table()
+            ->set('deleteReason', 'kurang')
+            ->call('detachTraining', $training->id)
+            ->assertHasErrors(['deleteReason'])
+            ->assertNotDispatched('training-row-detached');
+
+        $this->assertTrue($training->employees()->where('employee_nik', $this->employee->nik)->exists());
+    }
+
+    public function test_non_admin_cannot_mount_training_table(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'user']));
+
+        Livewire::test(TrainingTable::class, ['employeeId' => $this->employee->nik])
+            ->assertForbidden();
+    }
+
+    public function test_certificate_link_uses_authorized_stream_route(): void
+    {
+        $training = Training::where('judul', 'Pelatihan 07')->firstOrFail();
+        $training->employees()->updateExistingPivot($this->employee->nik, ['sertifikat' => 'sertifikat/demo.pdf']);
+
+        $expectedUrl = route('admin.trainings.participants.certificate', [
+            'training' => $training->id,
+            'employee' => $this->employee->nik,
+        ]);
+
+        $this->table()
+            ->assertSeeHtml('href="'.$expectedUrl.'"')
+            ->assertDontSeeHtml('storage/sertifikat/demo.pdf');
     }
 
     public function test_employee_id_cannot_be_changed_from_the_client(): void
@@ -207,5 +258,45 @@ class TrainingTableTest extends TestCase
             ->assertSeeHtml('wire:loading.delay.class.remove="hidden" wire:target="'.$targets.'"')
             ->assertSeeHtml('wire:loading.attr="aria-busy" wire:target="'.$targets.'"')
             ->assertSeeHtml('wire:loading.attr="disabled" wire:target="detachTraining"');
+    }
+
+    public function test_renders_indonesian_dates_jpl_and_neutral_missing_certificate_badge(): void
+    {
+        // Multi-day August training (5 days * 8 jam = 40 jam) + single-day training (1 day * 6 jam = 6 jam).
+        $this->makeTraining([
+            'judul' => 'Pelatihan Agustus Multi Hari',
+            'jenis' => 'Leadership',
+            'metode' => 'In-House Training',
+            'tanggal_mulai' => '2026-08-01',
+            'tanggal_akhir' => '2026-08-05',
+            'jam_belajar_per_hari' => 8,
+        ])->employees()->attach($this->employee->nik);
+
+        $this->makeTraining([
+            'judul' => 'Workshop Sehari',
+            'jenis' => 'Teknis Kelapa Sawit',
+            'metode' => 'Workshop Praktik',
+            'tanggal_mulai' => '2026-09-10',
+            'tanggal_akhir' => '2026-09-10',
+            'jam_belajar_per_hari' => 6,
+        ])->employees()->attach($this->employee->nik);
+
+        $html = $this->table()->set('perPage', 25)->html();
+
+        // Carbon Indonesian uses 'Agt' for August; single-day training omits duplicate end date.
+        $this->assertStringContainsString('01 Agt 2026', $html);
+        $this->assertStringContainsString('05 Agt 2026', $html);
+        $this->assertStringContainsString('10 Sep 2026', $html);
+        $this->assertStringNotContainsString('10 Sep 2026 &ndash; 10 Sep 2026', $html);
+
+        // Individual JPL column and clean 2-line Jenis / Metode stack.
+        $this->assertStringContainsString('JPL', $html);
+        $this->assertStringContainsString('40', $html);
+        $this->assertStringContainsString('In-House Training', $html);
+
+        // Missing certificate uses neutral surface badge with uniform text-[11px] sizing (never warning amber).
+        $this->assertStringContainsString('Belum Ada', $html);
+        $this->assertStringContainsString('bg-surface-100 text-surface-600 border border-surface-200 text-[11px]', $html);
+        $this->assertStringNotContainsString('bg-warning-50 text-warning-800', $html);
     }
 }

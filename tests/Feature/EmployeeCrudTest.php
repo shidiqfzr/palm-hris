@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Employee;
+use App\Models\EmployeeAssessment;
 use App\Models\EmployeeDeletionArchive;
 use App\Models\Evaluation;
 use App\Models\JobHistory;
@@ -11,6 +12,7 @@ use App\Models\Training;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Formasi\MasterFormasiService;
+use App\Support\HrisPermission;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -788,5 +790,300 @@ class EmployeeCrudTest extends TestCase
         preg_match_all('/\sid="(per-page-[^"]+)"/', $response->getContent(), $matches);
         $this->assertSame(array_unique($matches[1]), $matches[1]);
         $this->assertCount(4, $matches[1]);
+    }
+
+    public function test_profile_separates_penilaian_and_pelatihan_tabs_and_respects_permission_gate(): void
+    {
+        $employee = Employee::factory()->create();
+
+        Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 73.19,
+            'performance_rating' => 'Poor',
+            'bidang_tugas' => 'TAN',
+        ]);
+
+        EmployeeAssessment::create([
+            'employee_nik' => $employee->nik,
+            'tanggal_pelaksanaan' => '2025-05-01',
+            'expired_at' => '2028-05-01',
+            'skor' => 4.10,
+            'kategori_hasil' => 'Disarankan',
+        ]);
+
+        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+
+        $response->assertOk()
+            ->assertSee('id="tab-penilaian"', false)
+            ->assertSee('id="panel-penilaian"', false)
+            ->assertSee('id="tab-pelatihan"', false)
+            ->assertSee('id="panel-pelatihan"', false)
+            ->assertDontSee('Pelatihan &amp; Kinerja', false)
+            ->assertDontSee('Pelatihan & Kinerja')
+            ->assertDontSee('&amp;amp;', false)
+            ->assertDontSee('&AMP;')
+            ->assertSee('Skor CLI &amp; 9-Box', false)
+            ->assertSee('73,19')
+            ->assertSee('text-danger-700', false)
+            ->assertSee('Evaluasi Kinerja &amp; 9-Box Tahunan', false);
+
+        // When penilaian.view permission is revoked, Penilaian tab and confidential data are omitted while Pelatihan remains visible.
+        Gate::define(HrisPermission::PENILAIAN_VIEW, fn () => false);
+
+        $restricted = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+
+        $restricted->assertOk()
+            ->assertDontSee('id="tab-penilaian"', false)
+            ->assertDontSee('id="panel-penilaian"', false)
+            ->assertDontSee('73,19')
+            ->assertSee('id="tab-pelatihan"', false)
+            ->assertSee('id="panel-pelatihan"', false);
+    }
+
+    public function test_profile_shows_empty_evaluation_cta_and_personal_learning_summary(): void
+    {
+        $employee = Employee::factory()->create();
+        $other = Employee::factory()->create();
+
+        $training1 = Training::create([
+            'judul' => 'Pelatihan Agronomi',
+            'jenis' => 'Teknis Kelapa Sawit',
+            'metode' => 'Klasikal (Tatap Muka)',
+            'tanggal_mulai' => '2026-01-10',
+            'tanggal_akhir' => '2026-01-12', // 3 days * 8 jam = 24 JPL
+            'biaya_tiket_peserta' => 0,
+            'biaya_pelatihan' => 0,
+            'penyelenggara' => 'Pusat Riset',
+            'nomor_surat' => 'ST/01/2026',
+            'tanggal_surat' => '2026-01-02',
+            'keterangan' => '',
+            'bidang_pelatihan' => 'TAN',
+            'jam_belajar_per_hari' => 8,
+            'jumlah_man_hours' => 48, // 2 participants total
+        ]);
+        $training1->employees()->attach($employee->nik, ['sertifikat' => 'sertifikat/agronomi.pdf']);
+        $training1->employees()->attach($other->nik);
+
+        $training2 = Training::create([
+            'judul' => 'Pelatihan K3',
+            'jenis' => 'K3 & Sustainability',
+            'metode' => 'In-House Training',
+            'tanggal_mulai' => '2026-02-05',
+            'tanggal_akhir' => '2026-02-06', // 2 days * 6 jam = 12 JPL
+            'biaya_tiket_peserta' => 0,
+            'biaya_pelatihan' => 0,
+            'penyelenggara' => 'Internal',
+            'nomor_surat' => 'ST/02/2026',
+            'tanggal_surat' => '2026-02-01',
+            'keterangan' => '',
+            'bidang_pelatihan' => 'UMU',
+            'jam_belajar_per_hari' => 6,
+            'jumlah_man_hours' => 12,
+        ]);
+        $training2->employees()->attach($employee->nik);
+
+        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+
+        $response->assertOk()
+            ->assertSee('Tambah Evaluasi')
+            ->assertSee(route('admin.evaluations.create', $employee->nik), false)
+            ->assertSee('Belum ada riwayat evaluasi tahunan.')
+            ->assertSee('Total Jam Pembelajaran (JPL)')
+            ->assertSee('36') // 24 + 12 personal JPL (not 48 + 12 aggregate)
+            ->assertSee('Sertifikat Terunggah')
+            ->assertSee('dari 2');
+    }
+
+    public function test_penilaian_summary_falls_back_to_latest_calibrated_9box_and_surfaces_expired_assessment(): void
+    {
+        $employee = Employee::factory()->create();
+
+        // Newest year (2025) has APMS score only, CLI and 9-Box not calibrated yet.
+        Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 100.25,
+            'performance_rating' => 'Above Target',
+            'bidang_tugas' => 'UMU',
+        ]);
+
+        // Prior year (2024) carries the latest calibrated CLI & 9-Box.
+        Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2024,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 101.56,
+            'performance_rating' => 'Outstanding',
+            'skor_cli_9box' => 88.34,
+            'kategori_9box' => 'Promotable 3',
+            'bidang_tugas' => 'UMU',
+        ]);
+
+        // Expired competency assessment.
+        EmployeeAssessment::create([
+            'employee_nik' => $employee->nik,
+            'tanggal_pelaksanaan' => '2023-05-15',
+            'expired_at' => '2026-05-15',
+            'skor' => 2.78,
+            'kategori_hasil' => 'Masih Dapat Disarankan',
+            'keterangan_kompetensi' => '14 Kompetensi',
+        ]);
+
+        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+
+        $response->assertOk()
+            ->assertDontSee('&amp;amp;', false)
+            ->assertSee('Skor APMS (2025)')
+            ->assertSee('100,25')
+            ->assertSee('Above Target')
+            ->assertSee('Skor CLI &amp; 9-Box (2024)', false)
+            ->assertSee('88,34')
+            ->assertSee('Promotable 3')
+            ->assertSee('Periode 2025 belum dikategorikan')
+            ->assertSee('Asesmen Kompetensi')
+            ->assertSee('2,78')
+            ->assertSee('Kedaluwarsa')
+            ->assertSee('15 Mei 2026')
+            ->assertSee('border-danger-200/80', false);
+    }
+
+    public function test_profile_hero_follows_ssot_hierarchy_and_exception_driven_status(): void
+    {
+        $employee = Employee::factory()->create([
+            'nama' => 'ADHITYA YUDA ANGGARA',
+            'jabatan' => 'Asisten Personalia & Manajemen Kinerja',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'golongan' => 'IIIC/04',
+            'jalur_masuk' => 'Reguler',
+            'tmt_bekerja' => '2012-06-01',
+            'tanggal_berakhir_sanksi' => now()->addMonths(3)->toDateString(),
+        ]);
+
+        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+
+        $response->assertOk()
+            // Avatar 80px rounded-full without unconditional "Karyawan Aktif" dot.
+            ->assertSee('w-20 h-20 rounded-full', false)
+            ->assertDontSee('title="Karyawan Aktif"', false)
+            // Tier 2 RM Band chip + Tier 1 active sanction exception, no "Jalur: Reguler" or warning golongan soup.
+            ->assertSee('RM-3')
+            ->assertSee('Masa Sanksi')
+            ->assertDontSee('Jalur: Reguler')
+            ->assertDontSee('bg-warning-50 text-warning-800 border border-warning-200">Gol.', false)
+            // Tier 4 neutral Bidang micro-chip + neutral Golongan + Indonesian TMT date.
+            ->assertSee('UMU')
+            ->assertSee('Gol. IIIC/04')
+            ->assertSee('TMT 01 Jun 2012')
+            // Hero overflow menu ("Aksi Profil") with Edit & Berhentikan + primary Ajukan Mutasi.
+            ->assertSee('Aksi Profil')
+            ->assertSee('Edit Profil')
+            ->assertSee('Berhentikan Karyawan')
+            ->assertSee('Ajukan Mutasi')
+            // Tab Penilaian creation buttons use soft variant with sm size.
+            ->assertSee('bg-primary-50 hover:bg-primary-100', false);
+    }
+
+    public function test_profile_tabs_biodata_kepegawaian_and_pelatihan_follow_ssot_standards(): void
+    {
+        Carbon::setTestNow('2026-12-01');
+
+        try {
+            // Active employee far from MBT: birth 1985-05-15 -> BUP 2041-05-15 -> MBT 2040-11-15 (computed even if stored dates are null).
+            $activeEmployee = Employee::factory()->create([
+                'jabatan' => 'Asisten Personalia & Manajemen Kinerja',
+                'unit_kerja' => 'Bagian Sumber Daya Manusia',
+                'level' => 'Karpim',
+                'rm_level' => 'RM-3',
+                'status_karyawan' => 'Tetap (PKWTT)',
+                'status_penugasan' => 'Definitif',
+                'jalur_masuk' => 'Reguler',
+                'golongan' => 'IIIC/04',
+                'job_grade' => '13',
+                'person_grade' => '13',
+                'tanggal_lahir' => '1985-05-15',
+                'tmt_bekerja' => '2012-06-01',
+                'tmt_unit_kerja' => '2024-06-01',
+                'tanggal_mbt' => null,
+                'tanggal_pensiun' => null,
+            ]);
+
+            $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $activeEmployee->nik));
+
+            $response->assertOk()
+                // Tab 1: Indonesian birth date + tabular-nums + UU PDP confidentiality footer.
+                ->assertSee('15 Mei 1985')
+                ->assertSee('Data identitas kependudukan dan susunan keluarga (PTKP) bersifat rahasia sesuai pedoman perlindungan data kepegawaian.')
+                // Tab 2: Bidang Fungsional, RM Band chip, employment/assignment status, neutral recruitment channel (no text-teal-800).
+                ->assertSee('UMU (Umum &amp; SDM)', false)
+                ->assertSee('RM-3')
+                ->assertSee('Tetap (PKWTT)')
+                ->assertSee('Definitif')
+                ->assertDontSee('text-teal-800', false)
+                ->assertDontSee('fa-route', false)
+                // Tab 2: monospaced grade/golongan & effective computed MBT/BUP dates (1st of birth month + 56y) with neutral MBT color when far in future.
+                ->assertSee('font-mono tabular-nums">IIIC/04', false)
+                ->assertSee('01 November 2040')
+                ->assertSee('01 Mei 2041')
+                ->assertDontSee('text-warning-700 font-mono tabular-nums', false)
+                // Tab 2: Tenure badges (Masa Kerja & Masa Dinas Unit).
+                ->assertSee('14 th 6 bln')
+                ->assertSee('2 th 6 bln')
+                // Tab 5: No redundant fa-certificate pill header while summary strip remains intact.
+                ->assertDontSee('fa-certificate', false)
+                ->assertSee('Total Jam Pembelajaran (JPL)');
+
+            // Verify fallback computation when stored tanggal_mbt / tanggal_pensiun are NULL in DB.
+            Employee::where('nik', $activeEmployee->nik)->update(['tanggal_mbt' => null, 'tanggal_pensiun' => null]);
+            $this->actingAs($this->admin)->get(route('admin.employees.show', $activeEmployee->nik))
+                ->assertOk()
+                ->assertSee('01 November 2040')
+                ->assertSee('01 Mei 2041');
+
+            // Approaching/active MBT + sanction + separation archive edge cases.
+            $separatedEmployee = Employee::factory()->create([
+                'jabatan' => 'Staf Sumber Daya Manusia',
+                'unit_kerja' => 'Bagian Sumber Daya Manusia',
+                'level' => 'Karpel',
+                'rm_level' => 'RM-5',
+                'status_karyawan' => 'Kontrak (PKWT)',
+                'tanggal_berakhir_kontrak' => '2027-03-31',
+                'tanggal_lahir' => '1971-04-15',
+                'tanggal_mbt' => '2026-10-15',
+                'tanggal_pensiun' => '2027-04-15',
+                'tanggal_berakhir_sanksi' => '2026-12-31',
+            ]);
+
+            $mbtResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $separatedEmployee->nik));
+            $mbtResponse->assertOk()
+                ->assertSee('text-warning-700 font-mono tabular-nums', false)
+                ->assertSee('Sedang MBT')
+                ->assertSee('Kontrak s.d. 31 Mar 2027')
+                ->assertSee('Masa Sanksi Indisipliner')
+                ->assertSee('Sanksi Aktif');
+
+            $separatedEmployee->update([
+                'tanggal_berhenti' => '2026-11-30',
+                'alasan_berhenti' => 'Pensiun Dini',
+                'nomor_sk_berhenti' => 'SK-99/SDM/2026',
+                'tanggal_sk_berhenti' => '2026-11-25',
+            ]);
+
+            $archiveResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $separatedEmployee->nik));
+            $archiveResponse->assertOk()
+                ->assertSee('Catatan Sanksi &amp; Pemberhentian', false)
+                ->assertSee('Pensiun Dini')
+                ->assertSee('30 November 2026')
+                ->assertSee('SK-99/SDM/2026')
+                ->assertSee('Tgl. SK 25 Nov 2026')
+                // Separated employees no longer trigger active MBT/BUP exception badges.
+                ->assertDontSee('Sedang MBT');
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 }

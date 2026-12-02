@@ -318,7 +318,8 @@ class JobHistory extends Model
             'ROTASI' => 'bg-info-50 text-info-800 border-info-200',
             'MUTASI_UNIT' => 'bg-primary-50 text-primary-800 border-primary-300',
             'PENUGASAN', 'PENUGASAN_SEMENTARA' => 'bg-surface-100 text-surface-800 border-surface-300',
-            'DEMOSI' => 'bg-danger-50 text-danger-800 border-danger-200',
+            'PENUGASAN_KHUSUS' => 'bg-earth-50 text-earth-800 border-earth-200',
+            'DEMOSI', 'SANKSI_INDISIPLINER' => 'bg-danger-50 text-danger-800 border-danger-200',
             default => 'bg-surface-100 text-surface-700 border-surface-200',
         };
     }

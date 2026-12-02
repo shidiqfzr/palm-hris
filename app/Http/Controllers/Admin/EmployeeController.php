@@ -24,7 +24,9 @@ use App\Services\Import\EmployeeImportDictionary;
 use App\Services\Import\EmployeeImportWizardConfig;
 use App\Services\Import\ImportAuditRecorder;
 use App\Services\Import\ImportSessionStore;
+use App\Services\ManPowerPlanningService;
 use App\Services\PensiunService;
+use App\Services\TrainingService;
 use App\Support\HrisPermission;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -178,14 +180,28 @@ class EmployeeController extends Controller
         return redirect()->route('admin.employees.index')->with('success', "Karyawan baru ({$employee->nama}) berhasil ditambahkan dan formasi jabatan telah terisi.");
     }
 
-    public function show($nik)
+    public function show($nik, TrainingService $trainingService, ManPowerPlanningService $planning)
     {
         $employee = Employee::where('nik', $nik)->firstOrFail();
 
         $histories = $employee->jobHistories()->paginate((int) config('hris.pagination.default'));
-        $trainings = $employee->trainings()->paginate((int) config('hris.pagination.default'));
-        $evaluations = $employee->evaluations()->orderByDesc('tahun')->orderByDesc('id')->paginate((int) config('hris.pagination.default'));
-        $assessments = $employee->assessments()->orderByDesc('tanggal_pelaksanaan')->orderByDesc('id')->paginate((int) config('hris.pagination.default'));
+        $learningSummary = $trainingService->employeeLearningSummary($employee);
+        $rmLevel = $planning->determineRmLevel($employee);
+        $bidang = $planning->determineBidang($employee);
+        $concurrentJobs = $employee->concurrentJobs()->get(['jabatan', 'unit_kerja', 'status_penugasan']);
+
+        $canViewPenilaian = Gate::allows(HrisPermission::PENILAIAN_VIEW);
+        $latestEvaluation = $canViewPenilaian ? $employee->evaluations()->first() : null;
+        $latestTalentEvaluation = $canViewPenilaian
+            ? $employee->evaluations()
+                ->where(fn ($q) => $q->whereNotNull('kategori_9box')->orWhereNotNull('skor_cli_9box'))
+                ->first()
+            : null;
+        $latestAssessment = $canViewPenilaian
+            ? $employee->assessments()->orderByDesc('tanggal_pelaksanaan')->orderByDesc('id')->first()
+            : null;
+        $evaluationCount = $canViewPenilaian ? $employee->evaluations()->count() : 0;
+        $assessmentCount = $canViewPenilaian ? $employee->assessments()->count() : 0;
 
         // Dampak pemberhentian yang ditampilkan pada modal sebelum eksekusi (DESIGN.md §7.2).
         // Pemberhentian berlaku seketika, jadi tanggal bawaan tidak pernah melewati hari ini.
@@ -198,7 +214,21 @@ class EmployeeController extends Controller
             'today' => $today,
         ];
 
-        return view('admin.employees.show', compact('employee', 'histories', 'trainings', 'evaluations', 'assessments', 'separationImpact'));
+        return view('admin.employees.show', compact(
+            'employee',
+            'histories',
+            'rmLevel',
+            'bidang',
+            'concurrentJobs',
+            'canViewPenilaian',
+            'latestEvaluation',
+            'latestTalentEvaluation',
+            'latestAssessment',
+            'evaluationCount',
+            'assessmentCount',
+            'learningSummary',
+            'separationImpact',
+        ));
     }
 
     /**
