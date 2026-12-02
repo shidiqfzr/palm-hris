@@ -21,7 +21,7 @@
 
 <div class="{{ $containerClass }}"
     @if($shortcut)
-        @keydown.window="if ($event.key === '{{ $shortcut }}' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.searchInput.focus(); }"
+        @keydown.window="if ($event.key === '{{ $shortcut }}' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && $refs.searchInput && $refs.searchInput.offsetParent !== null) { $event.preventDefault(); $refs.searchInput.focus(); }"
     @endif
     x-data="{
         @if($xModel)

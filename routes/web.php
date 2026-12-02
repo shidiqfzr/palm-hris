@@ -132,31 +132,41 @@ Route::prefix('admin')
 
         // Evaluations & Import
         Route::prefix('evaluations')->name('evaluations.')->group(function () {
-            Route::get('/', [AdminEvaluationController::class, 'index'])->name('index');
-            Route::get('/import', [AdminEvaluationImportController::class, 'index'])->name('import');
-            Route::get('/import/template', [AdminEvaluationImportController::class, 'template'])->name('import.template');
-            Route::post('/import/preview', [AdminEvaluationImportController::class, 'preview'])->name('import.preview');
-            Route::post('/import/commit', [AdminEvaluationImportController::class, 'commit'])->name('import.commit');
-            Route::post('/import/download-failed', [AdminEvaluationImportController::class, 'downloadFailed'])->name('import.downloadFailed');
-            Route::post('/import/download-report', [AdminEvaluationImportController::class, 'downloadReport'])->name('import.downloadReport');
-            Route::get('/import/batches', [AdminEvaluationImportController::class, 'batches'])->name('import.batches.index');
-            Route::post('/import/batches/{log}/rollback', [AdminEvaluationImportController::class, 'rollback'])->name('import.batches.rollback');
-            Route::get('/create/{employee_nik?}', [AdminEvaluationController::class, 'create'])->name('create');
-            Route::post('/store', [AdminEvaluationController::class, 'store'])->name('store');
-            Route::get('/{evaluation}/detail', [AdminEvaluationController::class, 'show'])->name('show');
-            Route::get('/{evaluation}/edit', [AdminEvaluationController::class, 'edit'])->name('edit');
-            Route::put('/{evaluation}', [AdminEvaluationController::class, 'update'])->name('update');
-            Route::delete('/{evaluation}', [AdminEvaluationController::class, 'destroy'])->name('destroy');
+            Route::middleware('can:penilaian.view')->group(function () {
+                Route::get('/', [AdminEvaluationController::class, 'index'])->name('index');
+                Route::get('/{evaluation}/detail', [AdminEvaluationController::class, 'show'])->name('show');
+            });
+
+            Route::middleware('can:penilaian.manage')->group(function () {
+                Route::get('/import', [AdminEvaluationImportController::class, 'index'])->name('import');
+                Route::get('/import/template', [AdminEvaluationImportController::class, 'template'])->name('import.template');
+                Route::post('/import/preview', [AdminEvaluationImportController::class, 'preview'])->name('import.preview');
+                Route::post('/import/commit', [AdminEvaluationImportController::class, 'commit'])->name('import.commit');
+                Route::post('/import/download-failed', [AdminEvaluationImportController::class, 'downloadFailed'])->name('import.downloadFailed');
+                Route::post('/import/download-report', [AdminEvaluationImportController::class, 'downloadReport'])->name('import.downloadReport');
+                Route::get('/import/batches', [AdminEvaluationImportController::class, 'batches'])->name('import.batches.index');
+                Route::post('/import/batches/{log}/rollback', [AdminEvaluationImportController::class, 'rollback'])->name('import.batches.rollback');
+                Route::get('/create/{employee_nik?}', [AdminEvaluationController::class, 'create'])->name('create');
+                Route::post('/store', [AdminEvaluationController::class, 'store'])->name('store');
+                Route::get('/{evaluation}/edit', [AdminEvaluationController::class, 'edit'])->name('edit');
+                Route::put('/{evaluation}', [AdminEvaluationController::class, 'update'])->name('update');
+                Route::delete('/{evaluation}', [AdminEvaluationController::class, 'destroy'])->name('destroy');
+            });
         });
 
         // Competency Assessments (3-year periodic history)
         Route::prefix('assessments')->name('assessments.')->group(function () {
-            Route::get('/create/{employee_nik?}', [AdminAssessmentController::class, 'create'])->name('create');
-            Route::post('/store', [AdminAssessmentController::class, 'store'])->name('store');
-            Route::get('/{assessment}/detail', [AdminAssessmentController::class, 'show'])->name('show');
-            Route::get('/{assessment}/edit', [AdminAssessmentController::class, 'edit'])->name('edit');
-            Route::put('/{assessment}', [AdminAssessmentController::class, 'update'])->name('update');
-            Route::delete('/{assessment}', [AdminAssessmentController::class, 'destroy'])->name('destroy');
+            Route::get('/{assessment}/detail', [AdminAssessmentController::class, 'show'])
+                ->middleware('can:penilaian.view')
+                ->name('show');
+
+            Route::middleware('can:penilaian.manage')->group(function () {
+                Route::get('/create/{employee_nik?}', [AdminAssessmentController::class, 'create'])->name('create');
+                Route::post('/store', [AdminAssessmentController::class, 'store'])->name('store');
+                Route::get('/{assessment}/edit', [AdminAssessmentController::class, 'edit'])->name('edit');
+                Route::put('/{assessment}', [AdminAssessmentController::class, 'update'])->name('update');
+                Route::delete('/{assessment}', [AdminAssessmentController::class, 'destroy'])->name('destroy');
+            });
         });
 
         // Vacancies — read-only monitoring dashboard

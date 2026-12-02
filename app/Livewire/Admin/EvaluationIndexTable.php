@@ -36,6 +36,18 @@ class EvaluationIndexTable extends Component
     #[Url(except: '')]
     public string $bidang = '';
 
+    #[Url(except: '')]
+    public string $sistem = '';
+
+    #[Url(except: '')]
+    public string $unit = '';
+
+    #[Url(as: 'rm', except: '')]
+    public string $rmLevel = '';
+
+    #[Url(except: '')]
+    public string $riwayat = '';
+
     /** Kelompok distribusi 9-Box yang dikendalikan kartu KPI di atas tabel. */
     #[Url(except: '')]
     public string $kelompok = '';
@@ -70,6 +82,10 @@ class EvaluationIndexTable extends Component
             'kategori' => $this->kategori,
             'rating' => $this->rating,
             'bidang' => $this->bidang,
+            'sistem' => $this->sistem,
+            'unit' => $this->unit,
+            'rm' => $this->rmLevel,
+            'riwayat' => $this->riwayat,
             'kelompok' => $this->kelompok,
         ];
 
@@ -142,6 +158,20 @@ class EvaluationIndexTable extends Component
         return $this->distinctOptions('bidang_tugas');
     }
 
+    /** @return array<string, string> */
+    #[Computed]
+    public function unitOptions(): array
+    {
+        return $this->distinctOptions('unit_kerja');
+    }
+
+    /** @return array<string, string> */
+    #[Computed]
+    public function rmOptions(): array
+    {
+        return $this->distinctOptions('rm_level');
+    }
+
     protected function baseQuery(): Builder
     {
         return Evaluation::query()->with('employee');
@@ -150,21 +180,21 @@ class EvaluationIndexTable extends Component
     protected function columns(): array
     {
         return [
-            Column::make('pegawai', 'Karyawan')->searchable(function (Builder $q, string $term) {
+            Column::make('pegawai', 'Karyawan')->width('px-3 py-3')->searchable(function (Builder $q, string $term) {
                 $q->where(function (Builder $group) use ($term) {
                     QueryPipeline::whereLikeAny($group, ['employee_nik'], $term);
                     $group->orWhereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['nama'], $term));
                 });
             }),
-            Column::make('jabatan_unit', 'Jabatan & Unit')->searchable(
+            Column::make('jabatan_unit', 'Jabatan & Unit')->width('px-3 py-3')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
-            Column::make('bidang_tugas', 'Bidang')->sortable()->align('center')->width('w-20'),
-            Column::make('tahun', 'Tahun & Sistem')->sortable(),
-            Column::make('skor_smkbk_9box', 'Skor Kinerja & Rating')->sortable()->mono(),
-            Column::make('skor_cli_9box', 'Skor CLI')->sortable()->mono(),
-            Column::make('kategori_9box', 'Kategori 9-Box')->sortable(),
-            Column::make('aksi', 'Aksi')->align('center'),
+            Column::make('bidang_tugas', 'Bidang')->sortable()->align('center')->width('w-16 px-3 py-3'),
+            Column::make('tahun', 'Tahun')->sortable()->width('px-3 py-3'),
+            Column::make('skor_smkbk_9box', 'Skor Kinerja')->sortable()->mono()->width('px-3 py-3'),
+            Column::make('skor_cli_9box', 'Skor CLI')->sortable()->mono()->width('w-20 px-3 py-3'),
+            Column::make('kategori_9box', 'Kategori 9-Box')->sortable()->width('px-3 py-3'),
+            Column::make('aksi', 'Aksi')->align('center')->width('px-3 py-3'),
         ];
     }
 
@@ -175,6 +205,15 @@ class EvaluationIndexTable extends Component
                 ->icon('fas fa-calendar')
                 ->allLabel('Semua Tahun')
                 ->apply(fn (Builder $query, string $value) => $query->where('tahun', (int) $value)),
+            Filter::select('sistem', 'Sistem Kinerja', [
+                'APMS' => 'APMS',
+                'SMKBK' => 'SMK-BK',
+            ])
+                ->icon('fas fa-sliders')
+                ->allLabel('Semua Sistem')
+                ->apply(fn (Builder $query, string $value) => $value === 'APMS'
+                    ? $query->where('sistem_kinerja', 'APMS')
+                    : $query->where(fn (Builder $group) => $group->whereNull('sistem_kinerja')->orWhere('sistem_kinerja', '!=', 'APMS'))),
             Filter::select('kategori', 'Kategori 9-Box', $this->kategoriOptions)
                 ->icon('fas fa-table-cells')
                 ->allLabel('Semua Kategori')
@@ -185,7 +224,25 @@ class EvaluationIndexTable extends Component
                 ->apply(fn (Builder $query, string $value) => $query->where('performance_rating', $value)),
             Filter::select('bidang', 'Bidang Tugas', $this->bidangOptions)
                 ->icon('fas fa-sitemap')
+                ->allLabel('Semua Bidang')
                 ->apply(fn (Builder $query, string $value) => $query->where('bidang_tugas', $value)),
+            Filter::select('unit', 'Unit Kerja', $this->unitOptions)
+                ->icon('fas fa-building')
+                ->allLabel('Semua Unit Kerja')
+                ->apply(fn (Builder $query, string $value) => $query->where('unit_kerja', $value)),
+            Filter::select('rmLevel', 'RM Band', $this->rmOptions)
+                ->icon('fas fa-layer-group')
+                ->allLabel('Semua RM Band')
+                ->apply(fn (Builder $query, string $value) => $query->where('rm_level', $value)),
+            Filter::select('riwayat', 'Riwayat Karir', [
+                'tercatat' => 'Tercatat',
+                'belum' => 'Belum Tercatat',
+            ])
+                ->icon('fas fa-clock-rotate-left')
+                ->allLabel('Semua Status Riwayat')
+                ->apply(fn (Builder $query, string $value) => $value === 'tercatat'
+                    ? $query->where(fn (Builder $group) => $group->whereNotNull('jabatan')->orWhereNotNull('unit_kerja'))
+                    : $query->whereNull('jabatan')->whereNull('unit_kerja')),
             Filter::select('kelompok', 'Kelompok 9-Box', [
                 self::KELOMPOK_HIGH_POTENTIAL_PROMOTABLE => 'High Potential & Promotable',
                 self::KELOMPOK_SOLID => 'Solid Contributor',

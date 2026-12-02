@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAssessment;
 use App\Models\MasterAuditLog;
 use App\Models\User;
+use App\Support\HrisPermission;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
@@ -217,5 +218,71 @@ class AssessmentIndexTableTest extends TestCase
 
         $component->set('search', 'Kepala Bagian SDM');
         $this->assertSame(0, $component->instance()->rows->total());
+    }
+
+    public function test_enterprise_filters_and_namespaced_kpi_url(): void
+    {
+        $emp = Employee::factory()->create();
+
+        $recorded = EmployeeAssessment::create([
+            'employee_nik' => $emp->nik,
+            'tanggal_pelaksanaan' => '2025-05-20',
+            'expired_at' => '2028-05-20',
+            'jabatan' => 'Asisten Tanaman',
+            'unit_kerja' => 'Kebun Sungai Dekan',
+            'rm_level' => 'RM-3',
+            'skor' => 4.10,
+            'kategori_hasil' => 'Disarankan',
+        ]);
+
+        $uncovered = EmployeeAssessment::create([
+            'employee_nik' => $emp->nik,
+            'tanggal_pelaksanaan' => '2021-01-10',
+            'expired_at' => '2024-01-10',
+            'jabatan' => null,
+            'unit_kerja' => null,
+            'rm_level' => null,
+            'skor' => 3.20,
+            'kategori_hasil' => 'Masih Dapat Disarankan',
+        ]);
+
+        $component = Livewire::test(AssessmentIndexTable::class);
+
+        $component->set('unit', 'Kebun Sungai Dekan')->set('rmLevel', 'RM-3')->set('kategori', 'Disarankan');
+        $this->assertSame([$recorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('unit', '')->set('rmLevel', '')->set('kategori', '')->set('riwayat', 'belum');
+        $this->assertSame([$uncovered->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('riwayat', '')->set('from', '2025-01-01')->set('to', '2025-12-31');
+        $this->assertSame([$recorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('search', 'Dekan');
+        $url = $component->instance()->kpiUrl(['status' => AssessmentIndexTable::STATUS_ACTIVE]);
+        $this->assertStringContainsString('tab=asesmen', $url);
+        $this->assertStringContainsString('asesmen_status=active', $url);
+        $this->assertStringContainsString('asesmen_search=Dekan', $url);
+        $this->assertStringContainsString('asesmen_from=2025-01-01', $url);
+        $this->assertStringNotContainsString('&search=', $url);
+        $this->assertStringNotContainsString('&kategori=', $url);
+    }
+
+    public function test_read_only_penilaian_view_hides_write_actions(): void
+    {
+        $emp = Employee::factory()->create();
+        EmployeeAssessment::create([
+            'employee_nik' => $emp->nik,
+            'tanggal_pelaksanaan' => '2025-05-20',
+            'expired_at' => '2028-05-20',
+            'skor' => 4.00,
+            'kategori_hasil' => 'Disarankan',
+        ]);
+
+        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
+
+        Livewire::test(AssessmentIndexTable::class)
+            ->assertSee('Lihat Detail')
+            ->assertDontSee('Ubah Asesmen')
+            ->assertDontSee('Hapus Asesmen');
     }
 }

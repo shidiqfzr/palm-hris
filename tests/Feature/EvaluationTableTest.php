@@ -153,4 +153,21 @@ class EvaluationTableTest extends TestCase
 
         $this->table()->set('employeeId', $this->other->nik);
     }
+
+    public function test_sorts_by_kategori_and_shows_reset_filter_on_empty_search(): void
+    {
+        $component = $this->table();
+        $component->call('sortBy', 'kategori_9box')
+            ->assertSet('sortField', 'kategori_9box')
+            ->assertSet('sortDirection', 'asc');
+        $this->assertSame('High Potential', collect($component->instance()->rows->items())->first()->kategori_9box);
+
+        $component->set('search', 'kata-kunci-tidak-ditemukan')
+            ->assertSee('Tidak ada evaluasi tahunan yang sesuai dengan pencarian.')
+            ->assertSee('Reset Filter')
+            ->assertDontSee('Belum ada riwayat evaluasi tahunan.');
+
+        $component->call('resetFilters')->assertSet('search', '');
+        $this->assertSame(6, $component->instance()->rows->total());
+    }
 }

@@ -9,9 +9,12 @@
         tab: '{{ $activeTab }}',
         setTab(next) {
             this.tab = next;
-            const url = next === 'asesmen'
-                ? '{{ route('admin.evaluations.index', ['tab' => 'asesmen']) }}'
-                : '{{ route('admin.evaluations.index') }}';
+            const url = new URL(window.location);
+            if (next === 'asesmen') {
+                url.searchParams.set('tab', 'asesmen');
+            } else {
+                url.searchParams.delete('tab');
+            }
             history.replaceState(null, '', url);
         },
         tabKeys(event) {
@@ -34,26 +37,28 @@
             subtitle="Kelola evaluasi kinerja tahunan (SMK-BK/APMS, 9-Box) dan riwayat asesmen kompetensi karyawan."
             :breadcrumbs="['Core HR', 'Penilaian']"
         >
-            <a href="{{ route('admin.evaluations.import') }}"
-                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs sm:text-sm font-semibold transition shadow-xs cursor-pointer">
-                <i class="fas fa-file-arrow-up text-primary-600 text-xs" aria-hidden="true"></i>
-                <span>Impor Excel</span>
-            </a>
+            @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
+                <a href="{{ route('admin.evaluations.import') }}"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs sm:text-sm font-semibold transition shadow-xs cursor-pointer">
+                    <i class="fas fa-file-arrow-up text-primary-600 text-xs" aria-hidden="true"></i>
+                    <span>Impor Excel</span>
+                </a>
 
-            <a href="{{ route('admin.evaluations.create') }}"
-                x-show="tab === 'evaluasi'"
-                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm hover:shadow">
-                <i class="fas fa-plus text-xs" aria-hidden="true"></i>
-                <span>Tambah Evaluasi</span>
-            </a>
+                <a href="{{ route('admin.evaluations.create') }}"
+                    x-show="tab === 'evaluasi'"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm hover:shadow">
+                    <i class="fas fa-plus text-xs" aria-hidden="true"></i>
+                    <span>Tambah Evaluasi</span>
+                </a>
 
-            <a href="{{ route('admin.assessments.create') }}"
-                x-show="tab === 'asesmen'"
-                x-cloak
-                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm hover:shadow">
-                <i class="fas fa-plus text-xs" aria-hidden="true"></i>
-                <span>Tambah Asesmen</span>
-            </a>
+                <a href="{{ route('admin.assessments.create') }}"
+                    x-show="tab === 'asesmen'"
+                    x-cloak
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm hover:shadow">
+                    <i class="fas fa-plus text-xs" aria-hidden="true"></i>
+                    <span>Tambah Asesmen</span>
+                </a>
+            @endcan
         </x-admin.module-header>
 
         <x-admin.flash />

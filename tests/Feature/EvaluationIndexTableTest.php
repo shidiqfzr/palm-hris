@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Evaluation;
 use App\Models\MasterAuditLog;
 use App\Models\User;
+use App\Support\HrisPermission;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
@@ -297,5 +298,75 @@ class EvaluationIndexTableTest extends TestCase
         $this->assertSame(0, $component->instance()->rows->total());
 
         $this->assertNotNull($missingHistory);
+    }
+
+    public function test_enterprise_filters_indonesian_decimal_formatting_and_tab_url_isolation(): void
+    {
+        $apmsRecorded = $this->makeEvaluation([
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 92.5,
+            'skor_cli_9box' => 84.0,
+            'jabatan' => 'Kepala Sub Bagian Pengembangan SDM',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+            'rm_level' => 'RM-2',
+            'bidang_tugas' => 'UMU',
+        ]);
+
+        $smkbkUncovered = $this->makeEvaluation([
+            'tahun' => 2022,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 81.25,
+            'skor_cli_9box' => 75.0,
+            'jabatan' => null,
+            'unit_kerja' => null,
+            'rm_level' => null,
+            'bidang_tugas' => null,
+        ]);
+
+        $component = $this->table()
+            ->assertSee('92,50')
+            ->assertSee('84,00')
+            ->assertDontSee('92.50');
+
+        $component->set('sistem', 'APMS');
+        $this->assertSame([$apmsRecorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('sistem', 'SMKBK');
+        $this->assertSame([$smkbkUncovered->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('sistem', '')->set('unit', 'Bagian Sumber Daya Manusia')->set('rmLevel', 'RM-2');
+        $this->assertSame([$apmsRecorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('unit', '')->set('rmLevel', '')->set('riwayat', 'tercatat');
+        $this->assertSame([$apmsRecorded->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('riwayat', 'belum');
+        $this->assertSame([$smkbkUncovered->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        // URL query params belonging to Tab 2 (asesmen_*) must never bleed into Tab 1.
+        $this->get(route('admin.evaluations.index', [
+            'tab' => 'asesmen',
+            'asesmen_search' => 'tidak-akan-cocok-di-evaluasi',
+            'asesmen_kategori' => 'Disarankan',
+        ]))
+            ->assertOk()
+            ->assertSee('92,50');
+    }
+
+    public function test_read_only_penilaian_view_hides_write_actions(): void
+    {
+        $this->makeEvaluation();
+
+        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
+
+        $this->get(route('admin.evaluations.index'))
+            ->assertOk()
+            ->assertSee('Lihat Detail')
+            ->assertDontSee('Impor Excel')
+            ->assertDontSee('Tambah Evaluasi')
+            ->assertDontSee('Tambah Asesmen')
+            ->assertDontSee('Ubah Evaluasi')
+            ->assertDontSee('Hapus Evaluasi');
     }
 }

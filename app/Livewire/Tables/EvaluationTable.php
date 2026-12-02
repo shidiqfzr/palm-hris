@@ -76,7 +76,7 @@ class EvaluationTable extends Component
             ),
             Column::make('skor_smkbk_9box', 'Skor Kinerja & Rating')->sortable()->mono(),
             Column::make('skor_cli_9box', 'Skor CLI')->sortable()->mono(),
-            Column::make('kategori_9box', 'Kategori 9-Box')->searchable(
+            Column::make('kategori_9box', 'Kategori 9-Box')->sortable()->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['kategori_9box', 'performance_rating'], $term)
             ),
             Column::make('bidang_tugas', 'Bidang Tugas')->sortable()->searchable(),

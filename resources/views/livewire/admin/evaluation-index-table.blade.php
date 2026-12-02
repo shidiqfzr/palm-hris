@@ -91,11 +91,11 @@
                     @forelse ($rows as $eval)
                         @php $key = (string) $eval->getAttribute($rowKey); @endphp
                         <tr wire:key="eval-row-{{ $key }}" class="hover:bg-surface-50/75 transition">
-                            <td class="px-4 py-3">
-                                <div class="font-medium text-surface-900">{{ $eval->employee->nama ?? '-' }}</div>
+                            <td class="px-3 py-3">
+                                <div class="font-medium text-surface-900">{{ $eval->employee->nama ?? '–' }}</div>
                                 <div class="text-[11px] text-surface-500 font-mono tabular-nums">{{ $eval->employee_nik }}</div>
                             </td>
-                            <td class="px-4 py-3 text-surface-700">
+                            <td class="px-3 py-3 text-surface-700">
                                 @if (filled($eval->jabatan) || filled($eval->unit_kerja))
                                     <div>{{ $eval->jabatan ?? '–' }}</div>
                                     <div class="text-[11px] text-surface-500">{{ $eval->unit_kerja ?? '–' }}</div>
@@ -104,42 +104,44 @@
                                     <div class="text-[11px] italic text-surface-400">Riwayat karir belum tercatat</div>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-center whitespace-nowrap text-xs font-medium text-surface-700">
-                                {{ $eval->bidang_tugas ?: '-' }}
+                            <td class="px-3 py-3 text-center whitespace-nowrap text-xs font-medium text-surface-700">
+                                {{ $eval->bidang_tugas ?: '–' }}
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap">
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 <div class="font-bold font-mono tabular-nums text-surface-900">{{ $eval->tahun }}</div>
                                 <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-surface-100 text-surface-700">
                                     {{ $eval->sistem_kinerja === 'APMS' ? 'APMS' : 'SMK-BK' }}
                                 </span>
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap">
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 <div class="font-mono tabular-nums font-semibold text-surface-900">
-                                    {{ is_null($eval->skor_smkbk_9box) ? '-' : number_format($eval->skor_smkbk_9box, 2) }}
+                                    {{ is_null($eval->skor_smkbk_9box) ? '–' : number_format($eval->skor_smkbk_9box, 2, ',', '.') }}
                                 </div>
                                 @if ($eval->performance_rating)
                                     <div class="text-[11px] text-surface-500">{{ $eval->performance_rating }}</div>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">
-                                {{ is_null($eval->skor_cli_9box) ? '-' : number_format($eval->skor_cli_9box, 2) }}
+                            <td class="px-3 py-3 whitespace-nowrap font-mono tabular-nums">
+                                {{ is_null($eval->skor_cli_9box) ? '–' : number_format($eval->skor_cli_9box, 2, ',', '.') }}
                             </td>
-                            <td class="px-4 py-3">
+                            <td class="px-3 py-3">
                                 @if ($eval->kategori_9box)
                                     <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border {{ \App\Models\Evaluation::boxBadgeClass($eval->kategori_9box) }}">
                                         {{ $eval->kategori_9box }}
                                     </span>
                                 @else
-                                    <span class="text-surface-400">-</span>
+                                    <span class="text-surface-400">–</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-center">
+                            <td class="px-3 py-3 text-center">
                                 @php $evalName = $eval->employee->nama ?? $eval->employee_nik; @endphp
                                 <x-admin.row-menu :label="'evaluasi '.$evalName">
                                     <x-admin.master.menu-item icon="fas fa-eye" :href="route('admin.evaluations.show', $eval->id)">Lihat Detail</x-admin.master.menu-item>
-                                    <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.evaluations.edit', $eval->id)">Ubah Evaluasi</x-admin.master.menu-item>
-                                    <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated
-                                        @click="$dispatch('confirm-delete', { action: {{ \Illuminate\Support\Js::from(route('admin.evaluations.destroy', $eval->id)) }}, name: {{ \Illuminate\Support\Js::from($evalName.' (Tahun '.$eval->tahun.')') }} })">Hapus Evaluasi</x-admin.master.menu-item>
+                                    @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
+                                        <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.evaluations.edit', $eval->id)">Ubah Evaluasi</x-admin.master.menu-item>
+                                        <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated
+                                            @click="$dispatch('confirm-delete', { action: {{ \Illuminate\Support\Js::from(route('admin.evaluations.destroy', $eval->id)) }}, name: {{ \Illuminate\Support\Js::from($evalName.' (Tahun '.$eval->tahun.')') }} })">Hapus Evaluasi</x-admin.master.menu-item>
+                                    @endcan
                                 </x-admin.row-menu>
                             </td>
                         </tr>
@@ -161,5 +163,7 @@
         <x-admin.table.pagination :paginator="$rows" noun="evaluasi" :per-page-options="$this->perPageOptions()" />
     </x-admin.table.card>
 
-    <x-admin.confirm-delete-modal title="Hapus Evaluasi" noun="evaluasi" reason consequence="Skor kinerja, CLI, dan kategori 9-Box tahun tersebut akan dihapus permanen." />
+    @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
+        <x-admin.confirm-delete-modal title="Hapus Evaluasi" noun="evaluasi" reason consequence="Skor kinerja, CLI, dan kategori 9-Box tahun tersebut akan dihapus permanen." />
+    @endcan
 </div>

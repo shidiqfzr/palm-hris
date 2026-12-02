@@ -146,4 +146,16 @@ class AssessmentTableTest extends TestCase
 
         $this->assertNotNull(EmployeeAssessment::find($owned->id));
     }
+
+    public function test_shows_reset_filter_on_empty_search(): void
+    {
+        $component = $this->table()
+            ->set('search', 'kata-kunci-tidak-ditemukan')
+            ->assertSee('Tidak ada asesmen kompetensi yang sesuai dengan pencarian.')
+            ->assertSee('Reset Filter')
+            ->assertDontSee('Belum ada riwayat asesmen kompetensi.');
+
+        $component->call('resetFilters')->assertSet('search', '');
+        $this->assertSame(1, $component->instance()->rows->total());
+    }
 }

@@ -7,7 +7,9 @@ use App\Models\Evaluation;
 use App\Models\MasterAuditLog;
 use App\Models\User;
 use App\Services\Mutasi\MutasiPolicy;
+use App\Support\HrisPermission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -334,5 +336,24 @@ class EvaluationControllerTest extends TestCase
 
         $this->assertMatchesRegularExpression('/<input[^>]*id="bidang_display"[^>]*value="-"/s', $html);
         $this->assertStringContainsString('Belum tercatat di Riwayat Karir', $html);
+    }
+
+    public function test_penilaian_manage_permission_is_required_for_write_routes(): void
+    {
+        $evaluation = $this->makeEvaluation();
+
+        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
+
+        $this->actingAs($this->admin)->get(route('admin.evaluations.index'))->assertOk();
+        $this->actingAs($this->admin)
+            ->get(route('admin.evaluations.show', $evaluation))
+            ->assertOk()
+            ->assertDontSee('Ubah Evaluasi');
+
+        $this->actingAs($this->admin)->get(route('admin.evaluations.create'))->assertForbidden();
+        $this->actingAs($this->admin)->post(route('admin.evaluations.store'), $this->payload())->assertForbidden();
+        $this->actingAs($this->admin)->get(route('admin.evaluations.edit', $evaluation))->assertForbidden();
+        $this->actingAs($this->admin)->put(route('admin.evaluations.update', $evaluation), $this->payload())->assertForbidden();
+        $this->actingAs($this->admin)->delete(route('admin.evaluations.destroy', $evaluation), ['alasan' => 'Alasan lengkap penghapusan'])->assertForbidden();
     }
 }

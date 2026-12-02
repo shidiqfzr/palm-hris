@@ -22,9 +22,11 @@
             back-url="{{ route('admin.evaluations.index') }}"
             back-label="Kembali ke Daftar Penilaian"
         >
-            <x-admin.button href="{{ route('admin.evaluations.edit', $evaluation->id) }}" variant="primary" icon="fas fa-pencil-alt">
-                Ubah Evaluasi
-            </x-admin.button>
+            @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
+                <x-admin.button href="{{ route('admin.evaluations.edit', $evaluation->id) }}" variant="primary" icon="fas fa-pencil-alt">
+                    Ubah Evaluasi
+                </x-admin.button>
+            @endcan
         </x-admin.page-header>
 
         <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden divide-y divide-surface-100">
@@ -35,7 +37,7 @@
                 <div class="p-5 sm:p-6">
                     <span class="text-xs font-medium text-surface-500 block">Skor Kinerja</span>
                     <p class="text-2xl font-bold font-mono tabular-nums text-surface-900 mt-1">
-                        {{ is_null($evaluation->skor_smkbk_9box) ? '-' : number_format($evaluation->skor_smkbk_9box, 2) }}
+                        {{ is_null($evaluation->skor_smkbk_9box) ? '–' : number_format($evaluation->skor_smkbk_9box, 2, ',', '.') }}
                     </p>
                     <span class="text-[11px] text-surface-500 mt-1 block">Skala 0–{{ \App\Models\Evaluation::SKOR_KINERJA_MAX }}</span>
                 </div>
@@ -43,7 +45,7 @@
                 <div class="p-5 sm:p-6">
                     <span class="text-xs font-medium text-surface-500 block">Performance Rating</span>
                     <p class="text-base sm:text-lg font-bold text-surface-900 mt-1.5">
-                        {{ $evaluation->performance_rating ?? '-' }}
+                        {{ $evaluation->performance_rating ?? '–' }}
                     </p>
                     <span class="text-[11px] text-surface-500 mt-1 block">Sistem {{ $sistemLabel }}</span>
                 </div>
@@ -51,7 +53,7 @@
                 <div class="p-5 sm:p-6">
                     <span class="text-xs font-medium text-surface-500 block">Skor CLI (Potensi)</span>
                     <p class="text-2xl font-bold font-mono tabular-nums text-surface-900 mt-1">
-                        {{ is_null($evaluation->skor_cli_9box) ? '-' : number_format($evaluation->skor_cli_9box, 2) }}
+                        {{ is_null($evaluation->skor_cli_9box) ? '–' : number_format($evaluation->skor_cli_9box, 2, ',', '.') }}
                     </p>
                     <span class="text-[11px] text-surface-500 mt-1 block">Skala 0–{{ \App\Models\Evaluation::SKOR_CLI_MAX }}</span>
                 </div>
@@ -64,7 +66,7 @@
                                 {{ $evaluation->kategori_9box }}
                             </span>
                         @else
-                            <span class="text-base font-bold text-surface-500">-</span>
+                            <span class="text-base font-bold text-surface-500">–</span>
                         @endif
                     </div>
                     @if ($boxMeaning)

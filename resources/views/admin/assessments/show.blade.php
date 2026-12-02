@@ -20,9 +20,11 @@
             back-url="{{ route('admin.evaluations.index', ['tab' => 'asesmen']) }}"
             back-label="Kembali ke Daftar Asesmen"
         >
-            <x-admin.button href="{{ route('admin.assessments.edit', $assessment->id) }}" variant="primary" icon="fas fa-pencil-alt">
-                Ubah Asesmen
-            </x-admin.button>
+            @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
+                <x-admin.button href="{{ route('admin.assessments.edit', $assessment->id) }}" variant="primary" icon="fas fa-pencil-alt">
+                    Ubah Asesmen
+                </x-admin.button>
+            @endcan
         </x-admin.page-header>
 
         <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden divide-y divide-surface-100">
@@ -33,7 +35,7 @@
                 <div class="p-5 sm:p-6">
                     <span class="text-xs font-medium text-surface-500 block">Skor Asesmen</span>
                     <p class="text-2xl font-bold font-mono tabular-nums text-surface-900 mt-1">
-                        {{ is_null($assessment->skor) ? '-' : number_format($assessment->skor, 2) }}
+                        {{ is_null($assessment->skor) ? '–' : number_format($assessment->skor, 2, ',', '.') }}
                     </p>
                     <span class="text-[11px] text-surface-500 mt-1 block">Skala 0–{{ \App\Models\EmployeeAssessment::SKOR_MAX }}</span>
                 </div>
@@ -46,7 +48,7 @@
                                 {{ $assessment->kategori_hasil }}
                             </span>
                         @else
-                            <span class="text-base font-bold text-surface-500">-</span>
+                            <span class="text-base font-bold text-surface-500">–</span>
                         @endif
                     </div>
                 </div>

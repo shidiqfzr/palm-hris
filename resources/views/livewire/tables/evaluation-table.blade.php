@@ -76,7 +76,13 @@
                             </td>
                         </tr>
                     @empty
-                        <x-admin.table.empty-state :colspan="$columnCount" message="Belum ada riwayat evaluasi tahunan." />
+                        @if ($this->hasActiveFilters())
+                            <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-filter" message="Tidak ada evaluasi tahunan yang sesuai dengan pencarian.">
+                                <x-admin.button variant="secondary" size="sm" icon="fas fa-rotate-left" wire:click="resetFilters" target="resetFilters">Reset Filter</x-admin.button>
+                            </x-admin.table.empty-state>
+                        @else
+                            <x-admin.table.empty-state :colspan="$columnCount" message="Belum ada riwayat evaluasi tahunan." />
+                        @endif
                     @endforelse
                 </tbody>
 

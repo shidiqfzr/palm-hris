@@ -6,7 +6,9 @@ use App\Models\Employee;
 use App\Models\EmployeeAssessment;
 use App\Models\MasterAuditLog;
 use App\Models\User;
+use App\Support\HrisPermission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Tests\TestCase;
 
 /**
@@ -136,5 +138,29 @@ class AssessmentControllerTest extends TestCase
         $this->assertStringContainsString(route('admin.employees.show', $this->employee->nik), $html);
         $this->assertStringContainsString('<dl', $html);
         $this->assertMatchesRegularExpression('/href="'.preg_quote(route('admin.evaluations.index'), '/').'"[^>]*aria-current="page"/s', $html);
+    }
+
+    public function test_penilaian_manage_permission_is_required_for_write_routes(): void
+    {
+        $assessment = EmployeeAssessment::create([
+            'employee_nik' => $this->employee->nik,
+            'tanggal_pelaksanaan' => '2025-06-18',
+            'expired_at' => '2028-06-18',
+            'skor' => 3.88,
+            'kategori_hasil' => 'Disarankan',
+        ]);
+
+        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.assessments.show', $assessment))
+            ->assertOk()
+            ->assertDontSee('Ubah Asesmen');
+
+        $this->actingAs($this->admin)->get(route('admin.assessments.create'))->assertForbidden();
+        $this->actingAs($this->admin)->post(route('admin.assessments.store'), $this->payload())->assertForbidden();
+        $this->actingAs($this->admin)->get(route('admin.assessments.edit', $assessment))->assertForbidden();
+        $this->actingAs($this->admin)->put(route('admin.assessments.update', $assessment), $this->payload())->assertForbidden();
+        $this->actingAs($this->admin)->delete(route('admin.assessments.destroy', $assessment), ['alasan' => 'Alasan lengkap penghapusan'])->assertForbidden();
     }
 }

@@ -24,16 +24,25 @@ class AssessmentIndexTable extends Component
 {
     use WithDataTable;
 
-    #[Url(except: '')]
+    #[Url(as: 'asesmen_status', except: '')]
     public string $status = '';
 
-    #[Url(except: '')]
+    #[Url(as: 'asesmen_kategori', except: '')]
     public string $kategori = '';
 
-    #[Url(except: '')]
+    #[Url(as: 'asesmen_unit', except: '')]
+    public string $unit = '';
+
+    #[Url(as: 'asesmen_rm', except: '')]
+    public string $rmLevel = '';
+
+    #[Url(as: 'asesmen_riwayat', except: '')]
+    public string $riwayat = '';
+
+    #[Url(as: 'asesmen_from', except: '')]
     public string $from = '';
 
-    #[Url(except: '')]
+    #[Url(as: 'asesmen_to', except: '')]
     public string $to = '';
 
     public const STATUS_ACTIVE = 'active';
@@ -60,13 +69,21 @@ class AssessmentIndexTable extends Component
      */
     public function kpiUrl(array $changes): string
     {
+        if (array_key_exists('status', $changes)) {
+            $changes['asesmen_status'] = $changes['status'];
+            unset($changes['status']);
+        }
+
         $state = [
             'tab' => 'asesmen',
-            'search' => $this->search,
-            'status' => $this->status,
-            'kategori' => $this->kategori,
-            'from' => $this->from,
-            'to' => $this->to,
+            'asesmen_search' => $this->search,
+            'asesmen_status' => $this->status,
+            'asesmen_kategori' => $this->kategori,
+            'asesmen_unit' => $this->unit,
+            'asesmen_rm' => $this->rmLevel,
+            'asesmen_riwayat' => $this->riwayat,
+            'asesmen_from' => $this->from,
+            'asesmen_to' => $this->to,
         ];
 
         return route('admin.evaluations.index', array_filter(array_merge($state, $changes), fn ($value) => $value !== ''));
@@ -100,14 +117,21 @@ class AssessmentIndexTable extends Component
     #[Computed]
     public function kategoriOptions(): array
     {
-        return EmployeeAssessment::query()
-            ->whereNotNull('kategori_hasil')
-            ->where('kategori_hasil', '!=', '')
-            ->distinct()
-            ->orderBy('kategori_hasil')
-            ->pluck('kategori_hasil')
-            ->mapWithKeys(fn ($value) => [(string) $value => (string) $value])
-            ->all();
+        return $this->distinctOptions('kategori_hasil');
+    }
+
+    /** @return array<string, string> */
+    #[Computed]
+    public function unitOptions(): array
+    {
+        return $this->distinctOptions('unit_kerja');
+    }
+
+    /** @return array<string, string> */
+    #[Computed]
+    public function rmOptions(): array
+    {
+        return $this->distinctOptions('rm_level');
     }
 
     protected function baseQuery(): Builder
@@ -148,6 +172,23 @@ class AssessmentIndexTable extends Component
                 ->icon('fas fa-certificate')
                 ->allLabel('Semua Kategori')
                 ->apply(fn (Builder $query, string $value) => $query->where('kategori_hasil', $value)),
+            Filter::select('unit', 'Unit Kerja', $this->unitOptions)
+                ->icon('fas fa-building')
+                ->allLabel('Semua Unit Kerja')
+                ->apply(fn (Builder $query, string $value) => $query->where('unit_kerja', $value)),
+            Filter::select('rmLevel', 'RM Band', $this->rmOptions)
+                ->icon('fas fa-layer-group')
+                ->allLabel('Semua RM Band')
+                ->apply(fn (Builder $query, string $value) => $query->where('rm_level', $value)),
+            Filter::select('riwayat', 'Riwayat Karir', [
+                'tercatat' => 'Tercatat',
+                'belum' => 'Belum Tercatat',
+            ])
+                ->icon('fas fa-clock-rotate-left')
+                ->allLabel('Semua Status Riwayat')
+                ->apply(fn (Builder $query, string $value) => $value === 'tercatat'
+                    ? $query->where(fn (Builder $group) => $group->whereNotNull('jabatan')->orWhereNotNull('unit_kerja'))
+                    : $query->whereNull('jabatan')->whereNull('unit_kerja')),
             Filter::dateFrom('from', 'Dari Tanggal', 'tanggal_pelaksanaan'),
             Filter::dateTo('to', 'Sampai Tanggal', 'tanggal_pelaksanaan'),
             Filter::select('status', 'Status Masa Berlaku', [
@@ -161,6 +202,25 @@ class AssessmentIndexTable extends Component
                     self::STATUS_EXPIRING_SOON => $query->whereNotNull('expired_at')->whereBetween('expired_at', [$today, $soon]),
                     self::STATUS_EXPIRED => $query->whereNotNull('expired_at')->where('expired_at', '<', $today),
                 }),
+        ];
+    }
+
+    /**
+     * Namespace shared WithDataTable URL keys so Tab 2 never collides with Tab 1 on the shared index screen.
+     *
+     * @return array<string, array<string, string>>
+     */
+    protected function queryStringWithDataTable(): array
+    {
+        if (! $this->syncsUrl()) {
+            return [];
+        }
+
+        return [
+            'search' => ['as' => 'asesmen_search', 'except' => ''],
+            'sortField' => ['as' => 'asesmen_sort'],
+            'sortDirection' => ['as' => 'asesmen_direction'],
+            'perPage' => ['as' => 'asesmen_per_page'],
         ];
     }
 
@@ -192,5 +252,18 @@ class AssessmentIndexTable extends Component
     public function render(): View
     {
         return view('livewire.admin.assessment-index-table');
+    }
+
+    /** @return array<string, string> */
+    private function distinctOptions(string $column): array
+    {
+        return EmployeeAssessment::query()
+            ->whereNotNull($column)
+            ->where($column, '!=', '')
+            ->distinct()
+            ->orderBy($column)
+            ->pluck($column)
+            ->mapWithKeys(fn ($value) => [(string) $value => (string) $value])
+            ->all();
     }
 }
