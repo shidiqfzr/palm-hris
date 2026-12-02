@@ -70,14 +70,15 @@ class AssessmentTable extends Component
     protected function columns(): array
     {
         return [
-            Column::make('tanggal_pelaksanaan', 'Tanggal & Masa Berlaku')->sortable(),
-            Column::make('jabatan', 'Jabatan & Unit (Saat Asesmen)')->searchable(
+            Column::make('tanggal_pelaksanaan', 'Pelaksanaan')->sortable(),
+            Column::make('jabatan', 'Jabatan & Unit')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
             Column::make('expired_at', 'Status')->sortable(),
-            Column::make('skor', 'Skor Asesmen')->sortable()->mono(),
-            Column::make('kategori_hasil', 'Kategori Hasil')->sortable()->searchable(),
-            Column::make('keterangan_kompetensi', 'Keterangan & Lembaga')->searchable(
+            Column::make('skor', 'Skor & Hasil')->sortable()->mono()->searchable(
+                fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['kategori_hasil'], $term)
+            ),
+            Column::make('keterangan_kompetensi', 'Kompetensi')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['keterangan_kompetensi', 'lembaga_asesmen'], $term)
             ),
             Column::make('aksi', 'Aksi')->align('center'),

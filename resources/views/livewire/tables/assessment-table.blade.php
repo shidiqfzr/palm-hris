@@ -59,16 +59,16 @@
                                     <span>{{ $badge['label'] }}</span>
                                 </span>
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums font-semibold text-surface-900">
-                                {{ is_null($assess->skor) ? '–' : number_format($assess->skor, 2, ',', '.') }}
-                            </td>
-                            <td class="px-4 py-3 whitespace-nowrap">
+                            <td class="px-3.5 py-3 max-w-[200px]">
+                                <div class="font-mono tabular-nums font-semibold text-surface-900">
+                                    {{ is_null($assess->skor) ? '–' : number_format($assess->skor, 2, ',', '.') }}
+                                </div>
                                 @if ($assess->kategori_hasil)
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border {{ \App\Models\EmployeeAssessment::kategoriBadgeClass($assess->kategori_hasil) }}">
-                                        {{ $assess->kategori_hasil }}
-                                    </span>
-                                @else
-                                    <span class="text-surface-500">–</span>
+                                    <div class="mt-1">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold leading-snug border {{ \App\Models\EmployeeAssessment::kategoriBadgeClass($assess->kategori_hasil) }}">
+                                            {{ $assess->kategori_hasil }}
+                                        </span>
+                                    </div>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-surface-700">

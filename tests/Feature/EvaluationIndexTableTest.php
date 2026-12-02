@@ -69,7 +69,7 @@ class EvaluationIndexTableTest extends TestCase
             ->assertSee('Manajemen Penilaian')
             ->assertSee('Evaluasi Kinerja &amp; 9-Box', false)
             ->assertSee('Riwayat Asesmen')
-            ->assertSee('Sinkronkan Riwayat')
+            ->assertDontSee('Sinkronkan Riwayat')
             ->assertSee('Impor Excel')
             ->assertSee('fa-file-arrow-up text-primary-600', false)
             ->assertSee('Tambah Evaluasi')
@@ -281,7 +281,7 @@ class EvaluationIndexTableTest extends TestCase
         ]);
 
         $component = $this->table()
-            ->assertSee('Jabatan &amp; Unit (Periode)', false)
+            ->assertSee('Jabatan &amp; Unit', false)
             ->assertSee('Asisten Tanaman Lama')
             ->assertSee('Kebun Sungai Dekan')
             ->assertSee('Riwayat karir belum tercatat')

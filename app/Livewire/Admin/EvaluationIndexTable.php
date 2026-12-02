@@ -156,7 +156,7 @@ class EvaluationIndexTable extends Component
                     $group->orWhereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['nama'], $term));
                 });
             }),
-            Column::make('jabatan_unit', 'Jabatan & Unit (Periode)')->searchable(
+            Column::make('jabatan_unit', 'Jabatan & Unit')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
             Column::make('bidang_tugas', 'Bidang')->sortable()->align('center')->width('w-20'),

@@ -3,12 +3,10 @@
 @section('content')
     @php
         $activeTab = request('tab') === 'asesmen' ? 'asesmen' : 'evaluasi';
-        $unresolvedTotal = (int) ($unresolvedEvaluations ?? 0) + (int) ($unresolvedAssessments ?? 0);
     @endphp
 
     <div class="space-y-6" x-data="{
         tab: '{{ $activeTab }}',
-        syncModalOpen: false,
         setTab(next) {
             this.tab = next;
             const url = next === 'asesmen'
@@ -36,20 +34,6 @@
             subtitle="Kelola evaluasi kinerja tahunan (SMK-BK/APMS, 9-Box) dan riwayat asesmen kompetensi karyawan."
             :breadcrumbs="['Core HR', 'Penilaian']"
         >
-            @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
-                <button type="button"
-                    @click="syncModalOpen = true"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs sm:text-sm font-semibold transition shadow-xs cursor-pointer">
-                    <i class="fas fa-arrows-rotate text-primary-600 text-xs" aria-hidden="true"></i>
-                    <span>Sinkronkan Riwayat</span>
-                    @if ($unresolvedTotal > 0)
-                        <span class="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-warning-100 text-warning-800 border border-warning-200 tabular-nums">
-                            {{ number_format($unresolvedTotal, 0, ',', '.') }}
-                        </span>
-                    @endif
-                </button>
-            @endcan
-
             <a href="{{ route('admin.evaluations.import') }}"
                 class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs sm:text-sm font-semibold transition shadow-xs cursor-pointer">
                 <i class="fas fa-file-arrow-up text-primary-600 text-xs" aria-hidden="true"></i>
@@ -128,51 +112,5 @@
         <div id="panel-asesmen" role="tabpanel" aria-labelledby="tab-asesmen" x-show="tab === 'asesmen'" x-cloak>
             <livewire:admin.assessment-index-table />
         </div>
-
-        @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
-            <x-admin.modal
-                open="syncModalOpen"
-                close="syncModalOpen = false"
-                title="Sinkronkan Snapshot Riwayat Karir"
-                icon="fas fa-arrows-rotate"
-                description="Menyelaraskan jabatan, unit kerja, RM Band, dan bidang tugas periode evaluasi serta asesmen dengan catatan Riwayat Karir yang tercatat."
-                form
-                :action="route('admin.evaluations.syncSnapshots')"
-            >
-                <input type="hidden" name="tab" :value="tab">
-
-                <div class="rounded-xl border border-surface-200 bg-surface-50 px-4 py-3 text-xs text-surface-700">
-                    <span class="font-semibold text-surface-900">Belum memiliki snapshot jabatan:</span>
-                    {{ number_format((int) ($unresolvedEvaluations ?? 0), 0, ',', '.') }} evaluasi dan
-                    {{ number_format((int) ($unresolvedAssessments ?? 0), 0, ',', '.') }} asesmen.
-                </div>
-
-                <fieldset class="space-y-2.5">
-                    <legend class="text-xs font-bold text-surface-800 mb-1">Mode Sinkronisasi</legend>
-
-                    <label class="flex items-start gap-3 p-3 rounded-xl border border-surface-200 hover:border-primary-300 hover:bg-primary-50/30 cursor-pointer transition">
-                        <input type="radio" name="mode" value="only_missing" checked class="mt-0.5 text-primary-600 focus:ring-primary-500">
-                        <span class="text-xs leading-relaxed">
-                            <strong class="block text-surface-900 font-semibold">Isi yang Belum Tercatat Saja (Disarankan)</strong>
-                            <span class="text-surface-600">Hanya mengisi evaluasi dan asesmen yang snapshot jabatannya masih kosong; rekaman yang sudah terisi tetap dipertahankan.</span>
-                        </span>
-                    </label>
-
-                    <label class="flex items-start gap-3 p-3 rounded-xl border border-surface-200 hover:border-primary-300 hover:bg-primary-50/30 cursor-pointer transition">
-                        <input type="radio" name="mode" value="full" class="mt-0.5 text-primary-600 focus:ring-primary-500">
-                        <span class="text-xs leading-relaxed">
-                            <strong class="block text-surface-900 font-semibold">Selaraskan Ulang Semua Data</strong>
-                            <span class="text-surface-600">Menghitung ulang snapshot jabatan seluruh evaluasi dan asesmen dari Riwayat Karir terkini (termasuk koreksi atau rekonstruksi riwayat terbaru).</span>
-                        </span>
-                    </label>
-                </fieldset>
-
-                <x-slot:footer>
-                    <x-admin.button type="submit" variant="primary" icon="fas fa-arrows-rotate" once>
-                        Jalankan Sinkronisasi
-                    </x-admin.button>
-                </x-slot:footer>
-            </x-admin.modal>
-        @endcan
     </div>
 @endsection

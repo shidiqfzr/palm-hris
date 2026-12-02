@@ -71,7 +71,7 @@ class EvaluationTable extends Component
     {
         return [
             Column::make('tahun', 'Tahun & Sistem')->sortable(),
-            Column::make('jabatan', 'Jabatan & Unit (Periode)')->searchable(
+            Column::make('jabatan', 'Jabatan & Unit')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
             Column::make('skor_smkbk_9box', 'Skor Kinerja & Rating')->sortable()->mono(),

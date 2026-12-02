@@ -124,14 +124,13 @@ class AssessmentIndexTable extends Component
                     $group->orWhereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['nama'], $term));
                 });
             }),
-            Column::make('jabatan_unit', 'Jabatan & Unit (Saat Asesmen)')->searchable(
+            Column::make('jabatan_unit', 'Jabatan & Unit')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
-            Column::make('tanggal_pelaksanaan', 'Tanggal & Masa Berlaku')->sortable(),
+            Column::make('tanggal_pelaksanaan', 'Pelaksanaan')->sortable(),
             Column::make('expired_at', 'Status')->sortable(),
-            Column::make('skor', 'Skor Asesmen')->sortable()->mono(),
-            Column::make('kategori_hasil', 'Kategori Hasil')->sortable(),
-            Column::make('keterangan_kompetensi', 'Keterangan / Kompetensi')->searchable(
+            Column::make('skor', 'Skor & Hasil')->sortable()->mono(),
+            Column::make('keterangan_kompetensi', 'Kompetensi')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['keterangan_kompetensi', 'lembaga_asesmen'], $term)
             ),
             Column::make('aksi', 'Aksi')->align('center'),

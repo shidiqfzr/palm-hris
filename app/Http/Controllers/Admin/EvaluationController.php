@@ -9,11 +9,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
 use App\Services\EvaluationService;
-use App\Services\EvaluationSnapshotSyncService;
 use App\Services\ManPowerPlanningService;
-use App\Support\HrisPermission;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 class EvaluationController extends Controller
 {
@@ -35,34 +31,7 @@ class EvaluationController extends Controller
         return view('admin.evaluations.index', [
             'evaluationCount' => Evaluation::query()->count(),
             'assessmentCount' => EmployeeAssessment::query()->count(),
-            'unresolvedEvaluations' => Evaluation::query()->whereNull('jabatan')->count(),
-            'unresolvedAssessments' => EmployeeAssessment::query()->whereNull('jabatan')->count(),
         ]);
-    }
-
-    /**
-     * Synchronizes historical position snapshots on evaluations & assessments from Riwayat Karir.
-     */
-    public function syncSnapshots(Request $request, EvaluationSnapshotSyncService $syncService)
-    {
-        abort_unless(Gate::allows(HrisPermission::PENILAIAN_MANAGE), 403, 'Unauthorized.');
-
-        $validated = $request->validate([
-            'mode' => ['nullable', 'in:only_missing,full'],
-            'tab' => ['nullable', 'in:evaluasi,asesmen'],
-        ]);
-
-        $onlyMissing = ($validated['mode'] ?? 'only_missing') !== 'full';
-        $summary = $syncService->sync(onlyMissing: $onlyMissing, dryRun: false, actor: $request->user());
-
-        $redirectParams = ($validated['tab'] ?? '') === 'asesmen' ? ['tab' => 'asesmen'] : [];
-        $totalUpdated = $summary['evaluations_updated'] + $summary['assessments_updated'];
-
-        $message = $totalUpdated > 0
-            ? "Sinkronisasi Riwayat Karir selesai: {$summary['evaluations_updated']} evaluasi dan {$summary['assessments_updated']} asesmen diperbarui."
-            : 'Seluruh snapshot jabatan penilaian dan asesmen sudah selaras dengan Riwayat Karir yang tersedia.';
-
-        return redirect()->route('admin.evaluations.index', $redirectParams)->with('success', $message);
     }
 
     /**

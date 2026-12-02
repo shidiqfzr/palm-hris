@@ -3,15 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Employee;
-use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
-use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\User;
 use App\Services\Mutasi\MutasiPolicy;
-use App\Support\HrisPermission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -338,84 +334,5 @@ class EvaluationControllerTest extends TestCase
 
         $this->assertMatchesRegularExpression('/<input[^>]*id="bidang_display"[^>]*value="-"/s', $html);
         $this->assertStringContainsString('Belum tercatat di Riwayat Karir', $html);
-    }
-
-    public function test_sync_snapshots_endpoint_supports_only_missing_and_full_modes_with_permission_and_audit(): void
-    {
-        JobHistory::where('employee_nik', $this->employee->nik)->forceDelete();
-        JobHistory::create([
-            'employee_nik' => $this->employee->nik,
-            'jabatan' => 'Asisten Afdeling I',
-            'unit_kerja' => 'Kebun Parindu',
-            'status_penugasan' => Employee::STATUS_DEFINITIF,
-            'level' => 'Karpim',
-            'golongan' => 'IIIB/01',
-            'tmt_awal' => '2023-01-01',
-            'tmt_akhir' => null,
-            'sumber' => JobHistory::SUMBER_BEZETTING,
-            'is_applied' => true,
-        ]);
-
-        $missingEval = $this->makeEvaluation([
-            'tahun' => 2024,
-            'jabatan' => null,
-            'unit_kerja' => null,
-            'rm_level' => null,
-            'bidang_tugas' => null,
-        ]);
-        $staleEval = $this->makeEvaluation([
-            'tahun' => 2025,
-            'jabatan' => 'Jabatan Lama Keliru',
-            'unit_kerja' => 'Unit Keliru',
-            'rm_level' => 'RM-1',
-            'bidang_tugas' => 'KEU',
-        ]);
-        $missingAssess = EmployeeAssessment::create([
-            'employee_nik' => $this->employee->nik,
-            'tanggal_pelaksanaan' => '2024-06-18',
-            'expired_at' => '2027-06-18',
-            'skor' => 4.2,
-            'kategori_hasil' => 'Disarankan',
-        ]);
-
-        // Non-admin and missing permission are refused
-        $this->actingAs(User::factory()->create(['role' => 'user']))
-            ->post(route('admin.evaluations.syncSnapshots'))
-            ->assertForbidden();
-
-        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
-        $this->actingAs($this->admin)
-            ->post(route('admin.evaluations.syncSnapshots'))
-            ->assertForbidden();
-
-        // Restore permission and run default only_missing mode from asesmen tab
-        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => true);
-        $this->actingAs($this->admin)
-            ->post(route('admin.evaluations.syncSnapshots'), [
-                'mode' => 'only_missing',
-                'tab' => 'asesmen',
-            ])
-            ->assertRedirect(route('admin.evaluations.index', ['tab' => 'asesmen']))
-            ->assertSessionHas('success');
-
-        $this->assertSame('Asisten Afdeling I', $missingEval->fresh()->jabatan);
-        $this->assertSame('TAN', $missingEval->fresh()->bidang_tugas);
-        $this->assertSame('Jabatan Lama Keliru', $staleEval->fresh()->jabatan);
-        $this->assertSame('Asisten Afdeling I', $missingAssess->fresh()->jabatan);
-
-        $audit = MasterAuditLog::where('action', 'evaluation.snapshots_synced')->latest('id')->firstOrFail();
-        $this->assertSame($this->admin->id, $audit->user_id);
-        $this->assertSame(1, $audit->new_values['evaluasi_diperbarui'] ?? null);
-        $this->assertSame(1, $audit->new_values['asesmen_diperbarui'] ?? null);
-        $this->assertSame('hanya_kosong', $audit->new_values['mode'] ?? null);
-        $this->assertStringNotContainsString($this->employee->nik, json_encode($audit->toArray()) ?: '');
-
-        // Full mode updates remaining stale snapshot
-        $this->actingAs($this->admin)
-            ->post(route('admin.evaluations.syncSnapshots'), ['mode' => 'full'])
-            ->assertRedirect(route('admin.evaluations.index'));
-
-        $this->assertSame('Asisten Afdeling I', $staleEval->fresh()->jabatan);
-        $this->assertSame('TAN', $staleEval->fresh()->bidang_tugas);
     }
 }

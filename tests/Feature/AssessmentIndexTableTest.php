@@ -204,7 +204,8 @@ class AssessmentIndexTableTest extends TestCase
         ]);
 
         $component = Livewire::test(AssessmentIndexTable::class)
-            ->assertSee('Jabatan &amp; Unit (Saat Asesmen)', false)
+            ->assertSee('Jabatan &amp; Unit', false)
+            ->assertSee('Skor &amp; Hasil', false)
             ->assertSee('Asisten SDM Lama')
             ->assertSee('Kebun Sungai Dekan')
             ->assertSee('Riwayat karir belum tercatat')
