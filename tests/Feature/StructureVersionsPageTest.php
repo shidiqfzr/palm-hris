@@ -309,11 +309,11 @@ class StructureVersionsPageTest extends TestCase
     public function test_the_comparison_control_is_disabled_while_only_one_version_exists(): void
     {
         $html = $this->page()->html();
-        $this->assertMatchesRegularExpression('/<select[^>]*id="compare"[^>]*disabled/', $html);
+        $this->assertMatchesRegularExpression('/<button[^>]*id="compare"[^>]*\sdisabled(?![:-])/', $html);
 
         $this->secondVersion();
         $html = $this->page()->html();
-        $this->assertDoesNotMatchRegularExpression('/<select[^>]*id="compare"[^>]*disabled/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*id="compare"[^>]*\sdisabled(?![:-])/', $html);
     }
 
     public function test_invalid_dates_fall_back_to_today(): void

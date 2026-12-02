@@ -107,8 +107,8 @@
                             <td class="px-4 py-3">{{ $training->metode }}</td>
                             <td class="px-4 py-3">{{ $training->bidang_pelatihan }}</td>
                             <td class="px-4 py-3 whitespace-nowrap text-surface-700">{{ \Carbon\Carbon::parse($training->tanggal_mulai)->format('d M Y') }}</td>
-                            <td class="px-4 py-3 whitespace-nowrap font-mono">{{ $training->jumlah_man_hours }}</td>
-                            <td class="px-4 py-3 whitespace-nowrap font-mono">{{ $training->employees_count ?? 0 }}</td>
+                            <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">{{ $training->jumlah_man_hours }}</td>
+                            <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">{{ $training->employees_count ?? 0 }}</td>
                             <td class="px-4 py-3 text-center">
                                 <x-admin.row-menu :label="$training->judul">
                                     <x-admin.master.menu-item icon="fas fa-eye" :href="route('admin.trainings.show', $training->id)">Lihat Detail</x-admin.master.menu-item>

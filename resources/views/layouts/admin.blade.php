@@ -144,7 +144,7 @@
                     ['label' => 'Mutasi', 'icon' => 'fa-arrows-split-up-and-left', 'route' => 'admin.mutasi.index', 'active' => ['admin.mutasi.*', 'admin.vacancies.*']],
                     ['label' => 'Formasi', 'icon' => 'fa-sitemap', 'route' => 'admin.master.formasi.index', 'active' => ['admin.master.*']],
                     ['label' => 'Pelatihan', 'icon' => 'fa-chalkboard-user', 'route' => 'admin.trainings.index', 'active' => ['admin.trainings.*']],
-                    ['label' => 'Penilaian', 'icon' => 'fa-clipboard-check', 'route' => 'admin.evaluations.index', 'active' => ['admin.evaluations.*']],
+                    ['label' => 'Penilaian', 'icon' => 'fa-clipboard-check', 'route' => 'admin.evaluations.index', 'active' => ['admin.evaluations.*', 'admin.assessments.*']],
                 ];
             @endphp
             <nav aria-label="Navigasi utama" class="flex-1 p-3 overflow-y-auto overflow-x-hidden">

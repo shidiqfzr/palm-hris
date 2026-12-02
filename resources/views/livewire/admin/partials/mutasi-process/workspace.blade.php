@@ -193,49 +193,42 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <!-- Jenis Mutasi -->
                         <div>
-                            <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                            <label for="mutasi-jenis" class="block text-xs font-semibold text-surface-700 mb-1.5">
                                 Jenis Mutasi <span class="text-danger font-bold">*</span>
                             </label>
-                            <div class="relative">
-                                <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                                    <i class="fas fa-arrows-split-up-and-left text-xs" aria-hidden="true"></i>
-                                </div>
-                                <select wire:model.live="form.jenisMutasi"
-                                    class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-300 bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition appearance-none cursor-pointer">
-                                    @foreach ($mutasiTypes as $type)
-                                        <option value="{{ $type }}">{{ \App\Models\JobHistory::labelFor($type) }}</option>
-                                    @endforeach
-                                </select>
-                                <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                    <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                                </div>
-                            </div>
+                            <x-admin.listbox
+                                id="mutasi-jenis"
+                                label="Jenis Mutasi"
+                                model="form.jenisMutasi"
+                                :value="$form->jenisMutasi"
+                                :options="collect($mutasiTypes)->mapWithKeys(fn ($type) => [$type => \App\Models\JobHistory::labelFor($type)])->all()"
+                                variant="mutasi"
+                                icon="fas fa-arrows-split-up-and-left"
+                                required
+                            />
                         </div>
 
                         <!-- Status Penugasan -->
                         <div>
-                            <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                            <label for="mutasi-status" class="block text-xs font-semibold text-surface-700 mb-1.5">
                                 Status Penugasan <span class="text-danger font-bold">*</span>
                             </label>
                             @php
                                 $isStatusLocked = in_array($form->jenisMutasi, ['SANKSI_INDISIPLINER', 'PENUGASAN_KHUSUS']);
+                                $statusTitles = ['Definitif' => 'Definitif (Pejabat Tetap)', 'Pj' => 'Pj (Pejabat Sementara)', 'Plt' => 'Plt (Pelaksana Tugas)'];
                             @endphp
-                            <div class="relative">
-                                <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                                    <i class="fas fa-user-check text-xs" aria-hidden="true"></i>
-                                </div>
-                                <select wire:model.live="form.statusJabatan"
-                                    title="{{ ['Definitif' => 'Definitif (Pejabat Tetap)', 'Pj' => 'Pj (Pejabat Sementara)', 'Plt' => 'Plt (Pelaksana Tugas)'][$form->statusJabatan] ?? '' }}"
-                                    {{ $isStatusLocked ? 'disabled' : '' }}
-                                    class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-300 bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition appearance-none {{ $isStatusLocked ? 'bg-surface-100 cursor-not-allowed opacity-80' : 'cursor-pointer' }}">
-                                    <option value="Definitif">Definitif (Pejabat Tetap)</option>
-                                    <option value="Pj">Pj (Pejabat Sementara)</option>
-                                    <option value="Plt">Plt (Pelaksana Tugas)</option>
-                                </select>
-                                <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                    <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                                </div>
-                            </div>
+                            <x-admin.listbox
+                                id="mutasi-status"
+                                label="Status Penugasan"
+                                model="form.statusJabatan"
+                                :value="$form->statusJabatan"
+                                :options="$statusTitles"
+                                :title="$statusTitles[$form->statusJabatan] ?? ''"
+                                :disabled="$isStatusLocked"
+                                variant="mutasi"
+                                icon="fas fa-user-check"
+                                required
+                            />
                         </div>
                     </div>
 
@@ -273,39 +266,37 @@
 
                     <!-- Target Formasi Jabatan (Full Width Row) -->
                     <div>
-                        <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                        <label for="mutasi-target-jabatan" class="block text-xs font-semibold text-surface-700 mb-1.5">
                             Formasi Jabatan Tujuan <span class="text-danger font-bold">*</span>
                         </label>
                         @if (empty($form->targetUnitKerja))
-                            <div class="relative">
-                                <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                                    <i class="fas fa-briefcase text-xs" aria-hidden="true"></i>
-                                </div>
-                                <select disabled class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-200 bg-surface-100 text-surface-500 cursor-not-allowed text-xs sm:text-sm font-medium appearance-none">
-                                    <option value="">-- Pilih Unit Kerja Terlebih Dahulu --</option>
-                                </select>
-                                <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                    <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                                </div>
-                            </div>
+                            <x-admin.listbox
+                                id="mutasi-target-jabatan"
+                                label="Formasi Jabatan Tujuan"
+                                placeholder="-- Pilih Unit Kerja Terlebih Dahulu --"
+                                :disabled="true"
+                                variant="mutasi"
+                                icon="fas fa-briefcase"
+                            />
                         @else
-                            <div class="relative">
-                                <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-primary-600">
-                                    <i class="fas fa-briefcase text-xs" aria-hidden="true"></i>
-                                </div>
-                                <select wire:model.live="form.targetJabatan"
-                                    class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none transition appearance-none cursor-pointer {{ ($errors->has('targetJabatan') || $errors->has('form.targetJabatan')) ? 'border-danger focus:border-danger focus:ring-2 focus:ring-danger-200' : 'border-surface-300 focus:border-primary-600 focus:ring-2 focus:ring-primary-100' }}">
-                                    <option value="">-- Pilih Formasi Jabatan Target --</option>
-                                    @forelse ($jabatanList as $pos)
-                                        <option value="{{ $pos }}">{{ $pos }}</option>
-                                    @empty
-                                        <option value="" disabled>-- Tidak Ada Formasi Eselon Sesuai di Unit Ini --</option>
-                                    @endforelse
-                                </select>
-                                <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                    <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                                </div>
-                            </div>
+                            @php
+                                $mutasiJabatanOptions = $jabatanList->isEmpty()
+                                    ? [['value' => '', 'label' => '-- Tidak Ada Formasi Eselon Sesuai di Unit Ini --', 'disabled' => true]]
+                                    : $jabatanList->mapWithKeys(fn ($pos) => [$pos => $pos])->all();
+                            @endphp
+                            <x-admin.listbox
+                                id="mutasi-target-jabatan"
+                                label="Formasi Jabatan Tujuan"
+                                model="form.targetJabatan"
+                                :value="$form->targetJabatan"
+                                placeholder="-- Pilih Formasi Jabatan Target --"
+                                :options="$mutasiJabatanOptions"
+                                :invalid="$errors->has('targetJabatan') || $errors->has('form.targetJabatan')"
+                                variant="mutasi"
+                                icon="fas fa-briefcase"
+                                icon-class="text-primary-600"
+                                required
+                            />
                             @if ($jabatanList->isEmpty() && !empty($form->targetUnitKerja))
                                 <div class="mt-1.5 p-2.5 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-[11px] flex items-start gap-2">
                                     <i class="fas fa-circle-exclamation text-warning-700 text-xs shrink-0 mt-0.5" aria-hidden="true"></i>

@@ -97,7 +97,7 @@
         @endphp
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
+            <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
                 <thead>
                     <tr class="bg-surface-50 border-b border-surface-200">
                         <x-admin.table.th sortable field="unit_kerja" :sort-field="$sortField" :sort-direction="$sortDirection" class="px-4 py-3.5 w-[18%]">Unit Kerja</x-admin.table.th>
@@ -107,23 +107,17 @@
                         <x-admin.table.th align="right" class="px-4 py-3.5 w-[14%]">Opsi Pengisian</x-admin.table.th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-surface-200 text-sm" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
+                <tbody class="divide-y divide-surface-100 text-surface-800" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
                     @forelse ($vacancies as $item)
                         <tr class="hover:bg-surface-50/75 transition duration-150 group">
                             {{-- Unit Kerja --}}
                             <td class="px-4 py-3 align-middle">
-                                {{-- Ikon unit memberi jangkar pindai pada tabel padat; netral agar tidak bersaing dengan lencana RM Band. --}}
-                                <div class="flex items-center gap-2.5">
-                                    <div class="w-7 h-7 rounded-md bg-earth-100 text-earth-700 border border-earth-300 flex items-center justify-center text-xs shrink-0">
-                                        <i class="fas fa-building" aria-hidden="true"></i>
-                                    </div>
-                                    <p class="font-medium text-surface-800 text-sm leading-snug">{{ $item->unit_kerja }}</p>
-                                </div>
+                                <p class="font-medium text-surface-800 leading-snug">{{ $item->unit_kerja }}</p>
                             </td>
 
                             {{-- Jabatan Kosong: nama jabatan, lalu satu baris penanda yang boleh membungkus antar-lencana (bukan di dalam lencana) --}}
                             <td class="px-4 py-3 align-middle">
-                                <div class="font-semibold text-surface-900 text-sm leading-snug">
+                                <div class="font-semibold text-surface-900 leading-snug">
                                     {{ $item->jabatan }}
                                 </div>
                                 @if ($item->rm_level || in_array($item->status, ['acting', 'partial'], true))
@@ -149,20 +143,11 @@
                             {{-- Pejabat Terakhir --}}
                             <td class="px-4 py-3 align-middle">
                                 @if ($item->last_occupant_name)
-                                    <div class="flex items-center gap-2.5">
-                                        <div class="w-8 h-8 rounded-full bg-primary-100 text-primary-800 border border-primary-200 flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden">
-                                            @if ($item->last_occupant_photo && Storage::disk('public')->exists($item->last_occupant_photo))
-                                                <img src="{{ Storage::disk('public')->url($item->last_occupant_photo) }}" alt="" class="w-full h-full object-cover">
-                                            @else
-                                                {{ strtoupper(substr($item->last_occupant_name, 0, 1)) }}
-                                            @endif
-                                        </div>
-                                        <div class="min-w-0">
-                                            <p class="font-semibold text-surface-900 text-sm leading-snug break-words">{{ $item->last_occupant_name }}</p>
-                                            <span class="text-xs font-mono text-surface-500 block tabular-nums">
-                                                {{ $item->last_occupant_nik }}@if ($item->golongan) <span aria-hidden="true">·</span> <span class="sr-only">Golongan </span>{{ $item->golongan }}@endif
-                                            </span>
-                                        </div>
+                                    <div class="min-w-0">
+                                        <p class="font-semibold text-surface-900 leading-snug break-words">{{ $item->last_occupant_name }}</p>
+                                        <span class="text-[11px] font-mono text-surface-500 block tabular-nums mt-0.5">
+                                            {{ $item->last_occupant_nik }}@if ($item->golongan) <span aria-hidden="true">·</span> <span class="sr-only">Golongan </span>{{ $item->golongan }}@endif
+                                        </span>
                                     </div>
                                 @elseif ($item->last_occupant_nik)
                                     <span class="text-xs italic text-surface-500">Data karyawan tidak tersedia</span>

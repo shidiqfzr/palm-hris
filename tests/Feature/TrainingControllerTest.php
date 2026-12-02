@@ -7,6 +7,8 @@ use App\Models\MasterAuditLog;
 use App\Models\Training;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
@@ -332,5 +334,38 @@ class TrainingControllerTest extends TestCase
 
         $this->get(route('admin.trainings.create'))->assertOk()->assertSee('Tambah Data Pelatihan');
         $this->get(route('admin.trainings.edit', $training))->assertOk()->assertSee('Edit Data Pelatihan');
+    }
+
+    public function test_authorized_admin_can_download_participant_certificate_from_local_or_legacy_public_disk(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $training = $this->makeTraining();
+        $empLocal = Employee::factory()->create();
+        $empPublic = Employee::factory()->create();
+        $outsider = Employee::factory()->create();
+
+        Storage::disk('local')->put('sertifikat/local-cert.pdf', UploadedFile::fake()->create('local-cert.pdf', 10)->get());
+        Storage::disk('public')->put('sertifikat/public-cert.pdf', UploadedFile::fake()->create('public-cert.pdf', 10)->get());
+
+        $training->employees()->attach($empLocal->nik, ['sertifikat' => 'sertifikat/local-cert.pdf']);
+        $training->employees()->attach($empPublic->nik, ['sertifikat' => 'sertifikat/public-cert.pdf']);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.trainings.participants.certificate', ['training' => $training->id, 'employee' => $empLocal->nik]))
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.trainings.participants.certificate', ['training' => $training->id, 'employee' => $empPublic->nik]))
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.trainings.participants.certificate', ['training' => $training->id, 'employee' => $outsider->nik]))
+            ->assertNotFound();
+
+        $this->actingAs(User::factory()->create(['role' => 'user']))
+            ->get(route('admin.trainings.participants.certificate', ['training' => $training->id, 'employee' => $empLocal->nik]))
+            ->assertForbidden();
     }
 }

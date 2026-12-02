@@ -8,8 +8,10 @@ use App\Services\Mutasi\FormationService;
 use App\Services\Structure\PlacementStructureService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -23,6 +25,12 @@ class JobHistoryTable extends Component
     /** NIK of the profiled employee; locked so the client cannot repoint the table to another employee. */
     #[Locked]
     public string $employeeId;
+
+    /** Livewire updates bypass route middleware, so enforce Gate permission on every request. */
+    public function boot(): void
+    {
+        abort_unless(Gate::allows(HrisPermission::KARYAWAN_MANAGE), 403, 'Unauthorized.');
+    }
 
     public function mount(string $employeeId): void
     {

@@ -2,50 +2,128 @@
 
 namespace App\Models;
 
+use App\Services\Mutasi\MutasiPolicy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Evaluation extends Model
 {
     use HasFactory;
 
-    /** Batas atas skala nilai per kriteria dan hasil skor asesmen (0 sampai NILAI_MAX). */
-    public const NILAI_MAX = 10;
+    /** Batas atas skor kinerja SMK-BK / APMS (0 sampai SKOR_KINERJA_MAX; skor APMS dapat melebihi 100). */
+    public const SKOR_KINERJA_MAX = 150;
 
-    /** Batas atas skor 9-box SMK-BK dan CLI (0 sampai SKOR_MAX). */
-    public const SKOR_MAX = 100;
+    /** Batas atas skor potensi CLI (0 sampai SKOR_CLI_MAX). */
+    public const SKOR_CLI_MAX = 100;
 
-    /**
-     * Sembilan kuadran matriks talenta (DOMAIN.md §6), diberi nomor 1 sampai 9 dari kiri-bawah ke kanan-atas:
-     * baris naik menurut potensi (CLI), kolom naik menurut kinerja (SMK-BK).
-     */
-    public const BOX_LABELS = [
-        1 => 'Risk',
-        2 => 'Effective',
-        3 => 'Specialist',
-        4 => 'Dilemma',
-        5 => 'Core Talent',
-        6 => 'High Performer',
-        7 => 'Diamond',
-        8 => 'High Potential',
-        9 => 'Star',
+    /** Rentang tahun penilaian yang valid. */
+    public const TAHUN_MIN = 2015;
+
+    public const TAHUN_MAX = 2035;
+
+    /** Sistem penilaian kinerja tahunan yang berlaku. */
+    public const SISTEM_KINERJA = [
+        'SMKBK' => 'SMK-BK',
+        'APMS' => 'APMS',
     ];
 
-    /** Tingkat pada sumbu matriks: indeks 0 sampai 2. */
-    private const BOX_LEVELS = ['Rendah', 'Sedang', 'Tinggi'];
+    /** Standar Performance Rating terkini (2023 s.d. sekarang). */
+    public const PERFORMANCE_RATINGS = [
+        'Outstanding',
+        'Above Target',
+        'On Target',
+        'Below Target',
+        'Poor',
+    ];
+
+    /** Skala Performance Rating historis (2022). */
+    public const HISTORICAL_PERFORMANCE_RATINGS = [
+        'Very Good',
+        'Good',
+        'Average',
+        'Poor',
+        'Very Poor',
+    ];
 
     /**
-     * Nilai tersimpan satu kuadran, mis. "Box 9: Star". Format ini dibaca aturan mutasi
-     * (MutasiPolicy::GOOD_EVALUATION_BOXES), sehingga tidak boleh berubah tanpa mengubah aturan itu.
+     * Taksonomi Matriks Talenta 9-Box Holding Perkebunan (DOMAIN.md §6),
+     * terurut dari prioritas tertinggi ke terendah beserta pemetaan kuadran 1–9 dan kelompok KPI.
      */
-    public static function boxValue(int $number): string
+    public const BOX_CATEGORIES = [
+        'High Potential' => [
+            'box' => 9,
+            'meaning' => 'Potensi Tinggi, Kinerja Tinggi',
+            'group' => 'high_potential',
+        ],
+        'Promotable 1' => [
+            'box' => 8,
+            'meaning' => 'Siap Promosi Prioritas 1',
+            'group' => 'promotable',
+        ],
+        'Promotable 2' => [
+            'box' => 6,
+            'meaning' => 'Siap Promosi Prioritas 2',
+            'group' => 'promotable',
+        ],
+        'Promotable 3' => [
+            'box' => 5,
+            'meaning' => 'Siap Promosi / Pengembangan 3',
+            'group' => 'promotable',
+        ],
+        'Promotable 4' => [
+            'box' => 4,
+            'meaning' => 'Pengembangan Terarah 4',
+            'group' => 'promotable',
+        ],
+        'Solid Contributor' => [
+            'box' => 3,
+            'meaning' => 'Kinerja Baik, Kontributor Andal',
+            'group' => 'solid',
+        ],
+        'Sleeping Tiger' => [
+            'box' => 7,
+            'meaning' => 'Potensi Tinggi, Kinerja Perlu Dorongan',
+            'group' => 'pembinaan',
+        ],
+        'Unfit' => [
+            'box' => 1,
+            'meaning' => 'Perlu Pembinaan Khusus',
+            'group' => 'pembinaan',
+        ],
+    ];
+
+    /** Daftar nilai kosong/galat Excel yang diabaikan saat normalisasi. */
+    private const EMPTY_TOKENS = ['', '-', '0', '#n/a', '#value!', '#ref!', 'n/a', 'na', 'null'];
+
+    protected $fillable = [
+        'employee_nik',
+        'tahun',
+        'sistem_kinerja',
+        'skor_smkbk_9box',
+        'performance_rating',
+        'skor_cli_9box',
+        'kategori_9box',
+        'bidang_tugas',
+        'jabatan',
+        'unit_kerja',
+        'rm_level',
+        'keterangan',
+    ];
+
+    protected $casts = [
+        'tahun' => 'integer',
+        'skor_smkbk_9box' => 'float',
+        'skor_cli_9box' => 'float',
+    ];
+
+    public function employee(): BelongsTo
     {
-        return 'Box '.$number.': '.self::BOX_LABELS[$number];
+        return $this->belongsTo(Employee::class, 'employee_nik', 'nik');
     }
 
     /**
-     * Pilihan Kategori 9-Box untuk formulir (nilai tersimpan => teks tampil dengan arti kuadran).
-     * Nilai lama yang tersimpan sebelum daftar baku diberlakukan tetap ditawarkan agar tidak hilang saat diubah.
+     * Pilihan Kategori 9-Box untuk formulir [value => label].
      *
      * @return array<string, string>
      */
@@ -53,8 +131,8 @@ class Evaluation extends Model
     {
         $options = [];
 
-        foreach (array_keys(self::BOX_LABELS) as $number) {
-            $options[self::boxValue($number)] = self::boxValue($number).' ('.self::boxMeaning($number).')';
+        foreach (self::BOX_CATEGORIES as $name => $meta) {
+            $options[$name] = $name.' ('.$meta['meaning'].')';
         }
 
         if ($current !== null && $current !== '' && ! array_key_exists($current, $options)) {
@@ -65,43 +143,191 @@ class Evaluation extends Model
     }
 
     /**
-     * Arti kuadran dari posisinya pada matriks, mis. "Potensi Tinggi, Kinerja Tinggi" untuk Box 9.
+     * Pilihan Performance Rating untuk formulir [value => label].
+     *
+     * @return array<string, string>
      */
-    public static function boxMeaning(int $number): string
+    public static function ratingOptions(?string $current = null): array
     {
-        $index = $number - 1;
+        $all = array_values(array_unique(array_merge(
+            self::PERFORMANCE_RATINGS,
+            self::HISTORICAL_PERFORMANCE_RATINGS,
+        )));
 
-        return 'Potensi '.self::BOX_LEVELS[intdiv($index, 3)].', Kinerja '.self::BOX_LEVELS[$index % 3];
+        $options = array_combine($all, $all);
+
+        if ($current !== null && $current !== '' && ! array_key_exists($current, $options)) {
+            $options[$current] = $current;
+        }
+
+        return $options;
     }
 
-    protected $fillable = [
-        'employee_nik',
-        'nilai_kepemimpinan',
-        'nilai_perilaku_budaya',
-        'nilai_pengalaman_teknis',
-        'nilai_kematangan_pribadi',
-        'nilai_tertimbang',
-        'skor_smkbk_9box',
-        'skor_cli_9box',
-        'kategori_9box',
-        'bidang_tugas',
-        'lembaga_asesmen',
-        'tanggal_pelaksanaan_asesmen',
-        'hasil_skor_asesmen',
-        'kategori_asesmen',
-        'keterangan_asesmen',
-        'expired_asesmen',
-        'keterangan',
-    ];
-
-    protected $casts = [
-        'tanggal_diangkat_staf' => 'date',
-        'tanggal_pelaksanaan_asesmen' => 'date',
-        'expired_asesmen' => 'date',
-    ];
-
-    public function employee()
+    /**
+     * Kelompok KPI untuk kategori 9-Box: high_potential, promotable, solid, pembinaan, atau other.
+     */
+    public static function boxGroup(?string $kategori): string
     {
-        return $this->belongsTo(Employee::class, 'employee_nik', 'nik');
+        if ($kategori === null || $kategori === '') {
+            return 'other';
+        }
+
+        return self::BOX_CATEGORIES[$kategori]['group'] ?? 'other';
+    }
+
+    /**
+     * Normalisasi label kategori 9-Box dari berkas Excel (mis. "Unift" -> "Unfit", spasi/kapitalisasi).
+     */
+    public static function normalizeKategori(?string $raw): ?string
+    {
+        $clean = self::cleanToken($raw);
+        if ($clean === null) {
+            return null;
+        }
+
+        $lower = mb_strtolower($clean);
+        $aliases = [
+            'unift' => 'Unfit',
+            'unfit' => 'Unfit',
+            'high potential' => 'High Potential',
+            'solid contributor' => 'Solid Contributor',
+            'sleeping tiger' => 'Sleeping Tiger',
+            'promotable 1' => 'Promotable 1',
+            'promotable 2' => 'Promotable 2',
+            'promotable 3' => 'Promotable 3',
+            'promotable 4' => 'Promotable 4',
+        ];
+
+        return $aliases[$lower] ?? $clean;
+    }
+
+    /**
+     * Normalisasi penulisan Performance Rating (mis. "ON TARGET" / "On Target" -> "On Target").
+     */
+    public static function normalizeRating(?string $raw): ?string
+    {
+        $clean = self::cleanToken($raw);
+        if ($clean === null) {
+            return null;
+        }
+
+        $lower = mb_strtolower($clean);
+        foreach (array_merge(self::PERFORMANCE_RATINGS, self::HISTORICAL_PERFORMANCE_RATINGS) as $standard) {
+            if (mb_strtolower($standard) === $lower) {
+                return $standard;
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Normalisasi kode bidang fungsional ("UMUM" -> "UMU").
+     */
+    public static function normalizeBidang(?string $raw): ?string
+    {
+        $clean = self::cleanToken($raw);
+        if ($clean === null) {
+            return null;
+        }
+
+        $upper = mb_strtoupper($clean);
+
+        return match ($upper) {
+            'UMUM', 'UMU' => 'UMU',
+            'TAN', 'TEK', 'KEU' => $upper,
+            default => $upper,
+        };
+    }
+
+    public static function isEmptyToken(?string $raw): bool
+    {
+        return self::cleanToken($raw) === null;
+    }
+
+    /**
+     * Kelas badge semantik Kategori 9-Box (DESIGN.md: satu sumber kebenaran untuk tabel dan detail).
+     */
+    public static function boxBadgeClass(?string $category): string
+    {
+        return match ($category) {
+            'High Potential' => 'bg-primary-100 text-primary-800 border-primary-200',
+            'Promotable 1' => 'bg-primary-50 text-primary-800 border-primary-200',
+            'Promotable 2' => 'bg-info-100 text-info-800 border-info-200',
+            'Promotable 3' => 'bg-info-50 text-info-800 border-info-200',
+            'Promotable 4' => 'bg-info-50 text-info-700 border-info-200',
+            'Solid Contributor' => 'bg-surface-100 text-surface-800 border-surface-200',
+            'Sleeping Tiger' => 'bg-warning-100 text-warning-800 border-warning-200',
+            'Unfit' => 'bg-danger-100 text-danger-800 border-danger-200',
+            default => 'bg-surface-100 text-surface-600 border-surface-200',
+        };
+    }
+
+    public static function boxMeaning(?string $category): ?string
+    {
+        return $category !== null ? (self::BOX_CATEGORIES[$category]['meaning'] ?? null) : null;
+    }
+
+    /**
+     * Tema kartu KPI semantik untuk skor/rating kinerja tahunan.
+     */
+    public function performanceTheme(): string
+    {
+        if (filled($this->performance_rating)) {
+            if (in_array($this->performance_rating, MutasiPolicy::GOOD_PERFORMANCE_RATINGS, true)) {
+                return 'primary';
+            }
+
+            if (in_array($this->performance_rating, ['Below Target', 'Average'], true)) {
+                return 'warning';
+            }
+
+            if (in_array($this->performance_rating, ['Poor', 'Very Poor'], true)) {
+                return 'danger';
+            }
+
+            return 'neutral';
+        }
+
+        if ($this->skor_smkbk_9box !== null) {
+            if ($this->skor_smkbk_9box >= MutasiPolicy::GOOD_EVALUATION_MIN_SCORE) {
+                return 'primary';
+            }
+
+            return $this->skor_smkbk_9box >= 60 ? 'warning' : 'danger';
+        }
+
+        return 'neutral';
+    }
+
+    /**
+     * Tema kartu KPI semantik untuk pemetaan kategori 9-Box.
+     */
+    public function boxKpiTheme(): string
+    {
+        if ($this->kategori_9box === 'Unfit') {
+            return 'danger';
+        }
+
+        return match (self::boxGroup($this->kategori_9box)) {
+            'high_potential', 'promotable' => 'primary',
+            'solid' => 'info',
+            'pembinaan' => 'warning',
+            default => 'neutral',
+        };
+    }
+
+    private static function cleanToken(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        $collapsed = trim((string) preg_replace('/\s+/', ' ', $raw));
+        if (in_array(mb_strtolower($collapsed), self::EMPTY_TOKENS, true)) {
+            return null;
+        }
+
+        return $collapsed;
     }
 }

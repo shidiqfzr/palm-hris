@@ -6,16 +6,21 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DeletionReasonRequest;
 use App\Http\Requests\Admin\EvaluationRequest;
 use App\Models\Employee;
+use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
 use App\Services\EvaluationService;
+use App\Services\ManPowerPlanningService;
 
 class EvaluationController extends Controller
 {
     protected EvaluationService $evaluationService;
 
-    public function __construct(EvaluationService $evaluationService)
+    protected ManPowerPlanningService $planning;
+
+    public function __construct(EvaluationService $evaluationService, ?ManPowerPlanningService $planning = null)
     {
         $this->evaluationService = $evaluationService;
+        $this->planning = $planning ?? app(ManPowerPlanningService::class);
     }
 
     /**
@@ -23,7 +28,10 @@ class EvaluationController extends Controller
      */
     public function index()
     {
-        return view('admin.evaluations.index');
+        return view('admin.evaluations.index', [
+            'evaluationCount' => Evaluation::query()->count(),
+            'assessmentCount' => EmployeeAssessment::query()->count(),
+        ]);
     }
 
     /**
@@ -38,9 +46,12 @@ class EvaluationController extends Controller
             return view('admin.evaluations.add-evaluation', compact('employee'));
         }
 
-        $employees = Employee::aktif()->orderBy('nama')->get(['nik', 'nama']);
+        $employees = Employee::aktif()->orderBy('nama')->get(['nik', 'nama', 'jabatan', 'unit_kerja']);
+        $bidangByNik = $employees
+            ->mapWithKeys(fn (Employee $emp) => [$emp->nik => $this->planning->determineBidang($emp)])
+            ->all();
 
-        return view('admin.evaluations.add-evaluation', compact('employees'));
+        return view('admin.evaluations.add-evaluation', compact('employees', 'bidangByNik'));
     }
 
     /**

@@ -29,10 +29,29 @@ final class MutasiPolicy
 
     public const RM2_TO_RM1_MIN_TENURE_YEARS = 3.0;
 
-    /** Evaluation counted as "Baik": SMKBK score or a qualifying 9-box quadrant. */
+    /** Evaluation counted as "Baik": SMKBK/APMS score, rating, or a qualifying 9-box quadrant. */
     public const GOOD_EVALUATION_MIN_SCORE = 75;
 
-    public const GOOD_EVALUATION_BOXES = ['Box 5', 'Box 6', 'Box 8', 'Box 9'];
+    public const GOOD_EVALUATION_BOXES = [
+        'High Potential',
+        'Promotable 1',
+        'Promotable 2',
+        'Promotable 3',
+        'Promotable 4',
+        'Solid Contributor',
+        'Box 5',
+        'Box 6',
+        'Box 8',
+        'Box 9',
+    ];
+
+    public const GOOD_PERFORMANCE_RATINGS = [
+        'Outstanding',
+        'Above Target',
+        'On Target',
+        'Very Good',
+        'Good',
+    ];
 
     public static function minUnitTenureYears(): int
     {

@@ -258,6 +258,7 @@ class Employee extends Model
         'tanggal_diangkat_staf' => 'date',
         'tanggal_mbt' => 'date',
         'tanggal_pensiun' => 'date',
+        'tanggal_berakhir_kontrak' => 'date',
         'tanggal_berhenti' => 'date',
         'tanggal_sk_berhenti' => 'date',
         'tanggal_berakhir_sanksi' => 'date',
@@ -341,7 +342,28 @@ class Employee extends Model
 
     public function evaluations()
     {
-        return $this->hasMany(Evaluation::class, 'employee_nik', 'nik');
+        return $this->hasMany(Evaluation::class, 'employee_nik', 'nik')
+            ->orderByDesc('tahun')
+            ->orderByDesc('id');
+    }
+
+    public function latestEvaluation()
+    {
+        return $this->hasOne(Evaluation::class, 'employee_nik', 'nik')
+            ->ofMany(['tahun' => 'max', 'id' => 'max']);
+    }
+
+    public function assessments()
+    {
+        return $this->hasMany(EmployeeAssessment::class, 'employee_nik', 'nik')
+            ->orderByDesc('tanggal_pelaksanaan')
+            ->orderByDesc('id');
+    }
+
+    public function latestAssessment()
+    {
+        return $this->hasOne(EmployeeAssessment::class, 'employee_nik', 'nik')
+            ->ofMany(['tanggal_pelaksanaan' => 'max', 'id' => 'max']);
     }
 
     public function jobHistories()
@@ -640,6 +662,38 @@ class Employee extends Model
         }
 
         return TalentProfileBuilder::formatMonths((int) Carbon::parse($this->tmt_bekerja)->diffInMonths(now()));
+    }
+
+    /**
+     * Masa dinas pada unit kerja aktif sejak TMT unit kerja, format "N th M bln"; null bila TMT unit kerja kosong.
+     */
+    public function getMasaDinasUnitAttribute(): ?string
+    {
+        if (! $this->tmt_unit_kerja) {
+            return null;
+        }
+
+        return TalentProfileBuilder::formatMonths((int) Carbon::parse($this->tmt_unit_kerja)->diffInMonths(now()));
+    }
+
+    /**
+     * Warna teks tanggal MBT berbasis pengecualian (netral bila masih jauh atau karyawan sudah berhenti).
+     */
+    public function getMbtDateTextClassAttribute(): string
+    {
+        if ($this->isSeparated()) {
+            return 'text-surface-900';
+        }
+
+        if ($this->isPensionReached()) {
+            return 'text-danger-700';
+        }
+
+        if ($this->isMbtActive() || $this->isApproachingMbt()) {
+            return 'text-warning-700';
+        }
+
+        return 'text-surface-900';
     }
 
     /**
