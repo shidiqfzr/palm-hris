@@ -414,6 +414,13 @@ class EmployeeCrudTest extends TestCase
 
         // Foto bersifat opsional tanpa label tambahan
         $this->assertStringNotContainsString('>Opsional<', $html);
+
+        // Semua dropdown formulir memakai custom listbox hijau perkebunan (tanpa popup OS biru)
+        $this->assertStringContainsString('data-form-select="agama"', $html);
+        $this->assertStringContainsString('data-form-select="status_karyawan"', $html);
+        $this->assertStringContainsString('data-form-select="jabatan"', $html);
+        $this->assertStringContainsString('role="listbox"', $html);
+        $this->assertStringContainsString('bg-primary-50 text-primary-800', $html);
     }
 
     public function test_check_nik_reports_availability_without_exposing_personal_data(): void
