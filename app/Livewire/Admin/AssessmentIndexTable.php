@@ -118,22 +118,23 @@ class AssessmentIndexTable extends Component
     protected function columns(): array
     {
         return [
-            Column::make('pegawai', 'Karyawan')->searchable(function (Builder $q, string $term) {
+            Column::make('pegawai', 'Karyawan')->width('px-3 py-3')->searchable(function (Builder $q, string $term) {
                 $q->where(function (Builder $group) use ($term) {
                     QueryPipeline::whereLikeAny($group, ['employee_nik'], $term);
                     $group->orWhereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['nama'], $term));
                 });
             }),
-            Column::make('jabatan_unit', 'Jabatan & Unit')->searchable(
+            Column::make('jabatan_unit', 'Jabatan & Unit')->width('px-3 py-3')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
-            Column::make('tanggal_pelaksanaan', 'Pelaksanaan')->sortable(),
-            Column::make('expired_at', 'Status')->sortable(),
-            Column::make('skor', 'Skor & Hasil')->sortable()->mono(),
-            Column::make('keterangan_kompetensi', 'Kompetensi')->searchable(
+            Column::make('tanggal_pelaksanaan', 'Pelaksanaan')->sortable()->width('px-3 py-3'),
+            Column::make('expired_at', 'Status')->sortable()->width('px-3 py-3'),
+            Column::make('skor', 'Skor')->sortable()->mono()->width('w-16 px-3 py-3'),
+            Column::make('kategori_hasil', 'Kategori Hasil')->sortable()->width('px-3 py-3'),
+            Column::make('keterangan_kompetensi', 'Kompetensi')->width('px-3 py-3')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['keterangan_kompetensi', 'lembaga_asesmen'], $term)
             ),
-            Column::make('aksi', 'Aksi')->align('center'),
+            Column::make('aksi', 'Aksi')->align('center')->width('px-3 py-3'),
         ];
     }
 

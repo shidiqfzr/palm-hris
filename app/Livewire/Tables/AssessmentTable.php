@@ -75,9 +75,8 @@ class AssessmentTable extends Component
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
             Column::make('expired_at', 'Status')->sortable(),
-            Column::make('skor', 'Skor & Hasil')->sortable()->mono()->searchable(
-                fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['kategori_hasil'], $term)
-            ),
+            Column::make('skor', 'Skor')->sortable()->mono()->width('w-20'),
+            Column::make('kategori_hasil', 'Kategori Hasil')->sortable()->searchable(),
             Column::make('keterangan_kompetensi', 'Kompetensi')->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['keterangan_kompetensi', 'lembaga_asesmen'], $term)
             ),

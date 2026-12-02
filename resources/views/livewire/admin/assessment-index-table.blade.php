@@ -94,11 +94,11 @@
                             $badge = $assess->validityBadge();
                         @endphp
                         <tr wire:key="assess-row-{{ $key }}" class="hover:bg-surface-50/75 transition">
-                            <td class="px-3.5 py-3">
+                            <td class="px-3 py-3">
                                 <div class="font-medium text-surface-900">{{ $assess->employee->nama ?? '–' }}</div>
                                 <div class="text-[11px] text-surface-500 font-mono tabular-nums">{{ $assess->employee_nik }}</div>
                             </td>
-                            <td class="px-3.5 py-3 text-surface-700">
+                            <td class="px-3 py-3 text-surface-700">
                                 @if (filled($assess->jabatan) || filled($assess->unit_kerja))
                                     <div>{{ $assess->jabatan ?? '–' }}</div>
                                     <div class="text-[11px] text-surface-500">{{ $assess->unit_kerja ?? '–' }}</div>
@@ -107,7 +107,7 @@
                                     <div class="text-[11px] italic text-surface-400">Riwayat karir belum tercatat</div>
                                 @endif
                             </td>
-                            <td class="px-3.5 py-3 whitespace-nowrap">
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 <div class="font-semibold text-surface-900 tabular-nums">
                                     {{ $assess->tanggal_pelaksanaan?->copy()->locale('id')->translatedFormat('d M Y') ?? '–' }}
                                 </div>
@@ -115,31 +115,31 @@
                                     <div class="text-[11px] text-surface-500 tabular-nums">Berlaku s.d. {{ $assess->expired_at->copy()->locale('id')->translatedFormat('d M Y') }}</div>
                                 @endif
                             </td>
-                            <td class="px-3.5 py-3 whitespace-nowrap">
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border {{ $badge['class'] }}">
                                     <span class="w-1.5 h-1.5 rounded-full shrink-0 {{ $badge['dot'] }}" aria-hidden="true"></span>
                                     <span>{{ $badge['label'] }}</span>
                                 </span>
                             </td>
-                            <td class="px-3.5 py-3 max-w-[200px]">
-                                <div class="font-mono tabular-nums font-semibold text-surface-900">
-                                    {{ is_null($assess->skor) ? '–' : number_format($assess->skor, 2, ',', '.') }}
-                                </div>
+                            <td class="px-3 py-3 whitespace-nowrap font-mono tabular-nums font-semibold text-surface-900">
+                                {{ is_null($assess->skor) ? '–' : number_format($assess->skor, 2, ',', '.') }}
+                            </td>
+                            <td class="px-3 py-3 max-w-[185px]">
                                 @if ($assess->kategori_hasil)
-                                    <div class="mt-1">
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold leading-snug border {{ \App\Models\EmployeeAssessment::kategoriBadgeClass($assess->kategori_hasil) }}">
-                                            {{ $assess->kategori_hasil }}
-                                        </span>
-                                    </div>
+                                    <span class="inline-block px-2.5 py-0.5 rounded-xl text-[11px] font-semibold leading-snug border {{ \App\Models\EmployeeAssessment::kategoriBadgeClass($assess->kategori_hasil) }}">
+                                        {{ $assess->kategori_hasil }}
+                                    </span>
+                                @else
+                                    <span class="text-surface-500">–</span>
                                 @endif
                             </td>
-                            <td class="px-3.5 py-3 text-surface-700">
+                            <td class="px-3 py-3 text-surface-700">
                                 <div>{{ $assess->keterangan_kompetensi ?? '–' }}</div>
                                 @if ($assess->lembaga_asesmen)
                                     <div class="text-[11px] text-surface-500">{{ $assess->lembaga_asesmen }}</div>
                                 @endif
                             </td>
-                            <td class="px-3.5 py-3 text-center">
+                            <td class="px-3 py-3 text-center">
                                 @php $assessName = $assess->employee->nama ?? $assess->employee_nik; @endphp
                                 <x-admin.row-menu :label="'asesmen '.$assessName">
                                     <x-admin.master.menu-item icon="fas fa-eye" :href="route('admin.assessments.show', $assess->id)">Lihat Detail</x-admin.master.menu-item>
