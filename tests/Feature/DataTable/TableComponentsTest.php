@@ -67,8 +67,12 @@ class TableComponentsTest extends TestCase
 
         $this->assertStringContainsString('<label for="unit" class="mb-1 block text-xs font-medium text-surface-600">Unit Kerja</label>', $html);
         $this->assertStringNotContainsString('sr-only', $html);
-        $this->assertStringContainsString('<select id="unit" wire:model.live="unitFilter"', $html);
-        $this->assertStringContainsString('<option value="">Semua Unit Kerja</option>', $html);
+        $this->assertStringContainsString('id="unit"', $html);
+        $this->assertStringContainsString('data-filter-model="unitFilter"', $html);
+        $this->assertStringContainsString('role="combobox"', $html);
+        $this->assertStringContainsString('role="listbox"', $html);
+        $this->assertStringContainsString('Semua Unit Kerja', $html);
+        $this->assertStringContainsString('bg-primary-50 text-primary-800', $html);
     }
 
     public function test_filter_select_default_output_is_unchanged(): void
@@ -257,14 +261,14 @@ class TableComponentsTest extends TestCase
         $active = Livewire::test(FixtureTable::class)->set('bidang', 'KEU')->html();
         $this->assertMatchesRegularExpression('/<button type="button" wire:click="\$set\(\'bidang\', \'\'\)" aria-label="Hapus pilihan Bidang"/', $active);
 
-        // DESIGN §10: the touch target is at least 32px wide (w-8) and spans the field height; the select reserves room for it.
+        // DESIGN §10: the touch target is at least 32px wide (w-8) and spans the field height; the trigger reserves room for it.
         preg_match('/<button type="button" wire:click="\$set\(\'bidang\', \'\'\)" aria-label="Hapus pilihan Bidang" class="([^"]*)"/', $active, $button);
         $this->assertStringContainsString('w-8', $button[1]);
         $this->assertStringContainsString('inset-y-0', $button[1]);
         $this->assertStringContainsString('justify-center', $button[1]);
-        preg_match('/<select id="[^"]*-filter-bidang" wire:model.live="bidang" class="([^"]*)"/', $active, $select);
-        $this->assertStringContainsString('pr-14', $select[1]);
-        $this->assertStringNotContainsString('pr-12', $select[1]);
+        preg_match('/<button type="button"\s+id="[^"]*-filter-bidang"[^>]*data-filter-model="bidang"[^>]*\sclass="([^"]*)"/s', $active, $trigger);
+        $this->assertStringContainsString('pr-14', $trigger[1]);
+        $this->assertStringNotContainsString('pr-12', $trigger[1]);
     }
 
     public function test_active_filter_row_has_no_partial_clear_link_and_buttons_share_one_size(): void
@@ -386,8 +390,10 @@ class TableComponentsTest extends TestCase
 
         $component
             ->assertSeeHtml('id="'.$id.'-filter-bidang"')
-            ->assertSeeHtml('wire:model.live="bidang"')
+            ->assertSeeHtml('data-filter-model="bidang"')
+            ->assertSeeHtml('role="combobox"')
             ->assertSee('Semua Bidang')
+            ->assertSeeHtml('bg-primary-50 text-primary-800')
             ->assertDontSee('Reset Filter')
             ->set('bidang', 'KEU')
             ->assertSee('Reset Filter')
