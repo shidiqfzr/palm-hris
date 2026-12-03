@@ -13,13 +13,13 @@
         "e2e:install": "playwright install chromium"
     },
     "devDependencies": {
-        "@axe-core/playwright": "^4.14.0",
+        "@axe-core/playwright": "^4.14.1",
         "@playwright/test": "^1.65.1",
-        "autoprefixer": "^10.6.2",
+        "autoprefixer": "^10.7.1",
         "axios": "^1.7.4",
         "concurrently": "^9.2.5",
         "laravel-vite-plugin": "^1.2.0",
-        "postcss": "^8.4.47",
+        "postcss": "^8.5.34",
         "tailwindcss": "^4.3.3",
         "vite": "^6.0.11"
     },
