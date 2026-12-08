@@ -1,4 +1,3 @@
-{{-- Employee profile: evaluation history on the shared data table layer (reference: tests/Fixtures/DataTable/FixtureTable.php). --}}
 @php
     $rows = $this->rows;
     $columns = $this->columns();
@@ -9,7 +8,7 @@
     $loadingTargets = $this->tableLoadingTargets('deleteRow');
     $columnCount = $this->tableColumnCount();
 @endphp
-<div>
+<div x-data="{ confirmOpen: false, targetId: null, targetLabel: '' }" @evaluation-row-deleted.window="confirmOpen = false">
     <x-admin.table.card :notice="$tableNotice">
         <x-admin.table.toolbar
             :table-id="$this->getId()"
@@ -18,18 +17,8 @@
             :has-active-filters="$this->hasActiveFilters()"
             :search="$search"
             :search-shortcut="null"
-            search-placeholder="Cari bidang tugas, lembaga, 9-box..." />
+            search-placeholder="Cari jabatan, unit, kategori 9-box, rating..." />
         <x-admin.table.header :paginator="$rows" noun="Evaluasi" />
-
-        @if ($selectable)
-            <x-admin.table.bulk-bar
-                :actions="$bulkActions"
-                :selected="$selected"
-                :select-all-matching="$selectAllMatching"
-                :selected-count="$this->selectedCount()"
-                :matching-count="$rows->total()"
-                :page-keys="$pageKeys" />
-        @endif
 
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
@@ -44,44 +33,43 @@
 
                 <tbody class="divide-y divide-surface-100 text-surface-800" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
                     @forelse ($rows as $evaluation)
-                        @php
-                            $key = (string) $evaluation->getAttribute($rowKey);
-                            $isSelected = in_array($key, $selected, true);
-                        @endphp
-                        <tr wire:key="row-{{ $key }}" @class(['transition', 'bg-surface-50 border-l-4 border-l-primary-600' => $isSelected, 'hover:bg-surface-50/75' => ! $isSelected])>
-                            @if ($selectable)
-                                <x-admin.table.select-cell :key="$key" :label="$evaluation->bidang_tugas ?? $key" />
-                            @endif
-                            <td class="px-4 py-3 whitespace-nowrap text-surface-900 font-medium">
-                                {{ $evaluation->tanggal_pelaksanaan_asesmen ? \Carbon\Carbon::parse($evaluation->tanggal_pelaksanaan_asesmen)->format('d M Y') : '-' }}
-                                @if ($evaluation->expired_asesmen)
-                                    <div class="text-[11px] text-surface-500">s/d {{ \Carbon\Carbon::parse($evaluation->expired_asesmen)->format('d M Y') }}</div>
+                        @php $key = (string) $evaluation->getAttribute($rowKey); @endphp
+                        <tr wire:key="emp-eval-{{ $key }}" class="hover:bg-surface-50/75 transition">
+                            <td class="px-4 py-3 whitespace-nowrap">
+                                <div class="font-bold font-mono tabular-nums text-surface-900">{{ $evaluation->tahun }}</div>
+                                <span class="text-[11px] text-surface-500">{{ $evaluation->sistem_kinerja === 'APMS' ? 'APMS' : 'SMK-BK' }}</span>
+                            </td>
+                            <td class="px-4 py-3 text-surface-700">
+                                @if (filled($evaluation->jabatan) || filled($evaluation->unit_kerja))
+                                    <div>{{ $evaluation->jabatan ?? '–' }}</div>
+                                    <div class="text-[11px] text-surface-500">{{ $evaluation->unit_kerja ?? '–' }}</div>
+                                @else
+                                    <div class="text-surface-400">–</div>
+                                    <div class="text-[11px] italic text-surface-400">Riwayat karir belum tercatat</div>
                                 @endif
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap">
-                                <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-primary-50 text-primary-700 border border-primary-200">
-                                    {{ is_null($evaluation->nilai_tertimbang) ? '-' : number_format($evaluation->nilai_tertimbang, 2) }}
-                                </span>
+                                <div class="font-mono tabular-nums font-semibold text-surface-900">
+                                    {{ is_null($evaluation->skor_smkbk_9box) ? '–' : number_format($evaluation->skor_smkbk_9box, 2, ',', '.') }}
+                                </div>
+                                @if ($evaluation->performance_rating)
+                                    <div class="text-[11px] text-surface-500">{{ $evaluation->performance_rating }}</div>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">
+                                {{ is_null($evaluation->skor_cli_9box) ? '–' : number_format($evaluation->skor_cli_9box, 2, ',', '.') }}
                             </td>
                             <td class="px-4 py-3">
-                                <div class="space-y-0.5">
-                                    <div class="text-surface-700">
-                                        SMKBK: <span class="font-medium text-surface-900">{{ number_format($evaluation->skor_smkbk_9box ?? 0, 1) }}</span> /
-                                        CLI: <span class="font-medium text-surface-900">{{ number_format($evaluation->skor_cli_9box ?? 0, 1) }}</span>
-                                    </div>
-                                    @if ($evaluation->kategori_9box)
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-info text-white">
-                                            {{ $evaluation->kategori_9box }}
-                                        </span>
-                                    @endif
-                                </div>
+                                @if ($evaluation->kategori_9box)
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border {{ \App\Models\Evaluation::boxBadgeClass($evaluation->kategori_9box) }}">
+                                        {{ $evaluation->kategori_9box }}
+                                    </span>
+                                @else
+                                    <span class="text-surface-500">–</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-surface-700">
-                                {{ $evaluation->bidang_tugas ?? '-' }}
-                            </td>
-                            <td class="px-4 py-3 text-surface-600">
-                                <div>{{ $evaluation->lembaga_asesmen ?? '-' }}</div>
-                                <div class="text-[11px] text-surface-500">{{ $evaluation->kategori_asesmen ?? '' }}</div>
+                                {{ $evaluation->bidang_tugas ?? '–' }}
                             </td>
                             <td class="px-4 py-3 text-center whitespace-nowrap">
                                 @include('admin.employees.partials.evaluation-actions', ['row' => $evaluation])
@@ -89,11 +77,11 @@
                         </tr>
                     @empty
                         @if ($this->hasActiveFilters())
-                            <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-filter" message="Tidak ada data yang sesuai dengan pencarian atau filter.">
-                                <x-admin.button variant="secondary" size="sm" icon="fas fa-rotate-left" wire:click="resetFilters" target="resetFilters">Reset filter</x-admin.button>
+                            <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-filter" message="Tidak ada evaluasi tahunan yang sesuai dengan pencarian.">
+                                <x-admin.button variant="secondary" size="sm" icon="fas fa-rotate-left" wire:click="resetFilters" target="resetFilters">Reset Filter</x-admin.button>
                             </x-admin.table.empty-state>
                         @else
-                            <x-admin.table.empty-state :colspan="$columnCount" message="Belum ada riwayat penilaian." />
+                            <x-admin.table.empty-state :colspan="$columnCount" message="Belum ada riwayat evaluasi tahunan." />
                         @endif
                     @endforelse
                 </tbody>
@@ -104,4 +92,17 @@
 
         <x-admin.table.pagination :paginator="$rows" noun="evaluasi" :per-page-options="$this->perPageOptions()" />
     </x-admin.table.card>
+
+    <x-admin.modal open="confirmOpen" close="confirmOpen = false" tone="danger" title-id="confirm-delete-eval-{{ $this->getId() }}" title="Hapus Evaluasi" icon="fas fa-triangle-exclamation">
+        <p class="text-sm text-surface-600 leading-relaxed">
+            Apakah Anda yakin ingin menghapus <strong class="text-surface-900 font-semibold" x-text="targetLabel"></strong>?
+        </p>
+        <p class="text-xs text-danger-700 font-medium">
+            <i class="fas fa-circle-exclamation mr-1" aria-hidden="true"></i> Skor kinerja, CLI, dan kategori 9-Box tahun tersebut akan dihapus permanen.
+        </p>
+        <x-admin.form.reason-field id="delete-eval-reason-{{ $this->getId() }}" name="deleteReason" wire:model="deleteReason" :native-validation="false" />
+        <x-slot:footer>
+            <x-admin.button variant="danger" type="button" icon="fas fa-trash-can" target="deleteRow" @click="$wire.deleteRow(targetId)">Ya, Hapus</x-admin.button>
+        </x-slot:footer>
+    </x-admin.modal>
 </div>

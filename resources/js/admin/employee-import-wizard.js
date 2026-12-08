@@ -43,8 +43,8 @@ export function failedCount(summary) {
 
 /** Apakah kolom pada kamus format cocok dengan kata kunci pencarian (judul, kategori, wajib/opsional, tag, jenis, uraian). */
 export function columnMatchesQuery(column, query) {
-    const needle = (query || '').toLowerCase().trim();
-    if (needle === '') return true;
+    const tokens = (query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return true;
 
     const haystack = [
         column.key || '',
@@ -56,7 +56,7 @@ export function columnMatchesQuery(column, query) {
         column.description || '',
     ].join(' ').toLowerCase();
 
-    return haystack.includes(needle);
+    return tokens.every((token) => haystack.includes(token));
 }
 
 /** Cap waktu penyimpanan untuk tahap 3, mis. "19 Nov 2026 • 10.15 WIB". */
@@ -142,10 +142,10 @@ export function employeeImportWizard(config = {}) {
 
         isColumnVisibleInTab(colName, category, isMandatory, searchTags) {
             // Pencarian langsung pada seluruh kolom
-            if (this.searchColumn.trim() !== '') {
-                const q = this.searchColumn.toLowerCase().trim();
+            const tokens = this.searchColumn.toLowerCase().trim().split(/\s+/).filter(Boolean);
+            if (tokens.length > 0) {
                 const str = (colName + ' ' + category + ' ' + (isMandatory ? 'wajib mandatory' : 'opsional optional') + ' ' + searchTags).toLowerCase();
-                return str.includes(q);
+                return tokens.every((token) => str.includes(token));
             }
             return true;
         },

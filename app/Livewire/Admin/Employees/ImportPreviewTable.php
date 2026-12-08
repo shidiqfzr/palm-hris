@@ -6,6 +6,7 @@ use App\Livewire\Concerns\WithCollectionTable;
 use App\Services\Import\ImportSessionStore;
 use App\Support\HrisPermission;
 use App\Support\NikMasker;
+use App\Support\SearchTerms;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -88,7 +89,7 @@ class ImportPreviewTable extends Component
 
     public function updatedSearch(): void
     {
-        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
+        $this->search = mb_substr($this->search, 0, self::SEARCH_MAX_LENGTH);
         $this->resetPage();
     }
 
@@ -165,18 +166,22 @@ class ImportPreviewTable extends Component
                 fn (Collection $all) => $all->where('action', self::ACTIONS[$this->tab])
             );
 
-        $needle = Str::lower($this->search);
-        if ($needle === '') {
+        if (SearchTerms::tokens($this->search) === []) {
             return $rows->values();
         }
 
-        return $rows->filter(function (array $row) use ($needle): bool {
+        return $rows->filter(function (array $row): bool {
             $errors = is_array($row['errors'] ?? null) ? implode(' ', $row['errors']) : (string) ($row['errors'] ?? '');
-            $haystack = Str::lower(implode(' ', [
-                $row['row'] ?? '', $row['nik'] ?? '', $row['nama'] ?? '', $row['jabatan'] ?? '', $row['unit_kerja'] ?? '', $row['golongan'] ?? '', $errors,
-            ]));
 
-            return str_contains($haystack, $needle);
+            return SearchTerms::matchesAll($this->search, [
+                $row['row'] ?? '',
+                $row['nik'] ?? '',
+                $row['nama'] ?? '',
+                $row['jabatan'] ?? '',
+                $row['unit_kerja'] ?? '',
+                $row['golongan'] ?? '',
+                $errors,
+            ]);
         })->values();
     }
 }

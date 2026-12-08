@@ -4,10 +4,14 @@ namespace App\Livewire\Tables;
 
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Training;
+use App\Services\TrainingService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
+use App\Support\ReasonRule;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -22,17 +26,41 @@ class TrainingTable extends Component
     #[Locked]
     public string $employeeId;
 
+    public string $deleteReason = '';
+
+    /** Admin-only embedded table: Livewire updates bypass route middleware, so enforce Gate permission on every request. */
+    public function boot(): void
+    {
+        abort_unless(Gate::allows(HrisPermission::PELATIHAN_MANAGE), 403, 'Unauthorized.');
+    }
+
     public function mount(string $employeeId): void
     {
         $this->employeeId = $employeeId;
     }
 
+    public function clearDeleteState(): void
+    {
+        $this->deleteReason = '';
+        $this->resetErrorBag('deleteReason');
+    }
+
     public function detachTraining(int $id): void
     {
-        $training = Training::findOrFail($id);
-        $training->employees()->detach($this->employeeId);
+        $validated = $this->validate(
+            ['deleteReason' => ReasonRule::rules()],
+            ReasonRule::messages('deleteReason', 'pelepasan peserta'),
+        );
 
+        $training = Training::whereHas('employees', fn ($q) => $q->where('employee_nik', $this->employeeId))
+            ->findOrFail($id);
+
+        app(TrainingService::class)->detachParticipant($training, $this->employeeId, trim($validated['deleteReason']));
+
+        $this->clearDeleteState();
+        $this->tableNotice = ['type' => 'success', 'message' => 'Pelatihan berhasil dihapus dari karyawan.'];
         session()->flash('message', 'Pelatihan berhasil dihapus dari karyawan.');
+        $this->dispatch('training-row-detached');
     }
 
     protected function baseQuery(): Builder
@@ -50,6 +78,7 @@ class TrainingTable extends Component
             Column::make('penyelenggara', 'Penyelenggara')->sortable()->searchable(),
             // One visible column shows both the training type and its method.
             Column::make('jenis', 'Jenis / Metode')->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jenis', 'metode'], $term)),
+            Column::make('jpl', 'JPL')->align('right'),
             Column::make('sertifikat', 'Sertifikat')->align('center'),
             Column::make('aksi', 'Aksi')->align('center'),
         ];

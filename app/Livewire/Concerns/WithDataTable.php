@@ -130,7 +130,7 @@ trait WithDataTable
     /** Livewire trait hook: runs after URL values have been applied to the properties. */
     public function mountWithDataTable(): void
     {
-        $this->search = $this->normaliseSearch($this->search);
+        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
         $this->normalisePerPage();
         $this->normaliseSort();
 
@@ -143,7 +143,7 @@ trait WithDataTable
     public function updatedWithDataTable(string $property): void
     {
         if ($property === 'search') {
-            $this->search = $this->normaliseSearch($this->search);
+            $this->search = $this->capSearch($this->search);
             $this->resetPage($this->paginationName());
             $this->clearSelection();
 
@@ -274,7 +274,7 @@ trait WithDataTable
             $filterValues[$filter->property] = $this->{$filter->property};
         }
 
-        return new TableState($this->search, $filterValues, $this->sortField, $this->sortDirection);
+        return new TableState($this->searchTerm(), $filterValues, $this->sortField, $this->sortDirection);
     }
 
     /** The searched, filtered and sorted query, unpaginated. */
@@ -297,7 +297,7 @@ trait WithDataTable
 
     public function hasActiveFilters(): bool
     {
-        if ($this->search !== '') {
+        if ($this->searchTerm() !== '') {
             return true;
         }
 
@@ -400,7 +400,7 @@ trait WithDataTable
                     'aksi' => $action->name,
                     'jumlah_baris' => $count,
                     'filter' => $this->activeFilterValues(),
-                    'pencarian' => $this->search !== '',
+                    'pencarian' => $this->searchTerm() !== '',
                 ], $reason);
 
                 return $count;
@@ -450,7 +450,7 @@ trait WithDataTable
         $this->auditTable('data_table.export', [
             'jumlah_baris' => $count,
             'filter' => $this->activeFilterValues(),
-            'pencarian' => $this->search !== '',
+            'pencarian' => $this->searchTerm() !== '',
         ]);
 
         return Excel::download($this->buildExport($query, auth()->user()), $this->exportFileName());
@@ -547,9 +547,15 @@ trait WithDataTable
         return array_slice(array_values(array_unique($keys)), 0, self::SELECTION_MAX);
     }
 
-    private function normaliseSearch(string $search): string
+    protected function searchTerm(): string
     {
-        return mb_substr(trim($search), 0, self::SEARCH_MAX_LENGTH);
+        return trim($this->search);
+    }
+
+    // Do not trim live-bound $this->search here: trimming strips trailing spaces between words during debounced typing.
+    private function capSearch(string $search): string
+    {
+        return mb_substr($search, 0, self::SEARCH_MAX_LENGTH);
     }
 
     private function normalisePerPage(): void

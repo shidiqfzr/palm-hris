@@ -48,10 +48,10 @@ class MutasiProcessTest extends TestCase
             ->set('form.employeeNik', $emp->nik)
             ->set('form.jenisMutasi', 'PROMOSI')
             ->set('form.targetUnitKerja', 'Bagian SDM')
-            ->assertSeeHtml('<option value="Kepala Bagian SDM">Kepala Bagian SDM</option>')
-            ->assertDontSeeHtml('<option value="General Manager SDM">General Manager SDM</option>') // Two bands up must not appear
-            ->assertDontSeeHtml('<option value="Staff SDM">Staff SDM</option>') // Lower rank should not appear
-            ->assertDontSeeHtml('<option value="Asisten SDM">Asisten SDM</option>'); // Same rank should not appear
+            ->assertSeeHtml('data-option-value="Kepala Bagian SDM"')
+            ->assertDontSeeHtml('data-option-value="General Manager SDM"') // Two bands up must not appear
+            ->assertDontSeeHtml('data-option-value="Staff SDM"') // Lower rank should not appear
+            ->assertDontSeeHtml('data-option-value="Asisten SDM"'); // Same rank should not appear
     }
 
     public function test_sanksi_indisipliner_requires_tanggal_berakhir()

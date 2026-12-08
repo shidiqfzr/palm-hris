@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Training;
 use App\Services\TrainingService;
+use App\Support\HrisPermission;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 class TrainingParticipantController extends Controller
@@ -100,6 +102,31 @@ class TrainingParticipantController extends Controller
 
         return redirect()->route('admin.trainings.show', $training->id)
             ->with('success', 'Sertifikat peserta berhasil diperbarui.');
+    }
+
+    /**
+     * Mengunduh sertifikat peserta melalui stream berotorisasi.
+     */
+    public function downloadCertificate(Training $training, Employee $employee)
+    {
+        Gate::authorize(HrisPermission::PELATIHAN_MANAGE);
+
+        $participant = $training->employees()->where('employee_nik', $employee->nik)->firstOrFail();
+        $path = $participant->pivot->sertifikat;
+
+        if (! filled($path)) {
+            abort(404);
+        }
+
+        if (Storage::disk('local')->exists($path)) {
+            return Storage::disk('local')->response($path);
+        }
+
+        if (Storage::disk('public')->exists($path)) {
+            return Storage::disk('public')->response($path);
+        }
+
+        abort(404);
     }
 
     /**

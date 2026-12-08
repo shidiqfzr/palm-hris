@@ -12,6 +12,7 @@ use App\Support\BezettingReviewGuide;
 use App\Support\DataTable\Filter;
 use App\Support\HrisPermission;
 use App\Support\NikMasker;
+use App\Support\SearchTerms;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -83,7 +84,7 @@ class BezettingRunRecap extends Component
 
     public function updatedSearch(): void
     {
-        $this->search = mb_substr(trim($this->search), 0, 100);
+        $this->search = mb_substr($this->search, 0, 100);
         $this->resetPage(self::PAGE);
     }
 
@@ -147,9 +148,12 @@ class BezettingRunRecap extends Component
         $run = BezettingBackfillRun::findOrFail($this->runId);
         $recap = $service->recap($run);
 
-        $term = mb_strtolower($this->search);
-        $matches = fn (array $item) => $term === '' || collect([$item['nama'], $item['nik'], $item['jabatan'] ?? '', $item['unit'] ?? ''])
-            ->contains(fn ($text) => str_contains(mb_strtolower((string) $text), $term));
+        $matches = fn (array $item) => SearchTerms::matchesAll($this->search, [
+            $item['nama'] ?? '',
+            $item['nik'] ?? '',
+            $item['jabatan'] ?? '',
+            $item['unit'] ?? '',
+        ]);
 
         $source = match ($this->view) {
             'karyawan' => $recap['rows'],
@@ -180,7 +184,7 @@ class BezettingRunRecap extends Component
             'undecided' => $recap['belum_diputuskan'],
             'followupsAvailable' => $recap['followups_available'],
             'retentionDays' => (int) config('hris.bezetting.followup_retention_days', 90),
-            'hasActiveFilters' => $this->search !== '' || $this->saring !== '' || $this->jenis !== '' || $this->mulai !== '' || $this->penugasan !== '',
+            'hasActiveFilters' => trim($this->search) !== '' || $this->saring !== '' || $this->jenis !== '' || $this->mulai !== '' || $this->penugasan !== '',
         ]);
     }
 

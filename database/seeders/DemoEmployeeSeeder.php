@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Evaluation;
 use App\Models\Position;
 use App\Models\Unit;
+use App\Services\AssessmentService;
 use App\Services\EvaluationService;
 use App\Services\KepegawaianPolicy;
 use Carbon\Carbon;
@@ -69,8 +70,14 @@ class DemoEmployeeSeeder extends Seeder
 
     private const BIRTHPLACES = ['Pontianak', 'Banjarmasin', 'Samarinda', 'Palangka Raya', 'Sintang', 'Balikpapan'];
 
-    /** Free-text assessment labels used on the evaluation screens. */
-    private const ASSESSMENT_CATEGORIES = ['Sangat Baik', 'Baik', 'Baik', 'Cukup', 'Kurang'];
+    /** Kategori hasil asesmen baku untuk data demo. */
+    private const ASSESSMENT_CATEGORIES = [
+        'Disarankan',
+        'Disarankan Dengan Pengembangan',
+        'Masih Dapat Disarankan',
+        'Kurang Disarankan',
+        'Tidak Disarankan',
+    ];
 
     public function run(): void
     {
@@ -91,13 +98,15 @@ class DemoEmployeeSeeder extends Seeder
         $chosen = $this->chooseSeats($seats);
         $rng = new Randomizer(new Mt19937(self::SEED));
         $evaluations = app(EvaluationService::class);
+        $assessments = app(AssessmentService::class);
 
-        DB::transaction(function () use ($chosen, $rng, $evaluations): void {
+        DB::transaction(function () use ($chosen, $rng, $evaluations, $assessments): void {
             foreach ($chosen->values() as $index => $seat) {
                 $employee = Employee::create($this->employeeData($index, $seat['unit'], $seat['position'], $rng));
 
                 if ($index < self::EVALUATED_COUNT) {
                     $evaluations->processStore($this->evaluationData($index, $employee, $seat['position'], $rng));
+                    $assessments->processStore($this->assessmentData($index, $employee, $rng));
                 }
             }
         });
@@ -270,32 +279,45 @@ class DemoEmployeeSeeder extends Seeder
     }
 
     /**
-     * Box number cycles 1 to 9 (potential rises by row, performance by column); each score sits in its third of 0 to 100.
-     *
      * @return array<string, mixed>
      */
     private function evaluationData(int $index, Employee $employee, Position $position, Randomizer $rng): array
     {
-        $box = ($index % 9) + 1;
+        $categories = array_keys(Evaluation::BOX_CATEGORIES);
+        $category = $categories[$index % count($categories)];
+        $box = Evaluation::BOX_CATEGORIES[$category]['box'];
         $potential = intdiv($box - 1, 3);
         $performance = ($box - 1) % 3;
+        $ratings = Evaluation::PERFORMANCE_RATINGS;
+
+        return [
+            'employee_nik' => $employee->nik,
+            'tahun' => (int) date('Y'),
+            'sistem_kinerja' => 'APMS',
+            'skor_cli_9box' => $this->scoreInThird($potential, $rng),
+            'skor_smkbk_9box' => $this->scoreInThird($performance, $rng),
+            'performance_rating' => $ratings[$index % count($ratings)],
+            'kategori_9box' => $category,
+            'bidang_tugas' => $position->pivot?->bidang,
+            'keterangan' => 'Data contoh untuk pengembangan lokal.',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function assessmentData(int $index, Employee $employee, Randomizer $rng): array
+    {
         $assessed = today()->copy()->subDays($rng->getInt(10, 360));
 
         return [
             'employee_nik' => $employee->nik,
-            'nilai_kepemimpinan' => $rng->getInt(50, 90) / 10,
-            'nilai_perilaku_budaya' => $rng->getInt(50, 90) / 10,
-            'nilai_pengalaman_teknis' => $rng->getInt(50, 90) / 10,
-            'nilai_kematangan_pribadi' => $rng->getInt(50, 90) / 10,
-            'skor_cli_9box' => $this->scoreInThird($potential, $rng),
-            'skor_smkbk_9box' => $this->scoreInThird($performance, $rng),
-            'kategori_9box' => Evaluation::boxValue($box),
-            'bidang_tugas' => $position->pivot?->bidang,
-            'lembaga_asesmen' => 'Lembaga Asesmen Contoh',
-            'tanggal_pelaksanaan_asesmen' => $assessed->toDateString(),
-            'hasil_skor_asesmen' => $rng->getInt(50, 90) / 10,
-            'kategori_asesmen' => self::ASSESSMENT_CATEGORIES[$index % count(self::ASSESSMENT_CATEGORIES)],
-            'expired_asesmen' => $assessed->copy()->addYears(2)->toDateString(),
+            'lembaga_asesmen' => 'Assessment Center Holding Perkebunan',
+            'tanggal_pelaksanaan' => $assessed->toDateString(),
+            'expired_at' => $assessed->copy()->addYears(3)->toDateString(),
+            'skor' => $rng->getInt(250, 470) / 100,
+            'kategori_hasil' => self::ASSESSMENT_CATEGORIES[$index % count(self::ASSESSMENT_CATEGORIES)],
+            'keterangan_kompetensi' => '14 Kompetensi',
             'keterangan' => 'Data contoh untuk pengembangan lokal.',
         ];
     }

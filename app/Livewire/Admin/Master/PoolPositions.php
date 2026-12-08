@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Position;
 use App\Models\Unit;
 use App\Services\Formasi\MasterFormasiService;
+use App\Support\SearchTerms;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +92,7 @@ class PoolPositions extends Component
     public function mount(): void
     {
         $this->authorizeAdmin();
+        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
         $this->normalise();
     }
 
@@ -373,8 +375,7 @@ class PoolPositions extends Component
         $this->normalise();
 
         [$jabatan, $unitRows] = $this->data();
-        $term = mb_strtolower($this->search);
-        $matches = fn (object $row, array $fields) => $term === '' || collect($fields)->contains(fn (string $f) => str_contains(mb_strtolower((string) $row->{$f}), $term));
+        $matches = fn (object $row, array $fields) => SearchTerms::matchesAll($this->search, array_map(fn (string $f) => $row->{$f}, $fields));
 
         $rows = $this->view === self::VIEW_JABATAN
             ? $jabatan->filter(fn (object $r) => $matches($r, ['nama', 'jenis_label', 'rm_level']))->values()
@@ -504,7 +505,7 @@ class PoolPositions extends Component
 
     private function normalise(): void
     {
-        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
+        $this->search = mb_substr($this->search, 0, self::SEARCH_MAX_LENGTH);
 
         if (! in_array($this->view, [self::VIEW_JABATAN, self::VIEW_UNIT], true)) {
             $this->view = self::VIEW_JABATAN;

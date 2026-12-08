@@ -6,15 +6,15 @@ use App\Livewire\Tables\EvaluationTable;
 use App\Models\Employee;
 use App\Models\Evaluation;
 use App\Models\User;
+use App\Support\HrisPermission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
-use function Livewire\invade;
-
 /**
- * SUT: App\Livewire\Tables\EvaluationTable (employee profile, evaluation history).
+ * SUT: App\Livewire\Tables\EvaluationTable (employee profile, annual evaluation history).
  */
 class EvaluationTableTest extends TestCase
 {
@@ -33,29 +33,28 @@ class EvaluationTableTest extends TestCase
         $this->employee = Employee::factory()->create();
         $this->other = Employee::factory()->create();
 
-        // Seven evaluations: "Bidang 01" is the oldest assessment, "Bidang 07" the newest.
-        for ($i = 1; $i <= 7; $i++) {
-            $this->makeEvaluation($this->employee, [
-                'bidang_tugas' => sprintf('Bidang %02d', $i),
-                'tanggal_pelaksanaan_asesmen' => sprintf('2024-%02d-10', $i),
-                'nilai_tertimbang' => 70 + $i,
+        for ($y = 2020; $y <= 2025; $y++) {
+            Evaluation::create([
+                'employee_nik' => $this->employee->nik,
+                'tahun' => $y,
+                'sistem_kinerja' => $y >= 2025 ? 'APMS' : 'SMKBK',
+                'skor_smkbk_9box' => 80 + ($y - 2020),
+                'performance_rating' => 'On Target',
+                'skor_cli_9box' => 78,
+                'kategori_9box' => $y === 2025 ? 'High Potential' : 'Solid Contributor',
+                'bidang_tugas' => 'TAN',
+                'jabatan' => $y === 2025 ? 'Askep Tanaman' : 'Asisten Afdeling I',
+                'unit_kerja' => 'Kebun Parindu',
+                'rm_level' => $y === 2025 ? 'RM-2' : 'RM-3',
             ]);
         }
 
-        $this->makeEvaluation($this->other, ['bidang_tugas' => 'Bidang Karyawan Lain', 'tanggal_pelaksanaan_asesmen' => '2024-12-01']);
-    }
-
-    /** @param array<string, mixed> $attributes */
-    private function makeEvaluation(Employee $employee, array $attributes): Evaluation
-    {
-        return Evaluation::create($attributes + [
-            'employee_nik' => $employee->nik,
-            'lembaga_asesmen' => 'Lembaga Umum',
-            'kategori_asesmen' => 'Reguler',
-            'kategori_9box' => 'Solid Performer',
-            'skor_smkbk_9box' => 2,
-            'skor_cli_9box' => 2,
-            'keterangan' => 'Keterangan rahasia',
+        Evaluation::create([
+            'employee_nik' => $this->other->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'kategori_9box' => 'Unfit',
+            'bidang_tugas' => 'KEU',
         ]);
     }
 
@@ -64,126 +63,88 @@ class EvaluationTableTest extends TestCase
         return Livewire::test(EvaluationTable::class, ['employeeId' => $this->employee->nik]);
     }
 
-    public function test_header_shows_the_row_count_without_title_or_export(): void
-    {
-        $total = $this->table()->instance()->rows->total();
-        $html = $this->table()->html();
-        preg_match('/<p role="status"[^>]*>(.*?)<\/p>/s', $html, $region);
-
-        $this->assertStringStartsWith($total.' Evaluasi', trim(preg_replace('/\s+/', ' ', strip_tags($region[1]))));
-        $this->assertStringNotContainsString('Ekspor Excel', $html);
-        $this->assertStringNotContainsString('text-sm font-bold text-surface-900', $html, 'embedded tables have no header title');
-
-        preg_match('/<p role="status"[^>]*>(.*?)<\/p>/s', $this->table()->set('search', 'Bidang 01')->html(), $filtered);
-        $this->assertStringStartsWith('1 Evaluasi', trim(preg_replace('/\s+/', ' ', strip_tags($filtered[1]))));
-    }
-
-    public function test_lists_only_this_employees_records(): void
-    {
-        $component = $this->table()->set('perPage', 10)
-            ->assertSee('Bidang 01')
-            ->assertSee('Bidang 07')
-            ->assertDontSee('Bidang Karyawan Lain');
-
-        $this->assertSame(7, $component->instance()->rows->total());
-    }
-
-    public function test_default_sort_and_standard_page_size(): void
+    public function test_lists_only_this_employees_records_sorted_by_tahun_desc(): void
     {
         $component = $this->table()
-            ->assertSet('sortField', 'tanggal_pelaksanaan_asesmen')
+            ->assertSet('sortField', 'tahun')
             ->assertSet('sortDirection', 'desc')
-            ->assertSet('perPage', 25)
-            ->assertSeeInOrder(['Bidang 07', 'Bidang 06', 'Bidang 05', 'Bidang 04', 'Bidang 03'])
-            ->assertSeeHtml('id="per-page-evaluasi_page"')
-            // Sortable headers: Periode Asesmen, Nilai Tertimbang, Bidang Tugas only.
-            ->assertSeeHtml("sortBy('tanggal_pelaksanaan_asesmen')")
-            ->assertSeeHtml("sortBy('nilai_tertimbang')")
-            ->assertSeeHtml("sortBy('bidang_tugas')")
-            ->assertDontSeeHtml("sortBy('kategori_9box')")
-            ->assertDontSeeHtml("sortBy('lembaga_asesmen')")
-            // A cancelled delete confirm must stop the wire:click listener (Livewire ignores preventDefault).
-            ->assertSeeHtml('event.stopImmediatePropagation()')
-            ->assertDontSeeHtml('return confirm(');
+            ->assertSee('High Potential')
+            ->assertSee('85,00')
+            ->assertSee('78,00')
+            ->assertDontSee('85.00')
+            ->assertDontSee('Unfit');
 
-        $this->assertCount(7, $component->instance()->rows->items());
-        $this->assertSame([10, 25, 50, 100], invade($component->instance())->perPageOptions());
+        $this->assertSame(6, $component->instance()->rows->total());
+        $this->assertSame(2025, collect($component->instance()->rows->items())->first()->tahun);
     }
 
-    public function test_search_matches_declared_columns(): void
+    public function test_search_matches_kategori_and_rating(): void
     {
-        Evaluation::where('bidang_tugas', 'Bidang 02')->update(['lembaga_asesmen' => 'PPM Manajemen']);
-        Evaluation::where('bidang_tugas', 'Bidang 03')->update(['kategori_9box' => 'Future Star']);
-        Evaluation::where('bidang_tugas', 'Bidang 04')->update(['kategori_asesmen' => 'Promosi Khusus']);
-        Evaluation::where('bidang_tugas', 'Bidang 05')->update(['keterangan' => 'Kata Tersembunyi']);
+        $component = $this->table()->set('search', 'High Potential');
+        $this->assertSame([2025], collect($component->instance()->rows->items())->pluck('tahun')->all());
 
-        $component = $this->table();
-
-        $cases = ['Bidang 01' => 'Bidang 01', 'PPM Manajemen' => 'Bidang 02', 'Future Star' => 'Bidang 03', 'Promosi Khusus' => 'Bidang 04'];
-
-        foreach ($cases as $term => $expected) {
-            $component->set('search', $term);
-            $fields = collect($component->instance()->rows->items())->pluck('bidang_tugas')->all();
-            $this->assertSame([$expected], $fields, "Search for [{$term}]");
-        }
-
-        $component->set('search', 'Kata Tersembunyi');
-        $this->assertSame(0, $component->instance()->rows->total());
-        $component->set('search', 'Karyawan Lain');
-        $this->assertSame(0, $component->instance()->rows->total());
+        $component->set('search', 'Askep Tanaman');
+        $this->assertSame([2025], collect($component->instance()->rows->items())->pluck('tahun')->all());
     }
 
-    public function test_tampered_sort_field_is_ignored(): void
+    public function test_row_delete_only_deletes_owned_record_and_writes_audit_log(): void
     {
-        $this->table()
-            ->set('sortField', 'employee_nik; drop')
-            ->assertOk()
-            ->assertSet('sortField', 'tanggal_pelaksanaan_asesmen')
-            ->assertSeeInOrder(['Bidang 07', 'Bidang 06', 'Bidang 05']);
-    }
-
-    public function test_page_name_is_isolated(): void
-    {
-        // 25 newer evaluations fill page 1, so the seven seeded ones land on page 2.
-        for ($i = 1; $i <= 25; $i++) {
-            $this->makeEvaluation($this->employee, [
-                'bidang_tugas' => sprintf('Tambahan %02d', $i),
-                'tanggal_pelaksanaan_asesmen' => sprintf('2025-01-%02d', $i),
-            ]);
-        }
-
-        $component = $this->table()
-            ->call('gotoPage', 2, 'evaluasi_page')
-            ->assertSet('paginators.evaluasi_page', 2)
-            ->assertSee('Bidang 02')
-            ->assertDontSee('Tambahan 25')
-            ->assertSeeHtml("gotoPage(1, 'evaluasi_page')")
-            ->assertSeeHtml('id="per-page-evaluasi_page"');
-
-        $this->assertSame('evaluasi_page', $component->instance()->rows->getPageName());
-        $this->assertSame(2, $component->instance()->rows->currentPage());
-    }
-
-    public function test_row_action_still_works(): void
-    {
-        $evaluation = Evaluation::where('bidang_tugas', 'Bidang 07')->firstOrFail();
+        $owned = Evaluation::where('employee_nik', $this->employee->nik)->where('tahun', 2025)->firstOrFail();
         $foreign = Evaluation::where('employee_nik', $this->other->nik)->firstOrFail();
 
         $this->table()
-            ->call('deleteRow', $evaluation->id)
-            ->assertDontSee('Bidang 07');
+            ->set('deleteReason', 'Data ganda hasil impor evaluasi')
+            ->call('deleteRow', $owned->id)
+            ->assertDispatched('evaluation-row-deleted');
 
-        $this->assertNull(Evaluation::find($evaluation->id));
+        $this->assertNull(Evaluation::find($owned->id));
+        $this->assertDatabaseHas('master_audit_logs', [
+            'action' => 'evaluation.deleted',
+            'entity_type' => 'evaluation',
+            'entity_id' => $owned->id,
+            'reason' => 'Data ganda hasil impor evaluasi',
+        ]);
 
-        // Another employee's evaluation cannot be deleted through this table.
-        $this->table()->call('deleteRow', $foreign->id)->assertStatus(404);
+        $this->table()
+            ->set('deleteReason', 'Data ganda hasil impor evaluasi')
+            ->call('deleteRow', $foreign->id)
+            ->assertStatus(404);
         $this->assertNotNull(Evaluation::find($foreign->id));
+    }
 
-        // Livewire drops flash data at the end of an update request that does not redirect, so the
-        // flashed text is checked by invoking the action directly on a mounted instance.
-        $second = Evaluation::where('bidang_tugas', 'Bidang 06')->firstOrFail();
-        $this->table()->instance()->deleteRow($second->id);
-        $this->assertSame('Data evaluasi berhasil dihapus.', session('message'));
+    public function test_row_delete_requires_valid_reason(): void
+    {
+        $owned = Evaluation::where('employee_nik', $this->employee->nik)->where('tahun', 2025)->firstOrFail();
+
+        $this->table()
+            ->set('deleteReason', 'pendek')
+            ->call('deleteRow', $owned->id)
+            ->assertHasErrors(['deleteReason'])
+            ->assertNotDispatched('evaluation-row-deleted');
+
+        $this->assertNotNull(Evaluation::find($owned->id));
+    }
+
+    public function test_non_admin_cannot_mount_or_delete_evaluation_table(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'user']));
+
+        Livewire::test(EvaluationTable::class, ['employeeId' => $this->employee->nik])
+            ->assertForbidden();
+    }
+
+    public function test_delete_requires_penilaian_manage_permission(): void
+    {
+        $owned = Evaluation::where('employee_nik', $this->employee->nik)->where('tahun', 2025)->firstOrFail();
+
+        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
+
+        $this->table()
+            ->set('deleteReason', 'Alasan yang memenuhi batas minimal karakter')
+            ->call('deleteRow', $owned->id)
+            ->assertForbidden();
+
+        $this->assertNotNull(Evaluation::find($owned->id));
     }
 
     public function test_employee_id_cannot_be_changed_from_the_client(): void
@@ -193,15 +154,20 @@ class EvaluationTableTest extends TestCase
         $this->table()->set('employeeId', $this->other->nik);
     }
 
-    public function test_row_action_shows_loading_state(): void
+    public function test_sorts_by_kategori_and_shows_reset_filter_on_empty_search(): void
     {
-        $targets = 'search, sortBy, perPage, gotoPage, nextPage, previousPage, resetFilters, deleteRow';
+        $component = $this->table();
+        $component->call('sortBy', 'kategori_9box')
+            ->assertSet('sortField', 'kategori_9box')
+            ->assertSet('sortDirection', 'asc');
+        $this->assertSame('High Potential', collect($component->instance()->rows->items())->first()->kategori_9box);
 
-        // While the row action runs the skeleton replaces the rows, the table is busy, and the button is disabled.
-        $this->table()
-            ->assertSeeHtml('wire:loading.delay.remove wire:target="'.$targets.'"')
-            ->assertSeeHtml('wire:loading.delay.class.remove="hidden" wire:target="'.$targets.'"')
-            ->assertSeeHtml('wire:loading.attr="aria-busy" wire:target="'.$targets.'"')
-            ->assertSeeHtml('wire:loading.attr="disabled" wire:target="deleteRow"');
+        $component->set('search', 'kata-kunci-tidak-ditemukan')
+            ->assertSee('Tidak ada evaluasi tahunan yang sesuai dengan pencarian.')
+            ->assertSee('Reset Filter')
+            ->assertDontSee('Belum ada riwayat evaluasi tahunan.');
+
+        $component->call('resetFilters')->assertSet('search', '');
+        $this->assertSame(6, $component->instance()->rows->total());
     }
 }

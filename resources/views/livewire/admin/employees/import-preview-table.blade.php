@@ -11,7 +11,7 @@
             :table-id="$this->getId()"
             :filters="[]"
             :filter-values="[]"
-            :has-active-filters="$search !== ''"
+            :has-active-filters="trim($search) !== ''"
             :search="$search"
             :search-shortcut="null"
             search-placeholder="Cari NIK, nama, jabatan, atau unit kerja..." />
@@ -67,9 +67,8 @@
                                 <td class="px-4 py-3">
                                     <div class="font-medium text-surface-800 leading-snug">{{ ! in_array($row['jabatan'] ?? '', ['', '-'], true) ? $row['jabatan'] : 'Posisi tidak terbaca' }}</div>
                                     @if (! in_array($row['unit_kerja'] ?? '', ['', '-'], true))
-                                        <div class="text-surface-500 mt-0.5 flex items-center gap-1">
-                                            <i class="fas fa-building text-[10px] text-surface-400" aria-hidden="true"></i>
-                                            <span>{{ $row['unit_kerja'] }}</span>
+                                        <div class="text-[11px] text-surface-500 mt-0.5">
+                                            {{ $row['unit_kerja'] }}
                                         </div>
                                     @endif
                                 </td>
@@ -97,9 +96,8 @@
                                 </td>
                                 <td class="px-4 py-3">
                                     <div class="font-medium text-surface-800 leading-snug">{{ $row['jabatan'] }}</div>
-                                    <div class="text-surface-500 mt-0.5 flex items-center gap-1">
-                                        <i class="fas fa-building text-[10px] text-surface-400" aria-hidden="true"></i>
-                                        <span>{{ $row['unit_kerja'] }}</span>
+                                    <div class="text-[11px] text-surface-500 mt-0.5">
+                                        {{ $row['unit_kerja'] }}
                                     </div>
                                     @if (! empty($row['warnings']))
                                         <div class="mt-1 flex items-start gap-1 text-[11px] font-medium text-warning-800 leading-snug" title="{{ implode(' ', $row['warnings']) }}">
@@ -156,11 +154,11 @@
                     @empty
                         @if (! $loaded)
                             <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-inbox" message="Belum ada pratinjau. Unggah berkas pada tahap pertama." />
-                        @elseif ($isErrors && $search === '')
+                        @elseif ($isErrors && trim($search) === '')
                             <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-circle-check" message="Tidak ada baris terkendala. Seluruh baris lolos verifikasi format dan aturan master data." />
                         @else
                             <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-inbox" message="Tidak ada baris yang cocok dengan pencarian atau tab ini.">
-                                @if ($search !== '')
+                                @if (trim($search) !== '')
                                     <x-admin.button wire:click="resetFilters" variant="soft" size="sm" icon="fas fa-rotate-left">Reset Pencarian</x-admin.button>
                                 @endif
                             </x-admin.table.empty-state>

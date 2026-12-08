@@ -292,4 +292,26 @@ class JobHistoryTableTest extends TestCase
             ->assertSee('Sebelum SK struktur pertama')
             ->assertDontSee('Tidak tercantum pada struktur SK');
     }
+
+    public function test_tidy_columns_indonesian_dates_semantic_badges_and_permission_gate(): void
+    {
+        JobHistory::where('jabatan', 'Jabatan 07')->update([
+            'tmt_awal' => '2026-08-01',
+            'jenis_mutasi' => 'PROMOSI',
+            'golongan' => 'IIIC/02',
+        ]);
+
+        $this->table()
+            ->assertSeeHtml('class="px-4 py-3 text-surface-900"')
+            ->assertSee('01 Agt 2026')
+            ->assertSee('font-mono tabular-nums text-xs font-medium text-surface-700', false)
+            ->assertSee('IIIC/02')
+            ->assertSee('Promosi')
+            ->assertSee('bg-primary-50 text-primary-800 border-primary-200', false);
+
+        $this->actingAs(User::factory()->create(['role' => 'user']));
+
+        Livewire::test(JobHistoryTable::class, ['employeeId' => $this->employee->nik])
+            ->assertForbidden();
+    }
 }

@@ -8,47 +8,32 @@ use Illuminate\Support\Facades\DB;
 
 class EvaluationService
 {
-    /** Bobot tiap kriteria pada nilai tertimbang (jumlah 1,0). Satu-satunya sumber bobot: form dan rumus memakainya. */
-    public const BOBOT = [
-        'nilai_kepemimpinan' => 0.4,
-        'nilai_perilaku_budaya' => 0.3,
-        'nilai_pengalaman_teknis' => 0.2,
-        'nilai_kematangan_pribadi' => 0.1,
-    ];
-
-    /** Kolom turunan yang tidak dicatat sebagai perubahan isian pengguna. */
-    private const DERIVED_COLUMNS = ['nilai_tertimbang'];
-
-    /**
-     * Menghitung nilai tertimbang berdasarkan bobot yang ditentukan
-     * - Nilai Kepemimpinan: 40%
-     * - Nilai Perilaku Budaya: 30%
-     * - Nilai Pengalaman Teknis: 20%
-     * - Nilai Kematangan Pribadi: 10%
-     */
-    public function calculateNilaiTertimbang(float $nk, float $npb, float $npt, float $nkp): float
-    {
-        return ($nk * self::BOBOT['nilai_kepemimpinan'])
-            + ($npb * self::BOBOT['nilai_perilaku_budaya'])
-            + ($npt * self::BOBOT['nilai_pengalaman_teknis'])
-            + ($nkp * self::BOBOT['nilai_kematangan_pribadi']);
+    public function __construct(
+        private ?EvaluationPositionResolver $positionResolver = null,
+    ) {
+        $this->positionResolver ??= app(EvaluationPositionResolver::class);
     }
 
     /**
-     * Bobot satu kriteria dalam persen untuk ditampilkan pada formulir (mis. 40).
-     */
-    public static function bobotPersen(string $kriteria): int
-    {
-        return (int) round((self::BOBOT[$kriteria] ?? 0) * 100);
-    }
-
-    /**
-     * Memproses dan menyimpan data Evaluation baru.
-     * Penyimpanan dan jejak audit ditulis dalam satu transaksi.
+     * Memproses dan menyimpan data Evaluation tahunan baru.
+     * Jabatan, unit kerja, RM Band, dan Bidang Tugas diturunkan otomatis dari Riwayat Karir pada
+     * tahun evaluasi tersebut (DOMAIN.md §2.3 & §9.5a).
+     * Penyimpanan dan jejak audit ditulis dalam satu transaksi (UU PDP: hanya nama kolom, tanpa skor).
+     *
+     * @param  array<string, mixed>  $data
      */
     public function processStore(array $data): Evaluation
     {
-        $data['nilai_tertimbang'] = $this->weightedFrom($data);
+        unset($data['jabatan'], $data['unit_kerja'], $data['rm_level'], $data['bidang_tugas']);
+
+        $nik = (string) ($data['employee_nik'] ?? '');
+        $tahun = (int) ($data['tahun'] ?? 0);
+
+        $snapshot = $nik !== '' && $tahun > 0
+            ? $this->positionResolver->resolveForEvaluationYear($nik, $tahun)
+            : ['jabatan' => null, 'unit_kerja' => null, 'rm_level' => null, 'bidang_tugas' => null];
+
+        $data = array_merge($data, $snapshot);
 
         return DB::transaction(function () use ($data): Evaluation {
             $evaluation = Evaluation::create($data);
@@ -60,12 +45,24 @@ class EvaluationService
     }
 
     /**
-     * Memproses dan mengupdate data Evaluation.
-     * Skor 9-box bersifat rahasia (UU PDP): jejak audit hanya memuat nama kolom yang berubah, bukan nilainya.
+     * Memproses dan memperbarui data Evaluation tahunan.
+     * Snapshot jabatan/unit/RM/bidang dipertahankan sebagai rekaman historis periode evaluasi,
+     * dan hanya dihitung ulang bila tahun evaluasi berubah.
+     * Skor kinerja dan 9-box bersifat rahasia (UU PDP): jejak audit hanya memuat nama kolom yang berubah.
+     *
+     * @param  array<string, mixed>  $data
      */
     public function processUpdate(Evaluation $evaluation, array $data): bool
     {
-        $data['nilai_tertimbang'] = $this->weightedFrom($data);
+        unset($data['jabatan'], $data['unit_kerja'], $data['rm_level'], $data['bidang_tugas']);
+
+        if (isset($data['tahun']) && (int) $data['tahun'] !== (int) $evaluation->tahun) {
+            $snapshot = $this->positionResolver->resolveForEvaluationYear(
+                (string) $evaluation->employee_nik,
+                (int) $data['tahun'],
+            );
+            $data = array_merge($data, $snapshot);
+        }
 
         return DB::transaction(function () use ($evaluation, $data): bool {
             $evaluation->fill($data);
@@ -90,19 +87,6 @@ class EvaluationService
 
             $evaluation->delete();
         });
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private function weightedFrom(array $data): float
-    {
-        return $this->calculateNilaiTertimbang(
-            (float) ($data['nilai_kepemimpinan'] ?? 0.0),
-            (float) ($data['nilai_perilaku_budaya'] ?? 0.0),
-            (float) ($data['nilai_pengalaman_teknis'] ?? 0.0),
-            (float) ($data['nilai_kematangan_pribadi'] ?? 0.0),
-        );
     }
 
     /**
@@ -135,7 +119,7 @@ class EvaluationService
     {
         return array_values(array_map(
             fn (string $column): string => MasterAuditLog::FIELD_LABELS[$column] ?? $column,
-            array_values(array_diff($columns, self::DERIVED_COLUMNS, ['updated_at'])),
+            array_values(array_diff($columns, ['updated_at'])),
         ));
     }
 
@@ -152,7 +136,7 @@ class EvaluationService
             $action,
             'evaluation',
             $evaluation->id,
-            'Penilaian '.$evaluation->employee_nik.' - '.($evaluation->employee?->nama ?? '-'),
+            'Evaluasi '.$evaluation->tahun.' · '.$evaluation->employee_nik.' - '.($evaluation->employee?->nama ?? '-'),
             $old,
             $new,
             $reason,

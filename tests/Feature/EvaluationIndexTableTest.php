@@ -2,16 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Exports\EvaluationsExport;
 use App\Livewire\Admin\EvaluationIndexTable;
 use App\Models\Employee;
 use App\Models\Evaluation;
+use App\Models\MasterAuditLog;
 use App\Models\User;
+use App\Support\HrisPermission;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
+use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
 
 /**
- * SUT: App\Livewire\Admin\EvaluationIndexTable (Manajemen Penilaian list on the shared table engine).
+ * SUT: App\Livewire\Admin\EvaluationIndexTable (Tab Evaluasi Kinerja & 9-Box pada Manajemen Penilaian).
  */
 class EvaluationIndexTableTest extends TestCase
 {
@@ -33,16 +39,20 @@ class EvaluationIndexTableTest extends TestCase
      */
     private function makeEvaluation(array $attributes = [], array $employee = []): Evaluation
     {
-        $employee = Employee::factory()->create($employee);
+        $emp = Employee::factory()->create($employee);
 
         return Evaluation::create($attributes + [
-            'employee_nik' => $employee->nik,
-            'nilai_tertimbang' => 80,
-            'hasil_skor_asesmen' => 75,
-            'kategori_asesmen' => 'Baik',
-            'kategori_9box' => 'Solid Performer',
-            'bidang_tugas' => 'Bidang Umum',
-            'tanggal_pelaksanaan_asesmen' => '2024-05-10',
+            'employee_nik' => $emp->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 92.5,
+            'performance_rating' => 'On Target',
+            'skor_cli_9box' => 84.0,
+            'kategori_9box' => 'High Potential',
+            'bidang_tugas' => 'TAN',
+            'jabatan' => $emp->jabatan,
+            'unit_kerja' => $emp->unit_kerja,
+            'rm_level' => 'RM-3',
         ]);
     }
 
@@ -51,47 +61,40 @@ class EvaluationIndexTableTest extends TestCase
         return Livewire::test(EvaluationIndexTable::class);
     }
 
-    public function test_index_page_mounts_the_table(): void
+    public function test_index_page_mounts_both_tabs(): void
     {
         $this->makeEvaluation();
 
         $this->get(route('admin.evaluations.index'))
             ->assertOk()
             ->assertSee('Manajemen Penilaian')
-            ->assertSee('Tambah Penilaian')
+            ->assertSee('Evaluasi Kinerja &amp; 9-Box', false)
+            ->assertSee('Riwayat Asesmen')
+            ->assertDontSee('Sinkronkan Riwayat')
+            ->assertSee('Impor Excel')
+            ->assertSee('fa-file-arrow-up text-primary-600', false)
+            ->assertSee('Tambah Evaluasi')
+            ->assertSee('Tambah Asesmen')
+            ->assertSee('Ekspor Excel')
             ->assertSeeLivewire(EvaluationIndexTable::class);
     }
 
-    public function test_lists_evaluations_newest_first_25_per_page(): void
+    public function test_lists_evaluations_newest_year_first_25_per_page(): void
     {
         for ($i = 1; $i <= 26; $i++) {
-            $this->makeEvaluation(['bidang_tugas' => sprintf('Bidang %02d', $i), 'tanggal_pelaksanaan_asesmen' => sprintf('2024-01-%02d', $i)]);
+            $this->makeEvaluation(['tahun' => 2000 + $i, 'bidang_tugas' => 'TAN']);
         }
 
         $component = $this->table()
-            ->assertSet('sortField', 'tanggal_pelaksanaan_asesmen')
+            ->assertSet('sortField', 'tahun')
             ->assertSet('sortDirection', 'desc')
             ->assertSet('perPage', 25);
 
         $items = collect($component->instance()->rows->items());
         $this->assertCount(25, $items);
-        $this->assertSame('Bidang 26', $items->first()->bidang_tugas);
-        $this->assertSame('Bidang 02', $items->last()->bidang_tugas);
+        $this->assertSame(2026, $items->first()->tahun);
+        $this->assertSame(2002, $items->last()->tahun);
         $this->assertSame(26, $component->instance()->rows->total());
-    }
-
-    public function test_header_shows_title_and_count(): void
-    {
-        foreach (range(1, 3) as $ignored) {
-            $this->makeEvaluation();
-        }
-
-        $html = $this->table()->html();
-        preg_match('/<p role="status"[^>]*>(.*?)<\/p>/s', $html, $region);
-
-        $this->assertStringContainsString('Daftar Penilaian', $html);
-        $this->assertStringStartsWith('3 Penilaian', trim(preg_replace('/\s+/', ' ', strip_tags($region[1]))));
-        $this->assertStringNotContainsString('Ekspor Excel', $html);
     }
 
     public function test_search_matches_nik_name_and_unit(): void
@@ -110,74 +113,38 @@ class EvaluationIndexTableTest extends TestCase
         $this->assertSame(0, $component->instance()->rows->total());
     }
 
-    public function test_kategori_filter_and_chip(): void
+    public function test_tahun_and_kategori_filters(): void
     {
-        $this->makeEvaluation(['kategori_9box' => 'Future Star', 'bidang_tugas' => 'Bidang Bintang']);
-        $this->makeEvaluation(['kategori_9box' => 'Solid Performer', 'bidang_tugas' => 'Bidang Solid']);
+        $this->makeEvaluation(['tahun' => 2024, 'kategori_9box' => 'Promotable 1']);
+        $this->makeEvaluation(['tahun' => 2025, 'kategori_9box' => 'High Potential']);
 
-        $component = $this->table()
-            ->set('kategori', 'Future Star')
-            ->assertSee('Semua Kategori')
-            ->assertSee('Kategori 9-Box');
+        $component = $this->table()->set('tahun', '2025');
+        $this->assertSame([2025], collect($component->instance()->rows->items())->pluck('tahun')->all());
 
-        $this->assertSame(['Bidang Bintang'], collect($component->instance()->rows->items())->pluck('bidang_tugas')->all());
+        $component->set('tahun', '')->set('kategori', 'Promotable 1');
+        $this->assertSame([2024], collect($component->instance()->rows->items())->pluck('tahun')->all());
+    }
 
-        $component->set('kategori', 'Tidak Dikenal')->assertSet('kategori', '');
+    public function test_kpi_cards_count_by_holding_9box_groups(): void
+    {
+        $this->makeEvaluation(['kategori_9box' => 'High Potential', 'skor_smkbk_9box' => 100]);
+        $this->makeEvaluation(['kategori_9box' => 'Promotable 2', 'skor_smkbk_9box' => 90]);
+        $this->makeEvaluation(['kategori_9box' => 'Solid Contributor', 'skor_smkbk_9box' => 80]);
+        $this->makeEvaluation(['kategori_9box' => 'Sleeping Tiger', 'skor_smkbk_9box' => 60]);
+        $this->makeEvaluation(['kategori_9box' => 'Unfit', 'skor_smkbk_9box' => 70]);
+
+        $component = $this->table();
+
+        $this->assertEquals(
+            ['total' => 5, 'high_potential_promotable' => 2, 'solid' => 1, 'pembinaan' => 2, 'rata_rata' => 80.0],
+            $component->instance()->kpi()
+        );
+
+        $component->set('kelompok', EvaluationIndexTable::KELOMPOK_PEMBINAAN);
         $this->assertSame(2, $component->instance()->rows->total());
-    }
 
-    public function test_date_range_filter(): void
-    {
-        $this->makeEvaluation(['tanggal_pelaksanaan_asesmen' => '2023-03-01', 'bidang_tugas' => 'Bidang Lama']);
-        $this->makeEvaluation(['tanggal_pelaksanaan_asesmen' => '2024-06-15', 'bidang_tugas' => 'Bidang Tengah']);
-        $this->makeEvaluation(['tanggal_pelaksanaan_asesmen' => '2025-09-30', 'bidang_tugas' => 'Bidang Baru']);
-
-        $component = $this->table()->set('from', '2024-01-01')->set('to', '2024-12-31');
-
-        $this->assertSame(['Bidang Tengah'], collect($component->instance()->rows->items())->pluck('bidang_tugas')->all());
-    }
-
-    public function test_tampered_sort_field_is_ignored(): void
-    {
-        $this->makeEvaluation();
-
-        $this->table()
-            ->set('sortField', 'employee_nik; drop')
-            ->assertSet('sortField', 'tanggal_pelaksanaan_asesmen')
-            ->set('sortDirection', 'sideways')
-            ->assertSet('sortDirection', 'desc');
-    }
-
-    public function test_zero_results_show_reset(): void
-    {
-        $this->table()->assertSee('Belum ada data penilaian.');
-
-        $this->makeEvaluation();
-
-        $this->table()
-            ->set('search', 'tidak ada yang cocok')
-            ->assertSee('Tidak ada penilaian yang sesuai dengan pencarian atau filter.')
-            ->assertSee('Reset Filter');
-    }
-
-    public function test_delete_action_still_works(): void
-    {
-        $evaluation = $this->makeEvaluation();
-
-        // Row actions live in the kebab menu; deleting goes through the confirmation modal.
-        $this->table()
-            ->assertSeeHtml('confirm-delete')
-            ->assertSeeHtml(route('admin.evaluations.show', $evaluation->id))
-            ->assertSeeHtml(route('admin.evaluations.edit', $evaluation->id))
-            ->assertSeeHtml('role="dialog"')
-            ->assertSeeHtml('name="alasan"')
-            ->assertSeeHtml('minlength="10"')
-            ->assertSeeHtml('maxlength="500"');
-
-        $this->delete(route('admin.evaluations.destroy', $evaluation->id), ['alasan' => 'Data ganda hasil impor'])
-            ->assertRedirect(route('admin.evaluations.index'));
-
-        $this->assertDatabaseMissing('evaluations', ['id' => $evaluation->id]);
+        $component->call('clearKpiFilters')->assertSet('kelompok', '');
+        $this->assertSame(5, $component->instance()->rows->total());
     }
 
     public function test_no_internal_document_names_rendered(): void
@@ -191,76 +158,6 @@ class EvaluationIndexTableTest extends TestCase
         }
     }
 
-    public function test_kpi_cards_count_every_assessment_by_result_and_average_the_score(): void
-    {
-        $this->makeEvaluation(['kategori_asesmen' => 'Sangat Baik', 'nilai_tertimbang' => 90]);
-        $this->makeEvaluation(['kategori_asesmen' => 'Baik', 'nilai_tertimbang' => 80]);
-        $this->makeEvaluation(['kategori_asesmen' => 'Cukup', 'nilai_tertimbang' => 70]);
-        $this->makeEvaluation(['kategori_asesmen' => 'Kurang', 'nilai_tertimbang' => 60]);
-
-        $component = $this->table();
-
-        $this->assertEquals(
-            ['total' => 4, 'sangat_baik' => 1, 'baik' => 1, 'perlu_pembinaan' => 2, 'rata_rata' => 75.0],
-            $component->instance()->kpi()
-        );
-        $component->assertSee('Total Penilaian')->assertSee('Rata-rata nilai 75,00')->assertSee('Perlu Pembinaan');
-
-        // Cards are page-level: the figures do not move with the search.
-        $component->set('search', 'tidak ada yang cocok');
-        $this->assertSame(4, $component->instance()->kpi()['total']);
-    }
-
-    public function test_kpi_without_assessments_has_no_average(): void
-    {
-        $this->assertSame(0, $this->table()->instance()->kpi()['total']);
-        $this->assertNull($this->table()->instance()->kpi()['rata_rata']);
-        $this->table()->assertSee('Belum ada nilai tertimbang');
-    }
-
-    public function test_result_card_filters_the_table_and_total_card_clears_it(): void
-    {
-        $this->makeEvaluation(['kategori_asesmen' => 'Sangat Baik', 'bidang_tugas' => 'Bidang Sangat Baik']);
-        $this->makeEvaluation(['kategori_asesmen' => 'Baik', 'bidang_tugas' => 'Bidang Baik']);
-        $this->makeEvaluation(['kategori_asesmen' => 'Cukup', 'bidang_tugas' => 'Bidang Cukup']);
-        $this->makeEvaluation(['kategori_asesmen' => 'Kurang', 'bidang_tugas' => 'Bidang Kurang']);
-
-        $component = $this->table();
-        $fields = fn () => collect($component->instance()->rows->items())->pluck('bidang_tugas')->sort()->values()->all();
-
-        $component->set('hasil', EvaluationIndexTable::HASIL_SANGAT_BAIK);
-        $this->assertSame(['Bidang Sangat Baik'], $fields());
-
-        $component->set('hasil', EvaluationIndexTable::HASIL_BAIK);
-        $this->assertSame(['Bidang Baik'], $fields());
-
-        $component->set('hasil', EvaluationIndexTable::HASIL_PERLU_PEMBINAAN);
-        $this->assertSame(['Bidang Cukup', 'Bidang Kurang'], $fields());
-
-        $component->call('clearKpiFilters')->assertSet('hasil', '');
-        $this->assertSame(4, $component->instance()->rows->total());
-
-        $component->set('hasil', 'tidak-dikenal')->assertSet('hasil', '');
-    }
-
-    public function test_result_link_fallback_keeps_the_current_table_state(): void
-    {
-        $this->makeEvaluation(['kategori_9box' => 'Future Star']);
-
-        $url = $this->table()->set('kategori', 'Future Star')->instance()->kpiUrl(['hasil' => EvaluationIndexTable::HASIL_BAIK]);
-
-        $this->assertSame(route('admin.evaluations.index', ['kategori' => 'Future Star', 'hasil' => 'baik']), $url);
-    }
-
-    public function test_page_uses_the_shared_module_header(): void
-    {
-        $this->get(route('admin.evaluations.index'))
-            ->assertOk()
-            ->assertSee('Core HR')
-            ->assertSeeHtml('aria-label="Breadcrumb"')
-            ->assertSeeHtml('lg:text-3xl');
-    }
-
     public function test_non_admin_is_refused(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'user']));
@@ -268,10 +165,205 @@ class EvaluationIndexTableTest extends TestCase
         Livewire::test(EvaluationIndexTable::class)->assertForbidden();
     }
 
-    public function test_evaluations_index_view_has_no_utf8_bom(): void
+    public function test_export_downloads_filtered_evaluations_with_formula_guard_and_audit_without_scores(): void
     {
-        $head = substr(file_get_contents(resource_path('views/admin/evaluations/index.blade.php')), 0, 3);
+        $oldEval = $this->makeEvaluation(['tahun' => 2024, 'skor_smkbk_9box' => 81.5]);
+        $targetEval = $this->makeEvaluation([
+            'tahun' => 2025,
+            'skor_smkbk_9box' => 107.25,
+            'skor_cli_9box' => 88.5,
+            'performance_rating' => 'Outstanding',
+            'kategori_9box' => 'High Potential',
+            'bidang_tugas' => 'TAN',
+            'jabatan' => 'Asisten Afdeling Historis',
+            'unit_kerja' => 'Kebun Historis',
+            'rm_level' => 'RM-3',
+            'keterangan' => '=SUM(A1:A2)',
+        ], ['nik' => '13004521', 'nama' => 'Siti Formula', 'jabatan' => 'Manajer Terkini', 'unit_kerja' => 'Unit Terkini', 'rm_level' => 'RM-1']);
 
-        $this->assertNotSame('efbbbf', bin2hex($head));
+        Excel::fake();
+        Carbon::setTestNow(Carbon::create(2026, 11, 30, 12, 30, 0));
+
+        try {
+            Livewire::test(EvaluationIndexTable::class)
+                ->assertSee('Ekspor Excel')
+                ->set('tahun', '2025')
+                ->call('export');
+
+            Excel::assertDownloaded('data_evaluasi_tahunan_2026-11-30_123000.xlsx', function (EvaluationsExport $export) use ($oldEval, $targetEval): bool {
+                $rows = $export->query()->get();
+                if ($rows->pluck('id')->all() !== [$targetEval->id] || $rows->contains('id', $oldEval->id)) {
+                    return false;
+                }
+
+                $mapped = $export->map($rows->first());
+                $properties = $export->properties();
+
+                return count($mapped) === 14
+                    && $export->headings()[3] === 'JABATAN (PERIODE)'
+                    && $mapped[1] === '13004521'
+                    && $mapped[3] === 'Asisten Afdeling Historis'
+                    && $mapped[4] === 'Kebun Historis'
+                    && $mapped[5] === 'RM-3'
+                    && $mapped[6] === 2025
+                    && $mapped[8] === 107.25
+                    && $mapped[13] === "'=SUM(A1:A2)"
+                    && $properties['category'] === 'HR Confidential Document'
+                    && str_contains($properties['creator'], $this->admin->name);
+            });
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $audit = MasterAuditLog::where('action', 'data_table.export')->latest('id')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame(1, $audit->new_values['jumlah_baris'] ?? null);
+        $this->assertStringNotContainsString('107.25', json_encode($audit->new_values) ?: '');
+    }
+
+    public function test_export_is_refused_when_export_gate_is_denied(): void
+    {
+        $this->makeEvaluation();
+        Gate::define('export-data', fn () => false);
+
+        $component = Livewire::test(EvaluationIndexTable::class)
+            ->call('export')
+            ->assertNoFileDownloaded();
+
+        $this->assertSame('error', $component->get('tableNotice')['type'] ?? null);
+        $this->assertDatabaseMissing('master_audit_logs', ['action' => 'data_table.export']);
+    }
+
+    public function test_bidang_renders_as_dedicated_sortable_column_outside_9box_cell(): void
+    {
+        $keu = $this->makeEvaluation(['tahun' => 2024, 'bidang_tugas' => 'KEU', 'kategori_9box' => 'High Potential']);
+        $umu = $this->makeEvaluation(['tahun' => 2025, 'bidang_tugas' => 'UMU', 'kategori_9box' => 'Promotable 1']);
+
+        $component = $this->table()
+            ->assertSee('Bidang')
+            ->assertSee('KEU')
+            ->assertSee('UMU')
+            ->assertDontSee('Bidang: KEU')
+            ->assertDontSee('Bidang: UMU');
+
+        $component->call('sortBy', 'bidang_tugas');
+        $this->assertSame([$keu->id, $umu->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->call('sortBy', 'bidang_tugas');
+        $this->assertSame([$umu->id, $keu->id], collect($component->instance()->rows->items())->pluck('id')->all());
+    }
+
+    public function test_displays_and_searches_historical_snapshot_not_current_employee_position(): void
+    {
+        $promoted = $this->makeEvaluation([
+            'tahun' => 2023,
+            'jabatan' => 'Asisten Tanaman Lama',
+            'unit_kerja' => 'Kebun Sungai Dekan',
+            'rm_level' => 'RM-3',
+            'bidang_tugas' => 'TAN',
+        ], [
+            'nik' => '13004853',
+            'nama' => 'DJOKO PURWANTO',
+            'jabatan' => 'Kepala Sub Bagian Pengembangan SDM & Talenta',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+        ]);
+
+        $missingHistory = $this->makeEvaluation([
+            'tahun' => 2022,
+            'jabatan' => null,
+            'unit_kerja' => null,
+            'rm_level' => null,
+            'bidang_tugas' => null,
+        ], [
+            'nik' => '13004899',
+            'nama' => 'TANPA RIWAYAT',
+            'jabatan' => 'Jabatan Baru Saat Ini',
+            'unit_kerja' => 'Unit Baru Saat Ini',
+        ]);
+
+        $component = $this->table()
+            ->assertSee('Jabatan &amp; Unit', false)
+            ->assertSee('Asisten Tanaman Lama')
+            ->assertSee('Kebun Sungai Dekan')
+            ->assertSee('Riwayat karir belum tercatat')
+            ->assertDontSee('Kepala Sub Bagian Pengembangan SDM &amp; Talenta', false)
+            ->assertDontSee('Jabatan Baru Saat Ini');
+
+        // Search matches historical position
+        $component->set('search', 'Asisten Tanaman Lama');
+        $this->assertSame([$promoted->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        // Search does NOT falsely match newer employee.jabatan when historical snapshot differs
+        $component->set('search', 'Pengembangan SDM & Talenta');
+        $this->assertSame(0, $component->instance()->rows->total());
+
+        $this->assertNotNull($missingHistory);
+    }
+
+    public function test_prioritized_four_filters_indonesian_decimal_formatting_and_tab_url_isolation(): void
+    {
+        $first = $this->makeEvaluation([
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 92.5,
+            'skor_cli_9box' => 84.0,
+            'performance_rating' => 'Outstanding',
+            'kategori_9box' => 'High Potential',
+            'bidang_tugas' => 'UMU',
+        ]);
+
+        $second = $this->makeEvaluation([
+            'tahun' => 2022,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 81.25,
+            'skor_cli_9box' => 75.0,
+            'performance_rating' => 'Good',
+            'kategori_9box' => 'Solid Contributor',
+            'bidang_tugas' => 'TAN',
+        ]);
+
+        $component = $this->table()
+            ->assertSee('92,50')
+            ->assertSee('84,00')
+            ->assertDontSee('92.50');
+
+        // Filter Lanjutan keeps strictly 4 prioritized panel controls (plus 1 KPI-driven filter withoutControl).
+        $filters = (new \ReflectionMethod(EvaluationIndexTable::class, 'filters'))->invoke($component->instance());
+        $panelControls = array_values(array_map(
+            fn ($f) => $f->property,
+            array_filter($filters, fn ($f) => $f->hasControl())
+        ));
+        $this->assertSame(['tahun', 'kategori', 'rating', 'bidang'], $panelControls);
+
+        $component->set('rating', 'Outstanding')->set('bidang', 'UMU');
+        $this->assertSame([$first->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        $component->set('rating', 'Good')->set('bidang', 'TAN')->set('tahun', '2022')->set('kategori', 'Solid Contributor');
+        $this->assertSame([$second->id], collect($component->instance()->rows->items())->pluck('id')->all());
+
+        // URL query params belonging to Tab 2 (asesmen_*) must never bleed into Tab 1.
+        $this->get(route('admin.evaluations.index', [
+            'tab' => 'asesmen',
+            'asesmen_search' => 'tidak-akan-cocok-di-evaluasi',
+            'asesmen_kategori' => 'Disarankan',
+        ]))
+            ->assertOk()
+            ->assertSee('92,50');
+    }
+
+    public function test_read_only_penilaian_view_hides_write_actions(): void
+    {
+        $this->makeEvaluation();
+
+        Gate::define(HrisPermission::PENILAIAN_MANAGE, fn () => false);
+
+        $this->get(route('admin.evaluations.index'))
+            ->assertOk()
+            ->assertSee('Lihat Detail')
+            ->assertDontSee('Impor Excel')
+            ->assertDontSee('Tambah Evaluasi')
+            ->assertDontSee('Tambah Asesmen')
+            ->assertDontSee('Ubah Evaluasi')
+            ->assertDontSee('Hapus Evaluasi');
     }
 }

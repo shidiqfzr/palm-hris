@@ -14,7 +14,7 @@
 
 {{-- size "sm": tombol berlabel setinggi 32px (target tabel admin desktop, DESIGN.md §7.5) untuk baris tabel padat; "md" untuk menu tingkat halaman. --}}
 @php
-    $textButtonSize = $size === 'sm' ? 'h-8 px-3 rounded-lg text-xs font-medium' : 'px-3.5 py-2 rounded-xl text-sm font-semibold';
+    $textButtonSize = $size === 'sm' ? 'h-8 px-3 rounded-lg text-xs font-medium' : 'px-4 py-2.5 rounded-xl text-sm font-semibold';
 @endphp
 
 <div class="relative inline-block text-left"

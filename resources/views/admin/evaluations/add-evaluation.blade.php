@@ -4,7 +4,7 @@
 <div class="space-y-6 max-w-5xl mx-auto">
     <x-admin.page-header
         title="Tambah Penilaian Karyawan"
-        subtitle="Masukkan data evaluasi kinerja, skor 9-Box, dan hasil asesmen"
+        subtitle="Masukkan data evaluasi kinerja tahunan (SMK-BK/APMS), skor CLI, dan kategori 9-Box"
         icon="fas fa-clipboard-check"
         :breadcrumbs="[
             ['label' => 'Core HR'],
@@ -18,6 +18,7 @@
     <x-admin.evaluation-form
         :employee="$employee ?? null"
         :employees="$employees ?? []"
+        :bidang-by-nik="$bidangByNik ?? []"
         action="{{ route('admin.evaluations.store') }}"
     />
 </div>

@@ -35,7 +35,8 @@ class TalentProfileBuilder
     {
         $emp = Employee::with([
             'currentJob',
-            'evaluations' => fn ($q) => $q->latest(),
+            'evaluations' => fn ($q) => $q->orderByDesc('tahun')->orderByDesc('id'),
+            'assessments' => fn ($q) => $q->orderByDesc('tanggal_pelaksanaan')->orderByDesc('id'),
             'trainings' => fn ($q) => $q->orderByDesc('tanggal_mulai')->take(5),
         ])->where('nik', $nik)->first();
 
@@ -90,16 +91,28 @@ class TalentProfileBuilder
             }
         }
 
-        // 5. Matriks Talenta (9-Box) & Evaluasi Kinerja
+        // 5. Matriks Talenta (9-Box), Evaluasi Kinerja Tahunan & Asesmen Kompetensi
         $latestEval = $emp->evaluations->first();
+        $latestAssessment = $emp->assessments->first();
+
+        $tahunEvaluasi = $latestEval?->tahun;
+        $sistemKinerja = $latestEval?->sistem_kinerja;
+        $performanceRating = $latestEval?->performance_rating;
         $kategori9Box = $latestEval?->kategori_9box;
-        $skorKinerja = $latestEval?->skor_smkbk_9box ?? $latestEval?->hasil_skor_asesmen;
+        $skorKinerja = $latestEval?->skor_smkbk_9box;
         $skorPotensi = $latestEval?->skor_cli_9box;
-        $lembagaAsesmen = $latestEval?->lembaga_asesmen;
-        $tglAsesmen = $latestEval?->tanggal_pelaksanaan_asesmen ? Carbon::parse($latestEval->tanggal_pelaksanaan_asesmen)->translatedFormat('d M Y') : null;
-        $expiredAsesmen = $latestEval?->expired_asesmen;
-        $isAsesmenExpired = $expiredAsesmen ? Carbon::parse($expiredAsesmen)->isPast() : false;
-        $expiredAsesmenFormatted = $expiredAsesmen ? Carbon::parse($expiredAsesmen)->translatedFormat('d M Y') : null;
+
+        $lembagaAsesmen = $latestAssessment?->lembaga_asesmen;
+        $skorAsesmen = $latestAssessment?->skor;
+        $kategoriAsesmen = $latestAssessment?->kategori_hasil;
+        $keteranganKompetensi = $latestAssessment?->keterangan_kompetensi;
+        $tglAsesmen = $latestAssessment?->tanggal_pelaksanaan
+            ? $latestAssessment->tanggal_pelaksanaan->translatedFormat('d M Y')
+            : null;
+        $expiredAsesmen = $latestAssessment?->expired_at;
+        $asesmenStatus = $latestAssessment ? $latestAssessment->validityStatus() : 'unknown';
+        $isAsesmenExpired = $asesmenStatus === 'expired';
+        $expiredAsesmenFormatted = $expiredAsesmen ? $expiredAsesmen->translatedFormat('d M Y') : null;
 
         // 6. SK Terakhir
         $lastJob = $emp->currentJob;
@@ -145,12 +158,19 @@ class TalentProfileBuilder
             'sisa_pensiun_formatted' => $sisaPensiunFormatted,
             'is_mendekati_pensiun' => $isMendekatiPensiun,
             'is_retired' => $this->guard->isRetired($emp),
+            'tahun_evaluasi' => $tahunEvaluasi,
+            'sistem_kinerja' => $sistemKinerja,
+            'performance_rating' => $performanceRating,
             'kategori_9box' => $kategori9Box,
             'skor_kinerja' => $skorKinerja,
             'skor_potensi' => $skorPotensi,
             'lembaga_asesmen' => $lembagaAsesmen,
+            'skor_asesmen' => $skorAsesmen,
+            'kategori_asesmen' => $kategoriAsesmen,
+            'keterangan_kompetensi' => $keteranganKompetensi,
             'tanggal_asesmen_formatted' => $tglAsesmen,
             'is_asesmen_expired' => $isAsesmenExpired,
+            'asesmen_status' => $asesmenStatus,
             'expired_asesmen_formatted' => $expiredAsesmenFormatted,
             'last_sk_nomor' => $lastSkNomor,
             'last_sk_tanggal' => $lastSkTanggal,

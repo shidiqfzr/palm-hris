@@ -17,38 +17,75 @@
     $resolvedId = $id ?? ($model ? 'search_' . str_replace('.', '_', $model) : 'search_' . $name);
     $resolvedValue = $value ?? ($name ? request($name, '') : '');
     $resolvedClearUrl = $clearUrl ?? ($name ? request()->fullUrlWithQuery([$name => null]) : null);
+    $debounceMs = max(0, (int) preg_replace('/[^0-9]/', '', (string) $debounce)) ?: 300;
 @endphp
 
 <div class="{{ $containerClass }}"
+    @if($model && !$xModel)
+        wire:ignore
+        wire:key="search-input-{{ $resolvedId }}"
+    @endif
     @if($shortcut)
-        @keydown.window="if ($event.key === '{{ $shortcut }}' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.searchInput.focus(); }"
+        @keydown.window="if ($event.key === '{{ $shortcut }}' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && $refs.searchInput && $refs.searchInput.offsetParent !== null) { $event.preventDefault(); $refs.searchInput.focus(); }"
     @endif
     x-data="{
         @if($xModel)
         get hasValue() { return !!({{ $xModel }}); },
         clear() { {{ $xModel }} = ''; $refs.searchInput.focus(); },
-        @else
-        hasValue: {{ $model ? 'false' : ($resolvedValue ? 'true' : 'false') }},
+        @elseif($model)
+        value: '',
+        lastSent: '',
+        timer: null,
+        get hasValue() { return this.value.length > 0; },
         init() {
-            @if($model)
-                this.hasValue = !!(@this.get('{{ $model }}'));
-                $watch('$wire.{{ $model }}', val => { this.hasValue = !!val; });
-            @else
-                this.hasValue = !!$refs.searchInput.value;
-            @endif
+            const initial = String($wire.get('{{ $model }}') ?? '');
+            this.value = initial;
+            this.lastSent = initial.trim();
+            $watch('$wire.{{ $model }}', val => {
+                const incoming = String(val ?? '');
+                if (incoming !== this.lastSent && incoming !== this.value.trim()) {
+                    clearTimeout(this.timer);
+                    this.value = incoming;
+                    this.lastSent = incoming.trim();
+                }
+            });
+        },
+        sync() {
+            const next = this.value.trim();
+            if (next === this.lastSent) return;
+            this.lastSent = next;
+            $wire.set('{{ $model }}', next);
+        },
+        onInput() {
+            clearTimeout(this.timer);
+            this.timer = setTimeout(() => this.sync(), {{ $debounceMs }});
+        },
+        flush() {
+            clearTimeout(this.timer);
+            this.sync();
         },
         clear() {
-            @if($model)
-                @this.set('{{ $model }}', '');
-                this.hasValue = false;
+            clearTimeout(this.timer);
+            this.value = '';
+            const current = String($wire.get('{{ $model }}') ?? '').trim();
+            if (this.lastSent !== '' || current !== '') {
+                this.lastSent = '';
+                $wire.set('{{ $model }}', '');
+            }
+            this.$refs.searchInput.focus();
+        },
+        @else
+        hasValue: {{ $resolvedValue ? 'true' : 'false' }},
+        init() {
+            this.hasValue = !!$refs.searchInput.value;
+        },
+        clear() {
+            @if($resolvedClearUrl)
+                window.location.href = '{{ $resolvedClearUrl }}';
             @else
-                @if($resolvedClearUrl)
-                    window.location.href = '{{ $resolvedClearUrl }}';
-                @else
-                    $refs.searchInput.value = '';
-                    this.hasValue = false;
-                    $refs.searchInput.form?.submit();
-                @endif
+                $refs.searchInput.value = '';
+                this.hasValue = false;
+                $refs.searchInput.form?.submit();
             @endif
         },
         @endif
@@ -66,7 +103,11 @@
         @if($xModel)
             x-model="{{ $xModel }}"
         @elseif($model)
-            wire:model.live.debounce.{{ $debounce }}="{{ $model }}"
+            x-model="value"
+            @input="onInput()"
+            @keydown.enter.prevent="flush()"
+            data-search-model="{{ $model }}"
+            data-search-debounce="{{ $debounce }}"
         @else
             name="{{ $name }}"
             value="{{ $resolvedValue }}"

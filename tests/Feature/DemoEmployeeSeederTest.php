@@ -213,11 +213,11 @@ class DemoEmployeeSeederTest extends TestCase
 
         $this->assertSame(DemoEmployeeSeeder::EVALUATED_COUNT, Evaluation::count());
 
-        foreach (array_keys(Evaluation::BOX_LABELS) as $number) {
+        foreach (array_keys(Evaluation::BOX_CATEGORIES) as $category) {
             $this->assertGreaterThanOrEqual(
                 4,
-                Evaluation::where('kategori_9box', Evaluation::boxValue($number))->count(),
-                'Box '.$number.' has too few demo evaluations',
+                Evaluation::where('kategori_9box', $category)->count(),
+                'Category '.$category.' has too few demo evaluations',
             );
         }
     }

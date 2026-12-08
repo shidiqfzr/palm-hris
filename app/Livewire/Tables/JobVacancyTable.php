@@ -62,7 +62,7 @@ class JobVacancyTable extends Component
             }
         }
 
-        $this->search = $this->normaliseSearch($this->search);
+        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
         $this->perPage = $this->normalisedPerPage();
         $this->normaliseSort();
 
@@ -148,7 +148,7 @@ class JobVacancyTable extends Component
 
     protected function hasActiveFilters(): bool
     {
-        return $this->search !== '' || $this->activeFilterValues() !== [];
+        return trim($this->search) !== '' || $this->activeFilterValues() !== [];
     }
 
     public function resetFilters(): void
@@ -193,7 +193,7 @@ class JobVacancyTable extends Component
 
         $baseVacancies = $service->filterVacancies(
             $this->allVacancies($service),
-            search: $this->search ?: null,
+            search: trim($this->search) ?: null,
             unitKerja: $this->selectedUnit ?: null,
         );
 
@@ -243,7 +243,7 @@ class JobVacancyTable extends Component
 
     private function normaliseSearch(string $search): string
     {
-        return mb_substr(trim($search), 0, self::SEARCH_MAX_LENGTH);
+        return mb_substr($search, 0, self::SEARCH_MAX_LENGTH);
     }
 
     /** A tampered sort column or direction falls back to the default order. */

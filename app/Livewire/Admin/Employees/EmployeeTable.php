@@ -218,7 +218,7 @@ class EmployeeTable extends Component
             'bulanMasuk' => 'bulan_masuk',
         ];
 
-        $query = array_filter(['search' => $this->search], fn ($value) => $value !== '');
+        $query = array_filter(['search' => $this->searchTerm()], fn ($value) => $value !== '');
 
         foreach ($this->activeFilterValues() as $property => $value) {
             $query[$keys[$property]] = (string) $value;

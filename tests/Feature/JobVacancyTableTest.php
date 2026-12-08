@@ -104,7 +104,12 @@ class JobVacancyTableTest extends TestCase
             ->assertSee('Jabatan Kritis Alfa')
             ->assertSee('Jabatan Sedang Beta');
 
-        $component->set('search', '  '.str_repeat('a', 150).'  ')->assertSet('search', str_repeat('a', 100));
+        $component->set('search', 'Jabatan Kritis ')
+            ->assertSet('search', 'Jabatan Kritis ')
+            ->assertSee('Jabatan Kritis Alfa')
+            ->assertDontSee('Jabatan Sedang Beta');
+
+        $component->set('search', str_repeat('a', 150))->assertSet('search', str_repeat('a', 100));
     }
 
     public function test_reset_clears_search_unit_and_severity(): void

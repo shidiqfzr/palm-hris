@@ -6,6 +6,8 @@ use App\Exceptions\ImportAbortedException;
 use App\Models\BezettingBackfillRun;
 use App\Models\BezettingLegacyNikMap;
 use App\Models\Employee;
+use App\Models\EmployeeAssessment;
+use App\Models\Evaluation;
 use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\Position;
@@ -591,5 +593,66 @@ class BezettingBackfillServiceTest extends TestCase
         $this->service()->submit($run, $this->maker);
 
         return $this->service()->approve($run, $this->checker);
+    }
+
+    public function test_approve_auto_fills_unresolved_evaluation_and_assessment_snapshots_and_rollback_reverts_them(): void
+    {
+        [$employee, $files] = $this->scenario();
+
+        // 2024 evaluation & assessment are initially unresolved (data_awal only starts 2025-03-01)
+        $eval2024 = Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2024,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 91.5,
+            'jabatan' => null,
+            'unit_kerja' => null,
+            'rm_level' => null,
+            'bidang_tugas' => null,
+        ]);
+        $assess2024 = EmployeeAssessment::create([
+            'employee_nik' => $employee->nik,
+            'tanggal_pelaksanaan' => '2024-06-15',
+            'expired_at' => '2027-06-15',
+            'skor' => 4.1,
+            'kategori_hasil' => 'Disarankan',
+        ]);
+        // Existing 2025 snapshot must NOT be overwritten on approve
+        $eval2025 = Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 96.0,
+            'jabatan' => 'Jabatan Sudah Tercatat',
+            'unit_kerja' => 'Kebun Parindu',
+            'rm_level' => 'RM-1',
+            'bidang_tugas' => 'TAN',
+        ]);
+
+        $run = $this->service()->stage($files, $this->maker);
+        $this->service()->submit($run, $this->maker);
+        $approved = $this->service()->approve($run, $this->checker);
+
+        $this->assertSame('Asisten Kepala', $eval2024->fresh()->jabatan);
+        $this->assertSame('Kebun Parindu', $eval2024->fresh()->unit_kerja);
+        $this->assertSame('RM-3', $eval2024->fresh()->rm_level);
+        $this->assertSame('TAN', $eval2024->fresh()->bidang_tugas);
+
+        $this->assertSame('Asisten Kepala', $assess2024->fresh()->jabatan);
+        $this->assertSame('Kebun Parindu', $assess2024->fresh()->unit_kerja);
+        $this->assertSame('RM-3', $assess2024->fresh()->rm_level);
+
+        $this->assertSame('Jabatan Sudah Tercatat', $eval2025->fresh()->jabatan);
+
+        // Rolling back the Bezetting backfill cleanly reverts the 2024 snapshots back to null,
+        // while keeping 2025 (backed by surviving data_awal history) resolved.
+        $this->service()->rollback($approved, $this->checker, 'Pembatalan rekonstruksi untuk uji sinkronisasi');
+
+        $this->assertNull($eval2024->fresh()->jabatan);
+        $this->assertNull($eval2024->fresh()->unit_kerja);
+        $this->assertNull($eval2024->fresh()->rm_level);
+        $this->assertNull($eval2024->fresh()->bidang_tugas);
+        $this->assertNull($assess2024->fresh()->jabatan);
+        $this->assertSame('Manajer Kebun', $eval2025->fresh()->jabatan);
     }
 }

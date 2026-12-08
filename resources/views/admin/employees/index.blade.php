@@ -29,7 +29,7 @@
         <a href="{{ route('admin.employees.import.page') }}"
             class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs sm:text-sm font-semibold transition shadow-xs cursor-pointer">
             <i class="fas fa-file-arrow-up text-primary-600 text-xs" aria-hidden="true"></i>
-            <span>Import Excel</span>
+            <span>Impor Excel</span>
         </a>
 
         <!-- Tambah Karyawan (Primary CTA) -->
@@ -51,7 +51,7 @@
                     </div>
                     <div>
                         <h4 class="text-sm font-bold text-surface-900">
-                            {{ $summary['has_errors'] ? 'Import Selesai dengan Beberapa Catatan' : 'Import Data Berhasil Diproses' }}
+                            {{ $summary['has_errors'] ? 'Impor Selesai dengan Beberapa Catatan' : 'Impor Data Berhasil Diproses' }}
                         </h4>
                         <p class="text-xs text-surface-500 mt-0.5">
                             Total diproses: <strong class="text-surface-800">{{ $summary['total_processed'] }} baris</strong>

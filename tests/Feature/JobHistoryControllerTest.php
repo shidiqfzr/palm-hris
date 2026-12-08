@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\BezettingNameMapping;
 use App\Models\Employee;
+use App\Models\EmployeeAssessment;
+use App\Models\Evaluation;
 use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\Position;
@@ -346,5 +348,53 @@ class JobHistoryControllerTest extends TestCase
         $this->update($employee, $foreign, [])->assertNotFound();
         $this->actingAs($this->admin)->get(route('admin.employees.job-history.edit', ['employee' => $employee->nik, 'job_history' => $foreign->id]))->assertNotFound();
         $this->assertNotNull(JobHistory::find($foreign->id));
+    }
+
+    public function test_adding_closed_history_auto_fills_unresolved_evaluation_and_assessment_snapshots(): void
+    {
+        $employee = $this->employee(); // current job starts 2025-03-01
+
+        $eval2023 = Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2023,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 89.5,
+            'jabatan' => null,
+            'unit_kerja' => null,
+            'rm_level' => null,
+            'bidang_tugas' => null,
+        ]);
+        $assess2023 = EmployeeAssessment::create([
+            'employee_nik' => $employee->nik,
+            'tanggal_pelaksanaan' => '2023-08-10',
+            'expired_at' => '2026-08-10',
+            'skor' => 4.0,
+            'kategori_hasil' => 'Disarankan',
+        ]);
+        // Already-populated 2025 snapshot must remain frozen
+        $eval2025 = Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 95.0,
+            'jabatan' => 'Snapshot Eksisting',
+            'unit_kerja' => 'Kebun Parindu',
+            'rm_level' => 'RM-1',
+            'bidang_tugas' => 'TAN',
+        ]);
+
+        // Add closed 2023 history (2022-01-01 .. 2023-12-31 as Asisten Afdeling I - Kebun Parindu)
+        $this->store($employee, [])->assertSessionHasNoErrors();
+
+        $this->assertSame('Asisten Afdeling I', $eval2023->fresh()->jabatan);
+        $this->assertSame('Kebun Parindu', $eval2023->fresh()->unit_kerja);
+        $this->assertSame('RM-3', $eval2023->fresh()->rm_level);
+        $this->assertSame('TAN', $eval2023->fresh()->bidang_tugas);
+
+        $this->assertSame('Asisten Afdeling I', $assess2023->fresh()->jabatan);
+        $this->assertSame('Kebun Parindu', $assess2023->fresh()->unit_kerja);
+        $this->assertSame('RM-3', $assess2023->fresh()->rm_level);
+
+        $this->assertSame('Snapshot Eksisting', $eval2025->fresh()->jabatan);
     }
 }

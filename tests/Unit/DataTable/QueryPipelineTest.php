@@ -70,6 +70,24 @@ class QueryPipelineTest extends TestCase
         $this->assertSame(['Citra'], $this->names('Cit'));
     }
 
+    public function test_search_matches_multi_word_queries_across_spaces_order_and_columns(): void
+    {
+        FixtureRow::query()->delete();
+        FixtureRow::create(['nama' => 'Asisten Tata Usaha & Keuangan', 'kode' => 'Kebun Ngabang', 'bidang' => 'KEU', 'nilai' => 1]);
+        FixtureRow::create(['nama' => 'Asisten Afdeling I', 'kode' => 'Kebun Ngabang', 'bidang' => 'TAN', 'nilai' => 2]);
+
+        $columns = [
+            Column::make('nama', 'Nama')->sortable()->searchable(),
+            Column::make('kode', 'Kode')->searchable(),
+        ];
+
+        $this->assertSame(['Asisten Tata Usaha & Keuangan'], $this->names('Asisten  Tata Usaha', columns: $columns));
+        $this->assertSame(['Asisten Tata Usaha & Keuangan'], $this->names('Asisten Keuangan', columns: $columns));
+        $this->assertSame(['Asisten Tata Usaha & Keuangan'], $this->names('Usaha Asisten', columns: $columns));
+        $this->assertSame([], $this->names('Asisten Ngabang', columns: $columns));
+        $this->assertSame([], $this->names('Tata Manajer', columns: $columns));
+    }
+
     public function test_search_escapes_like_wildcards(): void
     {
         FixtureRow::query()->delete();

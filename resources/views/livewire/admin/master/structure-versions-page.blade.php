@@ -21,18 +21,26 @@
         </div>
     @else
         {{-- Satu kendali waktu: versi dan tanggal saling mengikuti; pembanding memakai pilihan yang sama. --}}
+        @php
+            $versionOptions = [];
+            if ($version === '') {
+                $versionOptions[''] = 'Sebelum SK pertama';
+            }
+            foreach ($versions as $item) {
+                $versionOptions[(string) $item['decree']->id] = $item['decree']->sk_number.' · '.$day($item['from']).' – '.($item['to'] ? $day($item['to']) : 'sekarang').($item['is_current'] ? ' (berlaku sekarang)' : '');
+            }
+        @endphp
         <section class="bg-white rounded-2xl border border-surface-200 shadow-xs p-5" aria-label="Pilih waktu struktur">
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div class="md:col-span-6">
                     <label for="version" class="block text-xs font-bold text-surface-700 mb-1.5">Versi Struktur</label>
-                    <select id="version" wire:model.live="version" class="{{ $selectClass }}">
-                        @if ($version === '')
-                            <option value="">Sebelum SK pertama</option>
-                        @endif
-                        @foreach ($versions as $item)
-                            <option value="{{ $item['decree']->id }}">{{ $item['decree']->sk_number }} · {{ $day($item['from']) }} – {{ $item['to'] ? $day($item['to']) : 'sekarang' }}{{ $item['is_current'] ? ' (berlaku sekarang)' : '' }}</option>
-                        @endforeach
-                    </select>
+                    <x-admin.listbox
+                        id="version"
+                        label="Versi Struktur"
+                        model="version"
+                        :value="$version"
+                        :options="$versionOptions"
+                    />
                     @if (count($versions) === 1)
                         <p class="mt-1 text-[11px] text-surface-600">Baru ada satu versi. Versi berikutnya muncul setelah SK struktur baru diterapkan. <a href="{{ route('admin.master.sk.create') }}" wire:navigate class="font-semibold text-primary-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded">Catat SK dari Holding</a></p>
                     @endif
@@ -42,12 +50,15 @@
                 </div>
                 <div class="md:col-span-3">
                     <label for="compare" class="block text-xs font-bold text-surface-700 mb-1.5">Bandingkan dengan</label>
-                    <select id="compare" wire:model.live="compare" class="{{ $selectClass }}" @disabled($report === null || count($versions) < 2)>
-                        <option value="">Tanpa pembanding</option>
-                        @foreach ($this->compareOptions as $option)
-                            <option value="{{ $option['value'] }}">{{ $option['label'] }}</option>
-                        @endforeach
-                    </select>
+                    <x-admin.listbox
+                        id="compare"
+                        label="Bandingkan dengan"
+                        model="compare"
+                        :value="$compare"
+                        placeholder="Tanpa pembanding"
+                        :options="$this->compareOptions"
+                        :disabled="$report === null || count($versions) < 2"
+                    />
                 </div>
             </div>
 
@@ -99,22 +110,22 @@
                             <caption class="sr-only">Karyawan di luar struktur SK pada tanggal ini</caption>
                             <thead>
                                 <tr class="bg-surface-50 border-b border-surface-200">
-                                    <x-admin.table.th class="py-2.5 px-5">Karyawan</x-admin.table.th>
-                                    <x-admin.table.th class="py-2.5 px-5">Unit Kerja</x-admin.table.th>
-                                    <x-admin.table.th class="py-2.5 px-5">Jabatan</x-admin.table.th>
-                                    <x-admin.table.th class="py-2.5 px-5">Penyebab &amp; saran</x-admin.table.th>
+                                    <x-admin.table.th class="py-2.5 px-4">Karyawan</x-admin.table.th>
+                                    <x-admin.table.th class="py-2.5 px-4">Unit Kerja</x-admin.table.th>
+                                    <x-admin.table.th class="py-2.5 px-4">Jabatan</x-admin.table.th>
+                                    <x-admin.table.th class="py-2.5 px-4">Penyebab &amp; saran</x-admin.table.th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-surface-100">
                                 @foreach ($report['outside_holders'] as $holder)
                                     <tr wire:key="outside-{{ $loop->index }}">
-                                        <td class="px-5 py-2.5">
+                                        <td class="px-4 py-2.5">
                                             <span class="font-medium text-surface-900">{{ $holder['nama'] }}</span>
                                             <span class="font-mono text-surface-500">{{ $holder['nik_masked'] }}</span>
                                         </td>
-                                        <td class="px-5 py-2.5">{{ $holder['unit'] }}</td>
-                                        <td class="px-5 py-2.5">{{ $holder['jabatan'] }}</td>
-                                        <td class="px-5 py-2.5">
+                                        <td class="px-4 py-2.5">{{ $holder['unit'] }}</td>
+                                        <td class="px-4 py-2.5">{{ $holder['jabatan'] }}</td>
+                                        <td class="px-4 py-2.5">
                                             @switch ($holder['reason'])
                                                 @case('penampungan')
                                                     Jabatan penampungan, bukan formasi SK. Tidak perlu diperbaiki.
@@ -155,22 +166,22 @@
                             <caption class="sr-only">Penugasan rangkap di luar formasi SK pada tanggal ini</caption>
                             <thead>
                                 <tr class="bg-surface-50 border-b border-surface-200">
-                                    <x-admin.table.th class="py-2.5 px-5">Karyawan</x-admin.table.th>
-                                    <x-admin.table.th class="py-2.5 px-5">Unit Kerja</x-admin.table.th>
-                                    <x-admin.table.th class="py-2.5 px-5">Jabatan</x-admin.table.th>
-                                    <x-admin.table.th class="py-2.5 px-5">Status</x-admin.table.th>
+                                    <x-admin.table.th class="py-2.5 px-4">Karyawan</x-admin.table.th>
+                                    <x-admin.table.th class="py-2.5 px-4">Unit Kerja</x-admin.table.th>
+                                    <x-admin.table.th class="py-2.5 px-4">Jabatan</x-admin.table.th>
+                                    <x-admin.table.th class="py-2.5 px-4">Status</x-admin.table.th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-surface-100">
                                 @foreach ($report['concurrent_holders'] as $holder)
                                     <tr wire:key="concurrent-{{ $loop->index }}">
-                                        <td class="px-5 py-2.5">
+                                        <td class="px-4 py-2.5">
                                             <span class="font-medium text-surface-900">{{ $holder['nama'] }}</span>
                                             <span class="font-mono text-surface-500">{{ $holder['nik_masked'] }}</span>
                                         </td>
-                                        <td class="px-5 py-2.5">{{ $holder['unit'] }}</td>
-                                        <td class="px-5 py-2.5">{{ $holder['jabatan'] }}</td>
-                                        <td class="px-5 py-2.5">{{ $holder['status_penugasan'] }}</td>
+                                        <td class="px-4 py-2.5">{{ $holder['unit'] }}</td>
+                                        <td class="px-4 py-2.5">{{ $holder['jabatan'] }}</td>
+                                        <td class="px-4 py-2.5">{{ $holder['status_penugasan'] }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -217,18 +228,18 @@
                         @if ($view === 'unit')
                             <thead>
                                 <tr class="bg-surface-50 border-b border-surface-200">
-                                    <x-admin.table.th class="py-3.5 px-5">Unit Kerja</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">Wilayah</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">Jabatan</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">Kuota</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">Terisi</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Unit Kerja</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Wilayah</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Jabatan</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Kuota</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Terisi</x-admin.table.th>
                                 </tr>
                             </thead>
                             @forelse ($rows as $unit)
                                 @php $key = $rows->currentPage().'-'.$loop->index; @endphp
                                 <tbody wire:key="unit-{{ $key }}" x-data="{ open: {{ $search !== '' ? 'true' : 'false' }} }" @units-toggle.window="open = $event.detail" class="border-b border-surface-100 text-surface-800" wire:loading.delay.remove wire:target="{{ $loading }}">
                                     <tr class="hover:bg-surface-50/75 transition">
-                                        <td class="px-5 py-3">
+                                        <td class="px-4 py-3">
                                             <button type="button" @click="open = ! open" :aria-expanded="open.toString()" aria-controls="unit-seats-{{ $key }}"
                                                 class="inline-flex items-center gap-2 text-left font-semibold text-surface-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 cursor-pointer">
                                                 <i class="fas fa-chevron-right text-[10px] text-surface-500 transition-transform" :class="open ? 'rotate-90' : ''" aria-hidden="true"></i>
@@ -238,13 +249,13 @@
                                                 @endunless
                                             </button>
                                         </td>
-                                        <td class="px-5 py-3 text-surface-600">{{ $unit['wilayah'] ?? '-' }}</td>
-                                        <td class="px-5 py-3 tabular-nums">{{ $format($unit['seat_count']) }}</td>
-                                        <td class="px-5 py-3 tabular-nums">{{ $format($unit['kuota']) }}</td>
-                                        <td class="px-5 py-3 tabular-nums">{{ $format($unit['filled']) }} / {{ $format($unit['kuota']) }}</td>
+                                        <td class="px-4 py-3 text-surface-600">{{ $unit['wilayah'] ?? '-' }}</td>
+                                        <td class="px-4 py-3 font-mono tabular-nums">{{ $format($unit['seat_count']) }}</td>
+                                        <td class="px-4 py-3 font-mono tabular-nums">{{ $format($unit['kuota']) }}</td>
+                                        <td class="px-4 py-3 font-mono tabular-nums">{{ $format($unit['filled']) }} / {{ $format($unit['kuota']) }}</td>
                                     </tr>
                                     <tr x-show="open" x-cloak id="unit-seats-{{ $key }}">
-                                        <td colspan="5" class="px-5 pb-4 pt-0 bg-surface-50/60">
+                                        <td colspan="5" class="px-4 pb-4 pt-0 bg-surface-50/60">
                                             @if ($unit['seats'] === [])
                                                 <p class="py-3 text-surface-500">Unit ini tidak memiliki formasi jabatan.</p>
                                             @else
@@ -264,7 +275,7 @@
                                                                 <td class="px-3 py-2.5 font-medium text-surface-900">{{ $seat['jabatan'] }}</td>
                                                                 <td class="px-3 py-2.5 whitespace-nowrap">{{ $seat['rm_level'] ?? '-' }}</td>
                                                                 <td class="px-3 py-2.5 whitespace-nowrap">{{ $seat['bidang'] ?? '-' }}</td>
-                                                                <td class="px-3 py-2.5 whitespace-nowrap tabular-nums">{{ $seat['holder_count'] }} / {{ $seat['kuota'] }}@if ($seat['holder_count'] > $seat['kuota'])<span class="ml-1 text-warning-800" title="Melebihi kuota"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i><span class="sr-only"> melebihi kuota</span></span>@endif</td>
+                                                                <td class="px-3 py-2.5 whitespace-nowrap font-mono tabular-nums">{{ $seat['holder_count'] }} / {{ $seat['kuota'] }}@if ($seat['holder_count'] > $seat['kuota'])<span class="ml-1 text-warning-800" title="Melebihi kuota"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i><span class="sr-only"> melebihi kuota</span></span>@endif</td>
                                                                 <td class="px-3 py-2.5">@include('livewire.admin.master.partials.structure-holders', ['holders' => $seat['holders']])</td>
                                                             </tr>
                                                         @endforeach
@@ -280,26 +291,26 @@
                         @else
                             <thead>
                                 <tr class="bg-surface-50 border-b border-surface-200">
-                                    <x-admin.table.th class="py-3.5 px-5">Unit Kerja</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">Jabatan</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">RM Band</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">Bidang</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">Terisi</x-admin.table.th>
-                                    <x-admin.table.th class="py-3.5 px-5">Pemangku Jabatan</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Unit Kerja</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Jabatan</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">RM Band</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Bidang</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Terisi</x-admin.table.th>
+                                    <x-admin.table.th class="py-3 px-4">Pemangku Jabatan</x-admin.table.th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-surface-100 text-surface-800" wire:loading.delay.remove wire:target="{{ $loading }}">
                                 @forelse ($rows as $row)
                                     <tr wire:key="row-{{ $rows->currentPage() }}-{{ $loop->index }}" class="hover:bg-surface-50/75 transition align-top">
-                                        <td class="px-5 py-3 max-w-[260px]">
+                                        <td class="px-4 py-3 max-w-[260px]">
                                             <span class="block font-semibold text-surface-900">{{ $row['unit'] }}</span>
                                             <span class="block text-surface-500">{{ $row['wilayah'] ?? '-' }}@unless ($row['is_active']) · Nonaktif @endunless</span>
                                         </td>
-                                        <td class="px-5 py-3 font-medium text-surface-900">{{ $row['jabatan'] }}</td>
-                                        <td class="px-5 py-3 whitespace-nowrap">{{ $row['rm_level'] ?? '-' }}</td>
-                                        <td class="px-5 py-3 whitespace-nowrap">{{ $row['bidang'] ?? '-' }}</td>
-                                        <td class="px-5 py-3 whitespace-nowrap tabular-nums">{{ $row['holder_count'] }} / {{ $row['kuota'] }}@if ($row['holder_count'] > $row['kuota'])<span class="ml-1 text-warning-800" title="Melebihi kuota"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i><span class="sr-only"> melebihi kuota</span></span>@endif</td>
-                                        <td class="px-5 py-3">@include('livewire.admin.master.partials.structure-holders', ['holders' => $row['holders']])</td>
+                                        <td class="px-4 py-3 font-medium text-surface-900">{{ $row['jabatan'] }}</td>
+                                        <td class="px-4 py-3 whitespace-nowrap">{{ $row['rm_level'] ?? '-' }}</td>
+                                        <td class="px-4 py-3 whitespace-nowrap">{{ $row['bidang'] ?? '-' }}</td>
+                                        <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">{{ $row['holder_count'] }} / {{ $row['kuota'] }}@if ($row['holder_count'] > $row['kuota'])<span class="ml-1 text-warning-800" title="Melebihi kuota"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i><span class="sr-only"> melebihi kuota</span></span>@endif</td>
+                                        <td class="px-4 py-3">@include('livewire.admin.master.partials.structure-holders', ['holders' => $row['holders']])</td>
                                     </tr>
                                 @empty
                                     @include('livewire.admin.master.partials.structure-empty', ['colspan' => 6, 'search' => $this->hasActiveFilters()])

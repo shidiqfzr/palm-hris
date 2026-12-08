@@ -75,7 +75,7 @@ class TrainingIndexTable extends Component
     public function kpiUrl(array $changes): string
     {
         $state = [
-            'search' => $this->search,
+            'search' => $this->searchTerm(),
             'jenis' => $this->jenis,
             'metode' => $this->metode,
             'start_date' => $this->startDate,

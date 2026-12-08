@@ -148,7 +148,11 @@ class PenugasanSementaraTest extends TestCase
             'tanggal_mbt' => '2045-01-01',
         ]);
 
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
         Livewire::test(PenugasanSementaraManager::class, ['employee' => $employee])
+            ->assertSee('Penugasan Sementara (Plt/Pjs)')
+            ->assertSee('Tambah Penugasan')
             ->set('unitKerja', 'Unit Kebun Test')
             ->assertSet('jabatan', '')
             ->assertCount('positions', 1);
@@ -199,5 +203,31 @@ class PenugasanSementaraTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('KARYAWAN PLT TEST');
         $response->assertDontSee('KARYAWAN DEFINITIF MURNI');
+    }
+
+    public function test_non_admin_cannot_mount_and_cannot_revoke_foreign_concurrent_duty(): void
+    {
+        $owner = Employee::factory()->create();
+        $other = Employee::factory()->create();
+
+        $foreignHistory = JobHistory::create([
+            'employee_nik' => $other->nik,
+            'jabatan' => 'Pjs Manajer',
+            'unit_kerja' => 'Kebun Lain',
+            'status_penugasan' => 'Plt',
+            'tmt_awal' => '2026-10-01',
+            'tmt_akhir' => null,
+        ]);
+
+        $this->actingAs(User::factory()->create(['role' => 'user']));
+        Livewire::test(PenugasanSementaraManager::class, ['employee' => $owner])
+            ->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        Livewire::test(PenugasanSementaraManager::class, ['employee' => $owner])
+            ->call('cabutPenugasan', $foreignHistory->id)
+            ->assertStatus(404);
+
+        $this->assertNull($foreignHistory->fresh()->tmt_akhir);
     }
 }

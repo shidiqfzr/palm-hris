@@ -112,8 +112,8 @@ class MutasiGovernanceGuard
         $jobTenureMonths = $tmtJabatan ? (int) Carbon::parse($tmtJabatan)->diffInMonths(now()) : 0;
         $jobTenureYears = round($jobTenureMonths / 12, 1);
 
-        // 2. Fetch latest evaluation / assessment
-        $latestEvaluation = $emp->evaluations()->latest('id')->first();
+        // 2. Fetch latest annual evaluation
+        $latestEvaluation = $emp->evaluations()->orderByDesc('tahun')->orderByDesc('id')->first();
 
         // 3. Normalize employee golongan
         $gol = strtoupper(trim(explode('/', $emp->golongan ?? '')[0])); // e.g. 'IIIC', 'IVA'
@@ -131,24 +131,34 @@ class MutasiGovernanceGuard
                 'requirement' => 'Min. Gol IIIC atau Masa Dinas ≥ 4 tahun',
             ];
 
-            // Kinerja check
+            // Kinerja check: skor >= 75, rating >= On Target / Good, atau kategori 9-box kualifikasi baik
             $hasGoodEval = false;
-            $evalText = 'Belum ada data evaluasi SMKBK / 9-Box';
+            $evalText = 'Belum ada data evaluasi kinerja / 9-Box';
             // A missing assessment is a data gap that can be closed, not a failed standard
             $evalIsDataGap = $latestEvaluation === null;
             if ($latestEvaluation) {
-                $score = $latestEvaluation->skor_smkbk_9box ?? 0;
+                $score = $latestEvaluation->skor_smkbk_9box;
+                $rating = $latestEvaluation->performance_rating ?? '';
                 $box = $latestEvaluation->kategori_9box ?? '';
-                $hasGoodEval = $score >= MutasiPolicy::GOOD_EVALUATION_MIN_SCORE
+                $hasGoodEval = ($score !== null && $score >= MutasiPolicy::GOOD_EVALUATION_MIN_SCORE)
+                    || in_array($rating, MutasiPolicy::GOOD_PERFORMANCE_RATINGS, true)
                     || Str::contains($box, MutasiPolicy::GOOD_EVALUATION_BOXES);
-                $evalText = 'SMKBK: '.($score ?: '—').' ('.($box ?: 'Tercatat').')';
+
+                $sistem = $latestEvaluation->sistem_kinerja === 'APMS' ? 'APMS' : 'SMK-BK';
+                $parts = array_filter([
+                    $latestEvaluation->tahun ? "Th {$latestEvaluation->tahun}" : null,
+                    $score !== null ? "{$sistem}: ".number_format((float) $score, 2) : null,
+                    $rating !== '' ? $rating : null,
+                    $box !== '' ? $box : null,
+                ]);
+                $evalText = $parts !== [] ? implode(' · ', $parts) : 'Tercatat';
             }
 
             $criteria[] = [
                 'label' => 'Evaluasi Kinerja Minimal Kategori "Baik"',
                 'met' => $hasGoodEval,
                 'value' => $evalText,
-                'requirement' => 'Kategori Baik / Box 5, 6, 8, atau 9',
+                'requirement' => 'Skor ≥ 75 / On Target+ / High Potential, Promotable 1–4, atau Solid Contributor',
                 'is_data_gap' => $evalIsDataGap,
             ];
 

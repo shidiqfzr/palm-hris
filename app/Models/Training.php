@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
 class Training extends Model
@@ -98,6 +99,20 @@ class Training extends Model
         'tanggal_mulai' => 'date',
         'tanggal_akhir' => 'date',
     ];
+
+    /**
+     * Akumulasi jam pembelajaran (JPL) per peserta pada pelatihan ini.
+     */
+    public function getIndividualJplAttribute(): ?int
+    {
+        if (! $this->tanggal_mulai || ! $this->tanggal_akhir || ! $this->jam_belajar_per_hari) {
+            return null;
+        }
+
+        $days = Carbon::parse($this->tanggal_mulai)->diffInDays(Carbon::parse($this->tanggal_akhir)) + 1;
+
+        return $days * (int) $this->jam_belajar_per_hari;
+    }
 
     public function employees()
     {
