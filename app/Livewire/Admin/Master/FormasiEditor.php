@@ -15,6 +15,7 @@ use App\Services\Formasi\MasterFormasiService;
 use App\Services\JobVacancyService;
 use App\Services\ManPowerPlanningService;
 use App\Support\DataTable\Filter;
+use App\Support\SearchTerms;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -561,10 +562,8 @@ class FormasiEditor extends Component
     #[Computed]
     public function filteredSeats(): Collection
     {
-        $term = mb_strtolower(trim($this->seatQuery));
-
         return $this->seats
-            ->when($term !== '', fn ($rows) => $rows->filter(fn ($seat) => str_contains(mb_strtolower($seat->jabatan), $term)))
+            ->when(SearchTerms::tokens($this->seatQuery) !== [], fn ($rows) => $rows->filter(fn ($seat) => SearchTerms::matchesAll($this->seatQuery, [$seat->jabatan])))
             ->when($this->rmFilter !== '', fn ($rows) => $rows->where('rm_level', $this->rmFilter))
             ->when($this->bidangFilter !== '', fn ($rows) => $rows->where('bidang', $this->bidangFilter))
             ->when($this->seatStatusFilter === 'inactive', fn ($rows) => $rows->where('position_active', false))
@@ -662,9 +661,8 @@ class FormasiEditor extends Component
     #[Computed]
     public function filteredOverview(): Collection
     {
-        $term = mb_strtolower(trim($this->unitQuery));
         $rows = $this->unitOverview
-            ->when($term !== '', fn ($rows) => $rows->filter(fn ($row) => str_contains(mb_strtolower($row->nama), $term)))
+            ->when(SearchTerms::tokens($this->unitQuery) !== [], fn ($rows) => $rows->filter(fn ($row) => SearchTerms::matchesAll($this->unitQuery, [$row->nama])))
             ->when($this->wilayahFilter !== '', fn ($rows) => $rows->where('wilayah', $this->wilayahFilter))
             ->when($this->statusFilter === 'active', fn ($rows) => $rows->where('is_active', true))
             ->when($this->statusFilter === 'inactive', fn ($rows) => $rows->where('is_active', false))

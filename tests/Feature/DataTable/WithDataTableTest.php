@@ -130,13 +130,13 @@ class WithDataTableTest extends TestCase
             ->assertSet('sortDirection', 'asc');
     }
 
-    public function test_search_is_trimmed_capped_and_resets_page(): void
+    public function test_search_is_capped_preserves_spaces_and_resets_page(): void
     {
         $component = Livewire::test(FixtureTable::class)
             ->call('gotoPage', 2)
             ->set('selected', ['1'])
             ->set('selectAllMatching', true)
-            ->set('search', '   '.str_repeat('a', 120).'   ')
+            ->set('search', str_repeat('a', 120))
             ->assertSet('paginators.page', 1)
             ->assertSet('selected', [])
             ->assertSet('selectAllMatching', false);
@@ -144,9 +144,18 @@ class WithDataTableTest extends TestCase
         $this->assertSame(str_repeat('a', 100), $component->get('search'));
 
         $component->set('search', '  Karyawan 07  ')
-            ->assertSet('search', 'Karyawan 07')
+            ->assertSet('search', '  Karyawan 07  ')
             ->assertSee('Karyawan 07')
             ->assertDontSee('Karyawan 08');
+
+        $component->set('search', 'Karyawan ')
+            ->assertSet('search', 'Karyawan ')
+            ->assertSee('Karyawan 01')
+            ->assertSeeHtml('Pencarian: "<strong>Karyawan</strong>"');
+
+        $component->set('search', '   ')
+            ->assertSet('search', '   ');
+        $this->assertFalse($component->instance()->hasActiveFilters());
     }
 
     public function test_invalid_filter_value_is_cleared(): void

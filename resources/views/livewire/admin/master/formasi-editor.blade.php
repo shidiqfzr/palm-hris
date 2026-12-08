@@ -299,8 +299,12 @@
                 get suggestions() {
                     const term = this.nama.trim().toLowerCase();
                     if (term.length < 2) { return []; }
+                    const tokens = term.split(/\s+/).filter(Boolean);
                     return Object.values(this.catalog)
-                        .filter(item => item.nama.toLowerCase().includes(term))
+                        .filter(item => {
+                            const name = item.nama.toLowerCase();
+                            return tokens.every(tok => name.includes(tok));
+                        })
                         .slice(0, 8);
                 },
                 pick(item) { this.nama = item.nama; this.suggestOpen = false; this.activeIndex = -1; },

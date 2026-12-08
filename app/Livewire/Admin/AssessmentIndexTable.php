@@ -70,7 +70,7 @@ class AssessmentIndexTable extends Component
 
         $state = [
             'tab' => 'asesmen',
-            'asesmen_search' => $this->search,
+            'asesmen_search' => $this->searchTerm(),
             'asesmen_status' => $this->status,
             'asesmen_kategori' => $this->kategori,
             'asesmen_unit' => $this->unit,

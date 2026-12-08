@@ -99,6 +99,9 @@ test('columnMatchesQuery mencari pada judul, kategori, wajib/opsional, tag, jeni
     assert.equal(columnMatchesQuery(column, 'wajib'), true);
     assert.equal(columnMatchesQuery(column, 'opsional'), false);
     assert.equal(columnMatchesQuery(column, '8 digit'), true);
+    assert.equal(columnMatchesQuery(column, '8  digit'), true);
+    assert.equal(columnMatchesQuery(column, 'wajib angka'), true);
+    assert.equal(columnMatchesQuery(column, 'nomor induk '), true);
     assert.equal(columnMatchesQuery(column, 'tidak ada'), false);
 });
 

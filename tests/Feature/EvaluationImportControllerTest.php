@@ -110,11 +110,21 @@ class EvaluationImportControllerTest extends TestCase
             ->assertSee('Tersimpan Sebagian')
             ->assertSee('Batalkan Impor');
 
-        // Status & search filters work on batch history
+        // Status & search filters work on batch history (including multi-word token queries)
         $this->actingAs($admin)
             ->get(route('admin.evaluations.import.batches.index', ['status' => EvaluationImportLog::STATUS_COMPLETED, 'search' => 'penilaian']))
             ->assertOk()
             ->assertSee('penilaian.xlsx');
+
+        $this->actingAs($admin)
+            ->get(route('admin.evaluations.import.batches.index', ['search' => 'penilaian  xlsx']))
+            ->assertOk()
+            ->assertSee('penilaian.xlsx');
+
+        $this->actingAs($admin)
+            ->get(route('admin.evaluations.import.batches.index', ['search' => 'penilaian tidak-ada']))
+            ->assertOk()
+            ->assertDontSee('penilaian.xlsx');
 
         $this->actingAs($admin)
             ->post(route('admin.evaluations.import.batches.rollback', $log), ['reason' => 'Koreksi data hasil evaluasi tahunan'])

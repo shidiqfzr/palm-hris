@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Evaluations;
 use App\Livewire\Concerns\WithCollectionTable;
 use App\Services\EvaluationImportService;
 use App\Support\NikMasker;
+use App\Support\SearchTerms;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -75,7 +76,7 @@ class ImportPreviewTable extends Component
 
     public function updatedSearch(): void
     {
-        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
+        $this->search = mb_substr($this->search, 0, self::SEARCH_MAX_LENGTH);
         $this->resetPage();
     }
 
@@ -149,14 +150,14 @@ class ImportPreviewTable extends Component
                 fn (Collection $all) => $all->where('action', self::ACTIONS[$this->tab])
             );
 
-        $needle = Str::lower($this->search);
-        if ($needle === '') {
+        if (SearchTerms::tokens($this->search) === []) {
             return $rows->values();
         }
 
-        return $rows->filter(function (array $row) use ($needle): bool {
+        return $rows->filter(function (array $row): bool {
             $errors = is_array($row['errors'] ?? null) ? implode(' ', $row['errors']) : (string) ($row['errors'] ?? '');
-            $haystack = Str::lower(implode(' ', [
+
+            return SearchTerms::matchesAll($this->search, [
                 $row['row'] ?? '',
                 $row['nik'] ?? '',
                 $row['nama'] ?? '',
@@ -165,9 +166,7 @@ class ImportPreviewTable extends Component
                 $row['category_label'] ?? '',
                 $row['rating_label'] ?? '',
                 $errors,
-            ]));
-
-            return str_contains($haystack, $needle);
+            ]);
         })->values();
     }
 }

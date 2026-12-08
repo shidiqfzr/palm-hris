@@ -40,7 +40,15 @@
     <div class="fixed inset-0 bg-surface-950/30 transition-opacity duration-300" wire:click="{{ $closeAction }}"></div>
 
     <div class="fixed inset-y-0 right-0 max-w-full flex pl-6 sm:pl-10">
-        <div class="w-screen max-w-md sm:max-w-lg bg-white shadow-2xl border-l border-surface-200 flex flex-col" x-data="{ search: '' }">
+        <div class="w-screen max-w-md sm:max-w-lg bg-white shadow-2xl border-l border-surface-200 flex flex-col" x-data="{
+            search: '',
+            matches(text) {
+                const tokens = this.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+                if (tokens.length === 0) return true;
+                const haystack = String(text || '').toLowerCase();
+                return tokens.every(tok => haystack.includes(tok));
+            }
+        }">
             <!-- Header & kontrol -->
             <div class="px-5 py-4 bg-surface-50 border-b border-surface-200 space-y-3">
                 <div class="flex items-start justify-between gap-3">
@@ -96,7 +104,7 @@
                 @else
                     <div class="space-y-2">
                         @foreach ($employees as $emp)
-                            <div x-show="search === '' || $el.innerText.toLowerCase().includes(search.toLowerCase())"
+                            <div x-show="matches($el.innerText)"
                                 class="bg-white rounded-xl border border-surface-200 px-3.5 py-3 shadow-2xs hover:shadow-xs transition duration-150"
                                 wire:key="personnel-{{ $emp['id'] ?? $emp['nik'] ?? $loop->index }}">
                                 <div class="flex items-start justify-between gap-4">

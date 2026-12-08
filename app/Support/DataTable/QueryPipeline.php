@@ -2,6 +2,7 @@
 
 namespace App\Support\DataTable;
 
+use App\Support\SearchTerms;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -35,7 +36,7 @@ final class QueryPipeline
     /** @param  array<int, Column>  $columns */
     private static function applySearch(Builder $base, array $columns, string $term): void
     {
-        if ($term === '') {
+        if (SearchTerms::tokens($term) === []) {
             return;
         }
 
@@ -44,6 +45,8 @@ final class QueryPipeline
         if ($searchable === []) {
             return;
         }
+
+        $term = trim($term);
 
         $base->where(function (Builder $q) use ($searchable, $term) {
             foreach ($searchable as $column) {
@@ -59,23 +62,33 @@ final class QueryPipeline
     }
 
     /**
-     * Add one grouped OR of `column LIKE %term% ESCAPE '!'` over the given columns.
+     * Add one grouped OR of per-column multi-token `LIKE %token% ESCAPE '!'` over the given columns.
      *
      * Columns are qualified with the model table and wrapped by the query grammar;
-     * the term is escaped with escapeLike() and always bound as a parameter. All
+     * each token is escaped with escapeLike() and always bound as a parameter. All
      * conditions live in a single where() group so an OR never leaks outside it.
      *
      * @param  array<int, string>  $columns
      */
     public static function whereLikeAny(Builder $query, array $columns, string $term): void
     {
-        $pattern = '%'.self::escapeLike($term).'%';
+        $tokens = SearchTerms::tokens($term);
 
-        $query->where(function (Builder $group) use ($columns, $pattern) {
+        if ($tokens === []) {
+            return;
+        }
+
+        $query->where(function (Builder $group) use ($columns, $tokens) {
             $grammar = $group->getQuery()->getGrammar();
 
             foreach ($columns as $column) {
-                $group->orWhereRaw($grammar->wrap($group->qualifyColumn($column))." LIKE ? ESCAPE '!'", [$pattern]);
+                $wrapped = $grammar->wrap($group->qualifyColumn($column));
+
+                $group->orWhere(function (Builder $colQuery) use ($wrapped, $tokens) {
+                    foreach ($tokens as $token) {
+                        $colQuery->whereRaw($wrapped." LIKE ? ESCAPE '!'", ['%'.self::escapeLike($token).'%']);
+                    }
+                });
             }
         });
     }

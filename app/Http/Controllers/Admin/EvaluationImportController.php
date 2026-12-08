@@ -10,6 +10,7 @@ use App\Models\EvaluationImportLog;
 use App\Services\EvaluationImportService;
 use App\Services\Import\EvaluationImportDictionary;
 use App\Services\Import\EvaluationImportWizardConfig;
+use App\Support\DataTable\QueryPipeline;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -131,10 +132,7 @@ class EvaluationImportController extends Controller
 
         $query = EvaluationImportLog::query()
             ->when($status !== '', fn ($q) => $q->where('status', $status))
-            ->when($search !== '', function ($q) use ($search): void {
-                $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
-                $q->where(fn ($sub) => $sub->where('file_name', 'like', $like)->orWhere('user_name', 'like', $like));
-            })
+            ->when($search !== '', fn ($q) => QueryPipeline::whereLikeAny($q, ['file_name', 'user_name'], $search))
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 

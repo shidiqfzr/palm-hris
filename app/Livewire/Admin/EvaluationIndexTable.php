@@ -66,7 +66,7 @@ class EvaluationIndexTable extends Component
     {
         $state = [
             'tahun' => $this->tahun,
-            'search' => $this->search,
+            'search' => $this->searchTerm(),
             'kategori' => $this->kategori,
             'rating' => $this->rating,
             'bidang' => $this->bidang,

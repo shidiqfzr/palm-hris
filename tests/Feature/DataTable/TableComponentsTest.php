@@ -101,7 +101,8 @@ class TableComponentsTest extends TestCase
         $panel = $component->id().'-filter-panel';
 
         $component
-            ->assertSeeHtml('wire:model.live.debounce.300ms="search"')
+            ->assertSeeHtml('data-search-model="search"')
+            ->assertSeeHtml('data-search-debounce="300ms"')
             ->assertDontSee('Filter Lanjutan')
             ->assertDontSeeHtml('aria-controls="'.$panel.'"')
             ->assertDontSeeHtml($panel)
@@ -298,7 +299,8 @@ class TableComponentsTest extends TestCase
     {
         $html = Livewire::test(FixtureToolbarCustomSearch::class)->set('seatQuery', 'abc')->html();
 
-        $this->assertStringContainsString('wire:model.live.debounce.300ms="seatQuery"', $html);
+        $this->assertStringContainsString('data-search-model="seatQuery"', $html);
+        $this->assertStringContainsString('data-search-debounce="300ms"', $html);
         $this->assertStringContainsString('$set(\'seatQuery\', \'\')', $html);
         $this->assertStringContainsString('wire:click="resetSeatFilters"', $html);
         $this->assertStringNotContainsString('wire:click="resetFilters"', $html);
@@ -308,7 +310,8 @@ class TableComponentsTest extends TestCase
     {
         $html = Livewire::test(FixtureToolbarOnly::class)->set('search', 'abc')->html();
 
-        $this->assertStringContainsString('wire:model.live.debounce.300ms="search"', $html);
+        $this->assertStringContainsString('data-search-model="search"', $html);
+        $this->assertStringContainsString('data-search-debounce="300ms"', $html);
         $this->assertStringContainsString('$set(\'search\', \'\')', $html);
         $this->assertStringContainsString('wire:click="resetFilters"', $html);
     }
@@ -374,7 +377,8 @@ class TableComponentsTest extends TestCase
     public function test_search_input_is_debounced_and_capped(): void
     {
         Livewire::test(FixtureTable::class)
-            ->assertSeeHtml('wire:model.live.debounce.300ms="search"')
+            ->assertSeeHtml('data-search-model="search"')
+            ->assertSeeHtml('data-search-debounce="300ms"')
             ->assertSeeHtml('maxlength="100"');
     }
 

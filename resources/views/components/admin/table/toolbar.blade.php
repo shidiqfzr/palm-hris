@@ -74,6 +74,7 @@
         ];
     }
     $searchId = $tableId.'-search';
+    $trimmedSearch = trim((string) $search);
     // Both toolbar buttons share one width and height so the row reads as a single control group.
     $toolbarButton = 'inline-flex items-center justify-center gap-1.5 h-10 px-2.5 sm:w-40 rounded-xl border border-surface-200 bg-white text-xs font-semibold shadow-2xs shrink-0 cursor-pointer whitespace-nowrap transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500';
 @endphp
@@ -154,13 +155,13 @@
         </div>
     @endif
 
-    @if ($hasActiveFilters && ($search !== '' || $activeChips !== []))
+    @if ($hasActiveFilters && ($trimmedSearch !== '' || $activeChips !== []))
         <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-surface-200">
             <span class="text-xs font-medium text-surface-500">Filter Aktif:</span>
-            @if ($search !== '')
+            @if ($trimmedSearch !== '')
                 <button type="button" wire:key="{{ $tableId }}-active-search" wire:click="$set('{{ $searchModel }}', '')" aria-label="Hapus filter Pencarian"
                     class="{{ $chipBase }} bg-primary-50 text-primary-800 border-primary-200 hover:bg-primary-100">
-                    <span>Pencarian: "<strong>{{ $search }}</strong>"</span><i class="fas fa-times text-[10px]" aria-hidden="true"></i>
+                    <span>Pencarian: "<strong>{{ $trimmedSearch }}</strong>"</span><i class="fas fa-times text-[10px]" aria-hidden="true"></i>
                 </button>
             @endif
             @foreach ($activeChips as $chip)

@@ -10,7 +10,7 @@
             :table-id="$this->getId()"
             :filters="[]"
             :filter-values="[]"
-            :has-active-filters="$search !== ''"
+            :has-active-filters="trim($search) !== ''"
             :search="$search"
             :search-shortcut="null"
             search-placeholder="Cari NIK, nama, tahun, kategori 9-box, atau hasil asesmen..." />
@@ -130,7 +130,7 @@
                     @empty
                         @if (! $loaded)
                             <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-file-excel" message="Unggah berkas spreadsheet pada Tahap 1 untuk menampilkan pratinjau." />
-                        @elseif ($search !== '')
+                        @elseif (trim($search) !== '')
                             <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-filter" message="Tidak ada baris yang sesuai dengan kata kunci pencarian.">
                                 <x-admin.button variant="secondary" size="sm" icon="fas fa-rotate-left" wire:click="resetFilters" target="resetFilters">Reset Pencarian</x-admin.button>
                             </x-admin.table.empty-state>

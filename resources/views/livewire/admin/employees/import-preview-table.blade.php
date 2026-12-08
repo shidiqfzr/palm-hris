@@ -11,7 +11,7 @@
             :table-id="$this->getId()"
             :filters="[]"
             :filter-values="[]"
-            :has-active-filters="$search !== ''"
+            :has-active-filters="trim($search) !== ''"
             :search="$search"
             :search-shortcut="null"
             search-placeholder="Cari NIK, nama, jabatan, atau unit kerja..." />
@@ -154,11 +154,11 @@
                     @empty
                         @if (! $loaded)
                             <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-inbox" message="Belum ada pratinjau. Unggah berkas pada tahap pertama." />
-                        @elseif ($isErrors && $search === '')
+                        @elseif ($isErrors && trim($search) === '')
                             <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-circle-check" message="Tidak ada baris terkendala. Seluruh baris lolos verifikasi format dan aturan master data." />
                         @else
                             <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-inbox" message="Tidak ada baris yang cocok dengan pencarian atau tab ini.">
-                                @if ($search !== '')
+                                @if (trim($search) !== '')
                                     <x-admin.button wire:click="resetFilters" variant="soft" size="sm" icon="fas fa-rotate-left">Reset Pencarian</x-admin.button>
                                 @endif
                             </x-admin.table.empty-state>

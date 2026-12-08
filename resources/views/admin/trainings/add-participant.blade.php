@@ -22,9 +22,12 @@
                     selected: @js($oldSelectedNiks),
                     options: @js($participantOptions),
                     get filtered() {
-                        const q = this.query.trim().toLowerCase();
-                        if (!q) return this.options;
-                        return this.options.filter(o => o.label.toLowerCase().includes(q));
+                        const tokens = this.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+                        if (tokens.length === 0) return this.options;
+                        return this.options.filter(o => {
+                            const label = o.label.toLowerCase();
+                            return tokens.every(tok => label.includes(tok));
+                        });
                     },
                     isSelected(nik) {
                         return this.selected.includes(String(nik));

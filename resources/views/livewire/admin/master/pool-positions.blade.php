@@ -28,7 +28,7 @@
             :table-id="$this->getId()"
             :filters="[]"
             :filter-values="[]"
-            :has-active-filters="$search !== ''"
+            :has-active-filters="trim($search) !== ''"
             :search="$search"
             search-placeholder="Cari jabatan atau unit kerja..." />
         <x-admin.table.header :title="$isJabatan ? 'Daftar Jabatan Penampungan' : 'Bezetting per Unit'" :paginator="$rows" :noun="$isJabatan ? 'Jabatan' : 'Baris'">
@@ -92,7 +92,7 @@
                             </tr>
                         @empty
                             <x-admin.table.empty-state :colspan="6" icon="fas fa-user-tag"
-                                :message="$search !== '' ? 'Tidak ada jabatan penampungan yang sesuai dengan kata kunci. Ubah kata kunci pencarian.' : 'Belum ada jabatan penampungan. Gunakan Tambah Jabatan untuk membuat Advisor atau Diperbantukan.'" />
+                                :message="trim($search) !== '' ? 'Tidak ada jabatan penampungan yang sesuai dengan kata kunci. Ubah kata kunci pencarian.' : 'Belum ada jabatan penampungan. Gunakan Tambah Jabatan untuk membuat Advisor atau Diperbantukan.'" />
                         @endforelse
                     </tbody>
                 </table>
@@ -141,7 +141,7 @@
                             </tr>
                         @empty
                             <x-admin.table.empty-state :colspan="6" icon="fas fa-building"
-                                :message="$search !== '' ? 'Tidak ada baris yang sesuai dengan kata kunci. Ubah kata kunci pencarian.' : 'Belum ada jabatan penampungan yang dibuka pada sebuah unit.'" />
+                                :message="trim($search) !== '' ? 'Tidak ada baris yang sesuai dengan kata kunci. Ubah kata kunci pencarian.' : 'Belum ada jabatan penampungan yang dibuka pada sebuah unit.'" />
                         @endforelse
                     </tbody>
                 </table>

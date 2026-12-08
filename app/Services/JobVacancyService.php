@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Employee;
 use App\Models\JobHistory;
 use App\Services\Formasi\JabatanFamily;
+use App\Support\SearchTerms;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,14 +41,17 @@ class JobVacancyService
             $vacancies = $vacancies->where('unit_kerja', $unitKerja);
         }
 
-        if ($search === null || trim($search) === '') {
+        if (SearchTerms::tokens($search) === []) {
             return $vacancies->values();
         }
 
-        $term = mb_strtolower(trim($search));
-
-        return $vacancies->filter(fn (object $row) => collect([$row->jabatan, $row->family, $row->unit_kerja, $row->last_occupant_name, $row->last_occupant_nik])
-            ->contains(fn ($field) => $field !== null && str_contains(mb_strtolower((string) $field), $term)))->values();
+        return $vacancies->filter(fn (object $row) => SearchTerms::matchesAll($search, [
+            $row->jabatan,
+            $row->family,
+            $row->unit_kerja,
+            $row->last_occupant_name,
+            $row->last_occupant_nik,
+        ]))->values();
     }
 
     /** @return Collection<int, object> */
@@ -222,11 +226,12 @@ class JobVacancyService
     ): Collection {
         $rows = $this->formasiRows();
 
-        if ($search !== null && $search !== '') {
-            $term = mb_strtolower($search);
-            $rows = $rows->filter(fn (object $row) => str_contains(mb_strtolower($row->jabatan), $term)
-                || str_contains(mb_strtolower($row->family), $term)
-                || str_contains(mb_strtolower($row->unit_kerja), $term));
+        if (SearchTerms::tokens($search) !== []) {
+            $rows = $rows->filter(fn (object $row) => SearchTerms::matchesAll($search, [
+                $row->jabatan,
+                $row->family,
+                $row->unit_kerja,
+            ]));
         }
 
         foreach (['unit_kerja' => $unitKerja, 'wilayah' => $wilayah, 'rm_level' => $rmLevel, 'bidang' => $bidang, 'severity' => $severity] as $column => $value) {

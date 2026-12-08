@@ -10,6 +10,7 @@ use App\Models\StructureDecree;
 use App\Services\Structure\StructureAsOfService;
 use App\Services\Structure\StructureDiff;
 use App\Support\DataTable\Filter;
+use App\Support\SearchTerms;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -83,7 +84,7 @@ class StructureVersionsPage extends Component
         $this->perPage = $this->defaultPerPage();
         $this->view = in_array($this->view, self::VIEWS, true) ? $this->view : 'jabatan';
         $this->normaliseDate();
-        $this->normaliseSearch();
+        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
         $this->syncVersion();
         $this->normaliseCompare();
         $this->normaliseFilters();
@@ -227,9 +228,9 @@ class StructureVersionsPage extends Component
     #[Computed]
     public function filteredRows(): Collection
     {
-        $term = mb_strtolower(trim($this->search));
+        $hasSearch = SearchTerms::tokens($this->search) !== [];
 
-        return collect($this->report['rows'] ?? [])->filter(function (array $row) use ($term): bool {
+        return collect($this->report['rows'] ?? [])->filter(function (array $row) use ($hasSearch): bool {
             if ($this->wilayahFilter !== '' && ($row['wilayah'] ?? '') !== $this->wilayahFilter) {
                 return false;
             }
@@ -249,13 +250,16 @@ class StructureVersionsPage extends Component
                 return false;
             }
 
-            if ($term === '') {
+            if (! $hasSearch) {
                 return true;
             }
 
-            $haystack = $row['unit'].' '.($row['wilayah'] ?? '').' '.$row['jabatan'].' '.implode(' ', array_column($row['holders'], 'nama'));
-
-            return str_contains(mb_strtolower($haystack), $term);
+            return SearchTerms::matchesAll($this->search, [
+                $row['unit'],
+                $row['wilayah'] ?? '',
+                $row['jabatan'],
+                ...array_column($row['holders'], 'nama'),
+            ]);
         })->values();
     }
 
@@ -291,7 +295,7 @@ class StructureVersionsPage extends Component
 
     public function hasActiveFilters(): bool
     {
-        return $this->search !== '' || $this->activeFilterValues() !== [];
+        return trim($this->search) !== '' || $this->activeFilterValues() !== [];
     }
 
     /** @return array<string, string> [properti => nilai] filter yang sedang aktif. */
@@ -348,7 +352,7 @@ class StructureVersionsPage extends Component
             'posisi_per' => $this->date,
             'nomor_sk' => $report['decree']->sk_number,
             'jumlah_baris' => $rows->count(),
-            'pencarian' => $this->search !== '' ? $this->search : null,
+            'pencarian' => trim($this->search) !== '' ? trim($this->search) : null,
         ]);
 
         $export = new FormasiExport('Versi Struktur', ['NO', 'UNIT KERJA', 'WILAYAH', 'STATUS UNIT', 'JABATAN', 'RM BAND', 'BIDANG', 'KUOTA', 'TERISI', 'PEMANGKU'], $rows, auth()->user());
@@ -411,6 +415,6 @@ class StructureVersionsPage extends Component
 
     private function normaliseSearch(): void
     {
-        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
+        $this->search = mb_substr($this->search, 0, self::SEARCH_MAX_LENGTH);
     }
 }

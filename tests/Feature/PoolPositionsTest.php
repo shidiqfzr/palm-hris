@@ -276,9 +276,17 @@ class PoolPositionsTest extends TestCase
 
     public function test_unknown_view_and_oversized_search_are_discarded(): void
     {
+        $advisor = $this->pool('Advisor RM-2');
+        $this->open($advisor);
+
+        $this->screen()
+            ->set('search', 'Advisor ')
+            ->assertSet('search', 'Advisor ')
+            ->assertSee('Advisor RM-2');
+
         $this->screen()
             ->set('view', 'grid')->assertSet('view', 'jabatan')
-            ->set('search', '  '.str_repeat('a', 150).'  ')->assertSet('search', str_repeat('a', 100));
+            ->set('search', str_repeat('a', 150))->assertSet('search', str_repeat('a', 100));
     }
 
     public function test_the_screen_uses_business_wording_only(): void
