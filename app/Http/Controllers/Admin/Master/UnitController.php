@@ -20,6 +20,7 @@ class UnitController extends Controller
      */
     public function store(Request $request, MasterFormasiService $service)
     {
+        $this->authorizeStructure();
         $validated = $request->validate([
             'nama' => 'required|string|max:255|unique:units,nama',
             'kode' => 'nullable|string|max:50',
@@ -53,12 +54,14 @@ class UnitController extends Controller
      */
     public function update(Request $request, Unit $unit, MasterFormasiService $service)
     {
+        $this->authorizeStructure();
         $validated = $request->validate([
             'nama' => 'required|string|max:255|unique:units,nama,'.$unit->id,
             'kode' => 'nullable|string|max:50',
             'wilayah' => 'required|string|max:255',
             'urutan' => 'nullable|integer',
             'is_active' => 'nullable|boolean',
+            'operational_status' => 'nullable|string|in:'.implode(',', array_keys(Unit::OPERATIONAL_STATUS_LABELS)),
             'reason' => 'nullable|string|max:1000',
         ], [
             'nama.unique' => 'Nama unit kerja ini sudah digunakan oleh unit lain.',
@@ -70,6 +73,9 @@ class UnitController extends Controller
             DB::transaction(function () use ($service, $unit, $validated, $active, $request): void {
                 $service->updateUnit($unit, Arr::only($validated, ['nama', 'kode', 'wilayah', 'urutan']), $validated['reason'] ?? null, $request->user());
                 $service->setUnitActive($unit->refresh(), $active, $validated['reason'] ?? null, $request->user());
+                if ($active && isset($validated['operational_status'])) {
+                    $service->setUnitOperationalStatus($unit->refresh(), $validated['operational_status'], $validated['reason'] ?? null, $request->user());
+                }
             });
         } catch (FormasiRuleViolationException $e) {
             return $this->formasiViolation($request, $e);
@@ -84,6 +90,7 @@ class UnitController extends Controller
      */
     public function toggleStatus(Request $request, Unit $unit, MasterFormasiService $service)
     {
+        $this->authorizeStructure();
         $activate = ! $unit->is_active;
 
         try {
@@ -99,10 +106,34 @@ class UnitController extends Controller
     }
 
     /**
+     * Update unit operational status (Beroperasi vs Non-Operasional / Pemeliharaan Aset).
+     */
+    public function updateOperationalStatus(Request $request, Unit $unit, MasterFormasiService $service)
+    {
+        $this->authorizeStructure();
+        $validated = $request->validate([
+            'operational_status' => 'required|string|in:'.implode(',', array_keys(Unit::OPERATIONAL_STATUS_LABELS)),
+            'reason' => 'nullable|string|max:1000',
+        ]);
+
+        try {
+            $service->setUnitOperationalStatus($unit, $validated['operational_status'], $validated['reason'] ?? null, $request->user());
+        } catch (FormasiRuleViolationException $e) {
+            return $this->formasiViolation($request, $e);
+        }
+
+        $label = Unit::OPERATIONAL_STATUS_LABELS[$validated['operational_status']];
+
+        return redirect()->back()
+            ->with('success', "Status operasional Unit Kerja '{$unit->nama}' berhasil diubah menjadi {$label}.");
+    }
+
+    /**
      * Remove unit from database (hanya bila tidak dipakai karyawan, formasi jabatan, atau riwayat jabatan).
      */
     public function destroy(Request $request, Unit $unit, MasterFormasiService $service)
     {
+        $this->authorizeStructure();
         $nama = $unit->nama;
 
         try {

@@ -12,11 +12,18 @@
     dan dicatat pada riwayat perubahan.
     <x-admin.confirm-delete-modal title="Hapus Pelatihan" noun="pelatihan" reason />
 --}}
-@props(['title' => 'Hapus Data', 'noun' => 'data', 'consequence' => 'Tindakan ini tidak dapat dibatalkan.', 'reason' => false])
+@props([
+    'title' => 'Hapus Data',
+    'noun' => 'data',
+    'consequence' => 'Tindakan ini tidak dapat dibatalkan.',
+    'reason' => false,
+    'event' => 'confirm-delete',
+    'idPrefix' => 'confirm-delete',
+])
 
 <div x-data="{ open: false, action: '', name: '', reason: '' }"
-    @confirm-delete.window="action = $event.detail.action; name = $event.detail.name; reason = ''; open = true">
-    <x-admin.modal tone="danger" title-id="confirm-delete-title" :title="$title" icon="fas fa-triangle-exclamation" form method="DELETE" ::action="action">
+    x-on:{{ $event }}.window="action = $event.detail.action; name = $event.detail.name; reason = ''; open = true">
+    <x-admin.modal tone="danger" :title-id="$idPrefix.'-title'" :title="$title" icon="fas fa-triangle-exclamation" form method="DELETE" ::action="action">
         <p class="text-sm text-surface-600 leading-relaxed">
             Apakah Anda yakin ingin menghapus {{ $noun }} <strong class="text-surface-900 font-semibold" x-text="name"></strong>?
         </p>
@@ -24,7 +31,7 @@
             <i class="fas fa-circle-exclamation mr-1" aria-hidden="true"></i> {{ $consequence }}
         </p>
         @if ($reason)
-            <x-admin.form.reason-field id="confirm-delete-reason" name="alasan" x-model="reason" />
+            <x-admin.form.reason-field :id="$idPrefix.'-reason'" name="alasan" x-model="reason" />
         @endif
         <x-slot:footer>
             <x-admin.button variant="danger" type="submit" icon="fas fa-trash-alt" once>Ya, Hapus</x-admin.button>

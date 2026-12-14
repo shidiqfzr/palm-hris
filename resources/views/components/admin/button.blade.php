@@ -12,7 +12,7 @@
     Varian danger wajib didahului modal konfirmasi.
 --}}
 @props([
-    'variant' => 'primary', // primary, secondary, soft, ghost, danger
+    'variant' => 'primary', // primary, secondary, soft, soft-warning, soft-danger, ghost, danger
     'size' => 'md', // sm, md, lg
     'type' => 'button', // button, submit, reset
     'icon' => null,
@@ -37,6 +37,9 @@
         'soft' => 'bg-primary-50 hover:bg-primary-100 active:bg-primary-200 text-primary-700 border border-transparent focus-visible:ring-primary-500 disabled:opacity-60',
         'ghost' => 'hover:bg-surface-100 active:bg-surface-200 text-surface-600 border border-transparent focus-visible:ring-primary-500 disabled:opacity-60',
         'danger' => 'bg-danger hover:bg-danger-700 active:bg-danger-800 text-white shadow-xs focus-visible:ring-danger border border-transparent disabled:opacity-60',
+        // Aksi tindak lanjut serasi di dalam callout semantik (warning/danger) dengan kontras AA
+        'soft-warning' => 'bg-warning-100 hover:bg-warning-200 active:bg-warning-200 text-warning-800 border border-warning-200 focus-visible:ring-warning-700 disabled:opacity-60',
+        'soft-danger' => 'bg-danger-100 hover:bg-danger-200 active:bg-danger-200 text-danger-800 border border-danger-200 focus-visible:ring-danger disabled:opacity-60',
     ][$variant] ?? 'bg-primary-600 hover:bg-primary-700 text-white';
 
     $iconSize = $size === 'sm' ? 'text-[11px] leading-none shrink-0 translate-y-px' : 'text-xs leading-none shrink-0 translate-y-px';

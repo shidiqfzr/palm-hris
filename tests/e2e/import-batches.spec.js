@@ -47,7 +47,7 @@ test('detail: metadata, KPI tidak terpotong, dan KPI nol dibuat netral', async (
 
     const summary = page.locator('#result-title').locator('xpath=ancestor::section[1]');
     await expect(summary.getByText(/384\s*baris dalam berkas/)).toBeVisible();
-    await expect(summary.getByText('Admin User')).toBeVisible();
+    await expect(summary.getByText('Rina Wijaya')).toBeVisible();
 
     for (const text of ['Baru', 'Diperbarui', 'Tetap', 'Dilewati', 'Ditambahkan', 'Atribut disesuaikan', 'Sudah mutakhir', 'Tidak diproses']) {
         const label = summary.getByText(text, { exact: true }).first();
@@ -126,7 +126,7 @@ test('pengajuan admin lain: penyetuju melihat kegagalan berkas dan alasan penola
 
     await expect(page.getByRole('alert').filter({ hasText: 'Berkas pengajuan tidak ditemukan' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Setujui & Simpan Data/ })).toHaveCount(0);
-    await expect(timelineOf(page).getByText('Menunggu persetujuan admin lain')).toBeVisible();
+    await expect(timelineOf(page).getByText('Menunggu persetujuan Pejabat Penyetuju SDM')).toBeVisible();
 
     await page.getByRole('button', { name: 'Tolak Pengajuan' }).click();
     const dialog = page.getByRole('dialog', { name: 'Tolak pengajuan impor ini?' });

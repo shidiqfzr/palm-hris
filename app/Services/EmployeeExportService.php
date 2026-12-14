@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exports\EmployeesExport;
+use App\Models\MasterAuditLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -29,15 +30,30 @@ class EmployeeExportService
         $ipAddress = ($requestOrFilters instanceof Request) ? $requestOrFilters->ip() : request()->ip();
         $userAgent = ($requestOrFilters instanceof Request) ? $requestOrFilters->userAgent() : request()->userAgent();
 
+        $activeFilters = array_filter($filters);
+
         Log::info('HRIS Export Data Karyawan dieksekusi', [
             'user_id' => $currentUser?->id,
             'user_name' => $currentUser?->name ?? 'System',
             'ip_address' => $ipAddress,
             'user_agent' => $userAgent,
-            'filters' => array_filter($filters),
+            'filters' => $activeFilters,
             'record_count' => $recordCount,
             'timestamp' => now()->toIso8601String(),
         ]);
+
+        MasterAuditLog::record(
+            $currentUser,
+            'employee.exported',
+            'employee',
+            null,
+            'Ekspor Data Karyawan',
+            null,
+            [
+                'jumlah_baris' => $recordCount,
+                'filter' => $activeFilters !== [] ? array_keys($activeFilters) : [],
+            ],
+        );
 
         $filename = $this->generateFilename();
 
@@ -52,15 +68,19 @@ class EmployeeExportService
         $allowed = [
             'search',
             'jabatan',
+            'bidang',
             'level',
             'rm_level',
             'unit_kerja',
+            'golongan',
             'status_penugasan',
             'status_khusus',
             'status_kepegawaian',
             'tahun_masuk',
             'bulan_masuk',
             'niks',
+            'sort',
+            'direction',
         ];
 
         if ($requestOrFilters instanceof Request) {

@@ -12,7 +12,7 @@
     Nama karyawan menjadi tautan ke profil (tab baru) bila NIK ada dan karyawan masih terdaftar.
 
     employees: daftar array dengan kunci nama, nik (hanya untuk tautan profil), status_karyawan, jabatan, unit_kerja,
-    golongan, tanggal_mbt, tanggal_pensiun, tanggal_penempatan, terdaftar. Kunci yang tidak ada tidak dirender.
+    golongan, tanggal_pensiun, tanggal_penempatan, terdaftar. Kunci yang tidak ada tidak dirender.
     show-nik=false (bawaan) menyembunyikan NIK sebagai teks (UU PDP, SECURITY.md); tautan profil tetap memakai NIK.
     Pencarian di panel berjalan lokal (Alpine) atas data yang sudah dimuat, tanpa request.
 --}}
@@ -23,6 +23,7 @@
     'employees' => [],
     'count' => null,
     'showNik' => false,
+    'maskNik' => false,
     'showPlacement' => false,
     'hideList' => false,
     'emptyText' => 'Tidak ada personil pada sel ini',
@@ -31,7 +32,11 @@
 ])
 
 @php
-    $searchPlaceholder ??= $showNik ? 'Cari nama, NIK, atau jabatan di panel...' : 'Cari nama atau golongan di panel...';
+    $searchPlaceholder ??= match (true) {
+        $showNik && ! $maskNik => 'Cari nama, NIK, atau jabatan di panel...',
+        $maskNik => 'Cari nama, jabatan, atau unit di panel...',
+        default => 'Cari nama atau golongan di panel...',
+    };
 @endphp
 
 <div class="fixed inset-0 z-50 overflow-hidden" aria-labelledby="{{ $titleId }}" role="dialog" aria-modal="true"
@@ -124,7 +129,7 @@
                                             </h4>
                                             <p class="text-[11px] font-mono text-surface-500 truncate">
                                                 @if ($showNik)
-                                                    NIK: {{ $emp['nik'] }}<span class="text-surface-300" aria-hidden="true"> • </span>
+                                                    NIK: {{ $maskNik ? \App\Support\NikMasker::mask((string) $emp['nik']) : $emp['nik'] }}<span class="text-surface-300" aria-hidden="true"> • </span>
                                                 @endif
                                                 <span class="font-medium text-primary-700">{{ $emp['status_karyawan'] ?? '—' }}</span>
                                             </p>
@@ -139,7 +144,7 @@
 
                                 @php
                                     $hasRole = isset($emp['jabatan']) || isset($emp['unit_kerja']);
-                                    $hasDates = isset($emp['tanggal_mbt']) || isset($emp['tanggal_pensiun']);
+                                    $hasDates = isset($emp['tanggal_pensiun']);
                                 @endphp
                                 @if ($hasRole || $hasDates || ($showPlacement && isset($emp['tanggal_penempatan'])))
                                     <div class="mt-2.5 pt-2.5 border-t border-surface-100 text-[11px] space-y-1">
@@ -149,9 +154,6 @@
                                                     <i class="fas fa-briefcase text-surface-400 text-[10px] w-3 shrink-0" aria-hidden="true"></i>
                                                     <span class="truncate">{{ $emp['jabatan'] ?? '—' }}</span>
                                                 </p>
-                                                @isset($emp['tanggal_mbt'])
-                                                    <p class="shrink-0 text-surface-500">MBT <span class="font-semibold text-surface-800 tabular-nums">{{ $emp['tanggal_mbt'] }}</span></p>
-                                                @endisset
                                             </div>
                                             <div class="flex items-center justify-between gap-4">
                                                 <p class="flex items-center gap-1.5 min-w-0 text-surface-500">
@@ -163,13 +165,10 @@
                                                 @endisset
                                             </div>
                                         @elseif ($hasDates)
-                                            {{-- Tanpa jabatan/unit (mis. Master Formasi): tanggal berbagi satu baris. --}}
+                                            {{-- Tanpa jabatan/unit (mis. Master Formasi): tanggal pensiun tampil pada satu baris. --}}
                                             <div class="flex items-center justify-between gap-4 text-surface-500">
-                                                @isset($emp['tanggal_mbt'])
-                                                    <p><i class="fas fa-calendar-day text-warning-700 text-[10px] w-3" aria-hidden="true"></i> MBT <span class="font-semibold text-surface-800 tabular-nums">{{ $emp['tanggal_mbt'] }}</span></p>
-                                                @endisset
                                                 @isset($emp['tanggal_pensiun'])
-                                                    <p>Pensiun <span class="font-semibold text-surface-800 tabular-nums">{{ $emp['tanggal_pensiun'] }}</span></p>
+                                                    <p><i class="fas fa-calendar-day text-warning-700 text-[10px] w-3" aria-hidden="true"></i> Pensiun <span class="font-semibold text-surface-800 tabular-nums">{{ $emp['tanggal_pensiun'] }}</span></p>
                                                 @endisset
                                             </div>
                                         @endif

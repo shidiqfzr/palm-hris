@@ -2,25 +2,28 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
 use App\Models\User;
+use App\Support\SpreadsheetCell;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithProperties;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
-use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 
 /**
  * Ekspor rincian personil satu sel matriks MPP ke Excel. Memuat NIK dan nama (UU PDP No. 27/2022).
  */
-class MppPersonnelExport implements FromArray, WithColumnFormatting, WithEvents, WithHeadings, WithProperties, WithTitle
+class MppPersonnelExport extends DefaultValueBinder implements FromArray, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithProperties, WithTitle
 {
+    use BuildsConfidentialWorkbook;
+
     /**
      * @param  array<int, array<string, mixed>>  $employees  Baris rincian personil dari drilldown MPP.
      * @param  string  $cellLabel  Mis. "RM-1 TAN — Realisasi per Nov 2026".
@@ -31,6 +34,15 @@ class MppPersonnelExport implements FromArray, WithColumnFormatting, WithEvents,
         private readonly ?User $user = null,
     ) {}
 
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        if ($this->bindTextColumns($cell, $value, ['B'])) {
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
+
     public function title(): string
     {
         return 'Rincian Personil';
@@ -38,25 +50,18 @@ class MppPersonnelExport implements FromArray, WithColumnFormatting, WithEvents,
 
     public function properties(): array
     {
-        $userName = $this->user?->name ?? 'Administrator HRIS';
-        $userNik = $this->user?->nik ?? 'ADMIN';
-
-        return [
-            'creator' => "{$userName} ({$userNik})",
-            'lastModifiedBy' => 'PTPN IV Regional V HRIS System',
-            'title' => 'Rincian Personil MPP — '.$this->cellLabel,
-            'description' => 'Dokumen Rahasia Data Karyawan diekspor sesuai UU PDP No. 27/2022',
-            'subject' => 'Man Power Planning',
-            'keywords' => 'ptpn4, hris, mpp, personil, confidential',
-            'category' => 'HR Confidential Document',
-            'manager' => 'Bagian SDM & TI PTPN IV Regional V',
-            'company' => 'PT Perkebunan Nusantara IV (Persero) Regional V',
-        ];
+        return $this->confidentialPropertiesArray(
+            title: 'Rincian Personil MPP — '.$this->cellLabel,
+            subject: 'Man Power Planning',
+            user: $this->user,
+            description: 'Dokumen Sangat Rahasia Data Karyawan diekspor sesuai UU PDP No. 27/2022',
+            keywords: 'ptpn4, hris, mpp, personil, confidential',
+        );
     }
 
     public function headings(): array
     {
-        return ['No.', 'NIK', 'NAMA LENGKAP', 'JABATAN', 'UNIT KERJA', 'GOLONGAN', 'TANGGAL PENEMPATAN KARPIM', 'TANGGAL MBT', 'TANGGAL PENSIUN', 'STATUS'];
+        return ['No.', 'NIK', 'NAMA LENGKAP', 'JABATAN', 'UNIT KERJA', 'GOLONGAN', 'TANGGAL PENEMPATAN KARPIM', 'TANGGAL PENSIUN', 'STATUS'];
     }
 
     public function array(): array
@@ -65,15 +70,14 @@ class MppPersonnelExport implements FromArray, WithColumnFormatting, WithEvents,
         foreach (array_values($this->employees) as $i => $emp) {
             $rows[] = [
                 $i + 1,
-                $this->clean($emp['nik'] ?? ''),
-                $this->clean($emp['nama'] ?? ''),
-                $this->clean($emp['jabatan'] ?? ''),
-                $this->clean($emp['unit_kerja'] ?? ''),
-                $this->clean($emp['golongan'] ?? '—'),
-                $this->clean($emp['tanggal_penempatan'] ?? '—'),
-                $this->clean($emp['tanggal_mbt'] ?? ''),
-                $this->clean($emp['tanggal_pensiun'] ?? ''),
-                $this->clean($emp['status_karyawan'] ?? ''),
+                SpreadsheetCell::neutralise($emp['nik'] ?? ''),
+                SpreadsheetCell::neutralise($emp['nama'] ?? ''),
+                SpreadsheetCell::neutralise($emp['jabatan'] ?? ''),
+                SpreadsheetCell::neutralise($emp['unit_kerja'] ?? ''),
+                SpreadsheetCell::neutralise($emp['golongan'] ?? '—'),
+                SpreadsheetCell::neutralise($emp['tanggal_penempatan'] ?? '—'),
+                SpreadsheetCell::neutralise($emp['tanggal_pensiun'] ?? ''),
+                SpreadsheetCell::neutralise($emp['status_karyawan'] ?? ''),
             ];
         }
 
@@ -83,52 +87,24 @@ class MppPersonnelExport implements FromArray, WithColumnFormatting, WithEvents,
     /** NIK tetap teks agar leading zero tidak hilang. */
     public function columnFormats(): array
     {
-        return ['B' => NumberFormat::FORMAT_TEXT];
-    }
-
-    /** Cegah formula injection pada sel yang berasal dari data karyawan. */
-    private function clean(mixed $value): string
-    {
-        $str = (string) ($value ?? '');
-
-        return $str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'".$str : $str;
+        return [
+            'B' => NumberFormat::FORMAT_TEXT,
+        ];
     }
 
     public function registerEvents(): array
     {
         return [
-            AfterSheet::class => function (AfterSheet $event) {
+            AfterSheet::class => function (AfterSheet $event): void {
                 $sheet = $event->sheet->getDelegate();
+                $highestRow = max(1, $sheet->getHighestRow());
 
-                $sheet->freezePane('A2');
-                $sheet->getRowDimension(1)->setRowHeight(28);
-                $sheet->getStyle('A1:J1')->applyFromArray([
-                    'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1B5330']],
-                    'alignment' => [
-                        'horizontal' => Alignment::HORIZONTAL_CENTER,
-                        'vertical' => Alignment::VERTICAL_CENTER,
-                        'wrapText' => true,
-                    ],
-                    'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
-                ]);
-                foreach (range('A', 'J') as $col) {
-                    $sheet->getColumnDimension($col)->setAutoSize(true);
-                }
-                $sheet->setAutoFilter('A1:J1');
+                $this->stylePrimaryHeaderRow($sheet, 'A1:I1', true, self::REPORT_HEADER_BG, 32);
+                $sheet->setAutoFilter("A1:I{$highestRow}");
+                $this->autoSizeColumnsWithFilterBuffer($sheet, $this->columnRange('A', 'I'));
 
-                $sheet->getPageSetup()
-                    ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
-                    ->setPaperSize(PageSetup::PAPERSIZE_A4)
-                    ->setFitToPage(true)
-                    ->setFitToWidth(1)
-                    ->setFitToHeight(0)
-                    ->setRowsToRepeatAtTopByStartAndEnd(1, 1);
-
-                $userName = $this->user?->name ?? 'Admin SDM';
-                $sheet->getHeaderFooter()
-                    ->setOddHeader('&L&8'.$this->cellLabel)
-                    ->setOddFooter('&L&8Dokumen Rahasia PT Perkebunan Nusantara IV Regional V - UU PDP No. 27/2022&R&8Diunduh oleh: '.$userName.' (&D &T) - Hal &P dari &N');
+                $sheet->freezePane('A2', 'A2');
+                $this->applyConfidentialFooter($sheet, $this->user, 1, $this->cellLabel);
             },
         ];
     }

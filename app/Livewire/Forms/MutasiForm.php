@@ -159,7 +159,7 @@ class MutasiForm extends Form
             }
 
             if (! $isSwapAllowed) {
-                $msg = $swapIncompatibilityMessage ?? 'Tukar jabatan tidak diperbolehkan antar eselon yang berbeda.';
+                $msg = $swapIncompatibilityMessage ?? 'Tukar jabatan tidak diperbolehkan antar RM Band yang berbeda.';
                 $this->addFormAndComponentError('swapConfirmed', $msg);
 
                 throw ValidationException::withMessages(['swapConfirmed' => [$msg]]);

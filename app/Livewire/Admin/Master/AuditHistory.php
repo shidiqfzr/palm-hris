@@ -7,6 +7,7 @@ use App\Models\MasterAuditLog;
 use App\Models\User;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -39,7 +40,7 @@ class AuditHistory extends Component
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 
     /**

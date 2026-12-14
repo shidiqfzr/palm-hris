@@ -11,7 +11,7 @@
     // The confirm action follows the screen's review mode: issue the SK, submit for approval, or approve
     $confirm = match ($mode) {
         'submit' => ['action' => 'submitForApproval', 'title' => 'Konfirmasi Pengajuan Usulan Mutasi Kolektif', 'label' => 'Ajukan untuk Persetujuan', 'busy' => 'Mengajukan Usulan...', 'icon' => 'fa-paper-plane',
-            'notice' => 'Usulan dikunci setelah diajukan. SK diterbitkan hanya setelah admin lain menyetujuinya; Anda dapat menarik usulan selama belum diputuskan.'],
+            'notice' => 'Usulan dikunci setelah diajukan. SK diterbitkan hanya setelah Pejabat Penyetuju SDM menyetujuinya; Anda dapat menarik usulan selama belum diputuskan.'],
         'approve' => ['action' => 'approveProposal', 'title' => 'Konfirmasi Persetujuan Usulan Mutasi Kolektif', 'label' => 'Setujui & Terbitkan SK Mutasi', 'busy' => 'Memproses Transaksi Rantai...', 'icon' => 'fa-check',
             'notice' => 'Data karyawan telah diperiksa ulang terhadap kondisi terkini. Setelah disetujui, seluruh data kepegawaian dan riwayat penugasan disahkan sekaligus.'],
         default => ['action' => 'submitChain', 'title' => 'Konfirmasi Eksekusi Mutasi Kolektif', 'label' => 'Konfirmasi & Terbitkan SK Mutasi', 'busy' => 'Memproses Transaksi Rantai...', 'icon' => 'fa-check',

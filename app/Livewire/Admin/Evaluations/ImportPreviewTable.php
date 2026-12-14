@@ -4,10 +4,12 @@ namespace App\Livewire\Admin\Evaluations;
 
 use App\Livewire\Concerns\WithCollectionTable;
 use App\Services\EvaluationImportService;
+use App\Support\HrisPermission;
 use App\Support\NikMasker;
 use App\Support\SearchTerms;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -49,7 +51,7 @@ class ImportPreviewTable extends Component
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(Gate::allows(HrisPermission::PENILAIAN_MANAGE), 403, 'Unauthorized.');
     }
 
     public function mount(): void

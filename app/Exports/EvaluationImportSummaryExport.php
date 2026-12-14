@@ -2,37 +2,45 @@
 
 namespace App\Exports;
 
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
+use App\Models\User;
+use App\Support\SpreadsheetCell;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EvaluationImportSummaryExport
 {
+    use BuildsConfidentialWorkbook;
+
     /**
      * @param  array<string, mixed>  $report
      */
     public function __construct(
         private readonly array $report,
         private readonly string $fileName = 'Laporan_Rekapitulasi_Impor_Penilaian.xlsx',
+        private readonly ?User $user = null,
     ) {}
 
     public function download(): StreamedResponse
     {
-        $spreadsheet = new Spreadsheet;
+        $spreadsheet = $this->createConfidentialSpreadsheet(
+            'Laporan Rekapitulasi Impor Penilaian & Asesmen',
+            'Rekapitulasi Hasil Impor Evaluasi Kinerja & Asesmen Kompetensi',
+            $this->user,
+        );
+
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Rekapitulasi Impor');
 
         $sheet->fromArray(['LAPORAN REKAPITULASI IMPOR DATA PENILAIAN & ASESMEN'], null, 'A1');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setRGB(self::REPORT_HEADER_BG);
 
         $summary = $this->report['summary'] ?? [];
         $rows = [
-            ['Nama Berkas', (string) ($this->report['file_name'] ?? '-')],
-            ['Format Terdeteksi', (string) ($summary['format_label'] ?? '-')],
-            ['Otorisator', (string) ($this->report['actor_name'] ?? '-')],
-            ['Waktu Eksekusi', (string) ($this->report['committed_at'] ?? '-')],
-            ['Sidik Jari Berkas (SHA-256)', (string) ($this->report['sha256'] ?? '-')],
+            ['Nama Berkas', SpreadsheetCell::neutralise((string) ($this->report['file_name'] ?? '-'))],
+            ['Format Terdeteksi', SpreadsheetCell::neutralise((string) ($summary['format_label'] ?? '-'))],
+            ['Otorisator', SpreadsheetCell::neutralise((string) ($this->report['actor_name'] ?? '-'))],
+            ['Waktu Eksekusi', SpreadsheetCell::neutralise((string) ($this->report['committed_at'] ?? '-'))],
+            ['Sidik Jari Berkas (SHA-256)', SpreadsheetCell::neutralise((string) ($this->report['sha256'] ?? '-'))],
             ['', ''],
             ['Ringkasan Hasil', 'Jumlah'],
             ['Evaluasi Tahunan Baru', (int) ($summary['evaluations_create'] ?? 0)],
@@ -45,55 +53,42 @@ class EvaluationImportSummaryExport
         ];
 
         $sheet->fromArray($rows, null, 'A3');
-        $sheet->getStyle('A9:B9')->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-            'fill' => [
-                'fillType' => Fill::FILL_SOLID,
-                'startColor' => ['rgb' => '2F8250'],
-            ],
-        ]);
+        $this->stylePrimaryHeaderRow($sheet, 'A9:B9', true, self::REPORT_HEADER_BG, 24);
 
         foreach (['A', 'B'] as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
+
+        $this->applyConfidentialFooter($sheet, $this->user, null);
 
         $errors = $this->report['errors'] ?? [];
         if ($errors !== []) {
             $errSheet = $spreadsheet->createSheet();
             $errSheet->setTitle('Baris Terkendala');
             $errSheet->fromArray(['Baris', 'NIK', 'Nama', 'Penyebab Kendala'], null, 'A1');
-            $errSheet->getStyle('A1:D1')->applyFromArray([
-                'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-                'fill' => [
-                    'fillType' => Fill::FILL_SOLID,
-                    'startColor' => ['rgb' => 'B91C1C'],
-                ],
-            ]);
+            $this->styleErrorHeaderRow($errSheet, 'A1:D1', 32);
+
             $r = 2;
             foreach ($errors as $err) {
                 $reasons = is_array($err['errors'] ?? null)
                     ? implode('; ', $err['errors'])
                     : (string) ($err['reason'] ?? '-');
-                $errSheet->fromArray([
-                    (string) ($err['row'] ?? '-'),
-                    (string) ($err['nik'] ?? '-'),
-                    (string) ($err['nama'] ?? '-'),
-                    $reasons,
-                ], null, 'A'.$r);
+
+                $errSheet->setCellValue('A'.$r, SpreadsheetCell::neutralise((string) ($err['row'] ?? '-')));
+                $this->writeTextCell($errSheet, 'B'.$r, SpreadsheetCell::neutralise((string) ($err['nik'] ?? '-')));
+                $errSheet->setCellValue('C'.$r, SpreadsheetCell::neutralise((string) ($err['nama'] ?? '-')));
+                $errSheet->setCellValue('D'.$r, SpreadsheetCell::neutralise($reasons));
                 $r++;
             }
-            foreach (range('A', 'D') as $col) {
-                $errSheet->getColumnDimension($col)->setAutoSize(true);
-            }
+
+            $highestRow = max(1, $r - 1);
+            $errSheet->setAutoFilter("A1:D{$highestRow}");
+            $this->autoSizeColumnsWithFilterBuffer($errSheet, $this->columnRange('A', 'D'));
+
+            $errSheet->freezePane('A2', 'A2');
+            $this->applyConfidentialFooter($errSheet, $this->user, 1);
         }
 
-        $spreadsheet->setActiveSheetIndex(0);
-
-        return response()->streamDownload(function () use ($spreadsheet): void {
-            $writer = new Xlsx($spreadsheet);
-            $writer->save('php://output');
-        }, $this->fileName, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ]);
+        return $this->streamWorkbook($spreadsheet, $this->fileName);
     }
 }

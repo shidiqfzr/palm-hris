@@ -30,7 +30,7 @@ class EvaluationControllerTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->employee = Employee::factory()->create([
             'nama' => "Siti O'Brien & Putra",
             'jabatan' => 'Asisten Afdeling I',
@@ -206,14 +206,52 @@ class EvaluationControllerTest extends TestCase
         $this->actingAs($this->admin);
         $year = 2018;
 
+        $sampleScoresByCategory = [
+            'High Potential' => ['skor_smkbk_9box' => 92.0, 'skor_cli_9box' => 90.0],
+            'Promotable' => ['skor_smkbk_9box' => 78.0, 'skor_cli_9box' => 88.0],
+            'Solid Contributor' => ['skor_smkbk_9box' => 90.0, 'skor_cli_9box' => 62.0],
+            'Sleeping Tiger' => ['skor_smkbk_9box' => 60.0, 'skor_cli_9box' => 88.0],
+            'Unfit' => ['skor_smkbk_9box' => 58.0, 'skor_cli_9box' => 60.0],
+        ];
+
         foreach (array_keys(Evaluation::BOX_CATEGORIES) as $category) {
+            $scores = $sampleScoresByCategory[$category];
             $this->post(route('admin.evaluations.store'), $this->payload([
                 'tahun' => $year++,
+                'skor_smkbk_9box' => $scores['skor_smkbk_9box'],
+                'skor_cli_9box' => $scores['skor_cli_9box'],
                 'kategori_9box' => $category,
             ]))->assertSessionHasNoErrors();
         }
 
         $this->assertDatabaseCount('evaluations', count(Evaluation::BOX_CATEGORIES));
+    }
+
+    public function test_store_enforces_na_rule_and_cli_calculator_formula(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Menolak kategori manual bila skor CLI kosong
+        $this->post(route('admin.evaluations.store'), $this->payload([
+            'skor_cli_9box' => null,
+            'kategori_9box' => 'High Potential',
+        ]))->assertSessionHasErrors('kategori_9box');
+
+        // Menyimpan dengan sub-komponen CLI menghitung otomatis skor CLI & kategori 9-Box
+        $this->post(route('admin.evaluations.store'), [
+            'employee_nik' => $this->employee->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 90.0,
+            'cli_inti' => 80.0,
+            'cli_kepemimpinan' => 90.0,
+            'cli_manajerial' => 70.0,
+            'cli_spesifik' => 100.0,
+        ])->assertSessionHasNoErrors();
+
+        $saved = Evaluation::firstOrFail();
+        $this->assertEquals(86.0, (float) $saved->skor_cli_9box);
+        $this->assertSame('High Potential', $saved->kategori_9box);
     }
 
     public function test_stored_box_values_satisfy_the_mutation_rule_for_good_evaluations(): void
@@ -224,10 +262,7 @@ class EvaluationControllerTest extends TestCase
 
         $this->assertSame([
             'High Potential',
-            'Promotable 1',
-            'Promotable 2',
-            'Promotable 3',
-            'Promotable 4',
+            'Promotable',
             'Solid Contributor',
         ], $good);
     }
@@ -355,5 +390,28 @@ class EvaluationControllerTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.evaluations.edit', $evaluation))->assertForbidden();
         $this->actingAs($this->admin)->put(route('admin.evaluations.update', $evaluation), $this->payload())->assertForbidden();
         $this->actingAs($this->admin)->delete(route('admin.evaluations.destroy', $evaluation), ['alasan' => 'Alasan lengkap penghapusan'])->assertForbidden();
+    }
+
+    public function test_store_requires_at_least_one_substantive_evaluation_indicator(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('admin.evaluations.store'), [
+                'employee_nik' => $this->employee->nik,
+                'tahun' => 2025,
+                'sistem_kinerja' => 'APMS',
+            ])
+            ->assertSessionHasErrors('skor_smkbk_9box');
+
+        $this->assertDatabaseCount('evaluations', 0);
+    }
+
+    public function test_create_with_preselected_employee_renders_derived_bidang_without_blade_service(): void
+    {
+        $html = $this->actingAs($this->admin)
+            ->get(route('admin.evaluations.create', $this->employee->nik))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/<input[^>]*id="bidang_display"[^>]*value="TAN"/s', $html);
     }
 }

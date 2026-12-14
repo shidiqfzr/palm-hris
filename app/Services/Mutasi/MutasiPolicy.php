@@ -34,6 +34,7 @@ final class MutasiPolicy
 
     public const GOOD_EVALUATION_BOXES = [
         'High Potential',
+        'Promotable',
         'Promotable 1',
         'Promotable 2',
         'Promotable 3',

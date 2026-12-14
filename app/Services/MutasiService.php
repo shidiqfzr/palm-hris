@@ -97,9 +97,9 @@ class MutasiService
 
             // ── Swap (target occupied) ────────────────────────────────
             $occupant = $this->resolveSwapOccupant($employee, $analysis, $request);
-            $this->doSwap($employee, $occupant, $request);
+            $batchId = $this->doSwap($employee, $occupant, $request);
 
-            return $this->mutasiResult('swap', $employee, $request, $occupant->nama);
+            return $this->mutasiResult('swap', $employee, $request, $occupant->nama, $batchId);
         });
     }
 
@@ -165,14 +165,14 @@ class MutasiService
 
         if ($empARm !== $empBRm) {
             throw new MutasiRuleViolationException(
-                "Tukar jabatan (Swap) hanya diperbolehkan untuk tingkat eselon/RM yang setara (Lateral Swap). Karyawan {$employee->nama} ({$empARm}) tidak setara dengan {$occupant->nama} ({$empBRm}). Gunakan alur mutasi ke formasi kosong."
+                "Tukar jabatan (Swap) hanya diperbolehkan untuk RM Band yang setara (Lateral Swap). Karyawan {$employee->nama} ({$empARm}) tidak setara dengan {$occupant->nama} ({$empBRm}). Gunakan alur mutasi ke formasi kosong."
             );
         }
 
         return $occupant;
     }
 
-    private function mutasiResult(string $type, Employee $employee, MutasiRequest $request, ?string $displaced = null): array
+    private function mutasiResult(string $type, Employee $employee, MutasiRequest $request, ?string $displaced = null, ?string $batchId = null): array
     {
         return [
             'type' => $type,
@@ -180,6 +180,7 @@ class MutasiService
             'to_jabatan' => $request->targetJabatan,
             'to_unit' => $request->targetUnitKerja,
             'displaced' => $displaced,
+            'batch_id' => $batchId,
             'is_scheduled' => $request->isFuture(),
             'tmt_awal' => $request->tmtAwal,
         ];
@@ -323,7 +324,7 @@ class MutasiService
      * Creates ZERO net vacancies — both old histories close and two new ones open simultaneously.
      * Both legs share one batch_id so scheduled activation & cancellation always act on the pair.
      */
-    private function doSwap(Employee $empA, Employee $empB, MutasiRequest $request): void
+    private function doSwap(Employee $empA, Employee $empB, MutasiRequest $request): string
     {
         // Snapshot both positions BEFORE touching anything
         $posA = $this->snapshotPosition($empA);
@@ -378,6 +379,8 @@ class MutasiService
             'batch_id' => $batchId,
             'chain_order' => 2,
         ]);
+
+        return $batchId;
     }
 
     private function snapshotPosition(Employee $employee): array

@@ -29,7 +29,7 @@ class TrainingTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
 
         $this->employee = Employee::factory()->create();
         $this->other = Employee::factory()->create();
@@ -224,6 +224,16 @@ class TrainingTableTest extends TestCase
 
         Livewire::test(TrainingTable::class, ['employeeId' => $this->employee->nik])
             ->assertForbidden();
+
+        $training = Training::where('judul', 'Pelatihan 07')->firstOrFail();
+        $this->actingAs(User::factory()->create(['role' => 'kabag_sdm']));
+
+        Livewire::test(TrainingTable::class, ['employeeId' => $this->employee->nik])
+            ->assertOk()
+            ->assertDontSee('Hapus Pelatihan')
+            ->set('deleteReason', 'Permintaan pelepasan peserta uji coba')
+            ->call('detachTraining', $training->id)
+            ->assertForbidden();
     }
 
     public function test_certificate_link_uses_authorized_stream_route(): void
@@ -298,5 +308,52 @@ class TrainingTableTest extends TestCase
         $this->assertStringContainsString('Belum Ada', $html);
         $this->assertStringContainsString('bg-surface-100 text-surface-600 border border-surface-200 text-[11px]', $html);
         $this->assertStringNotContainsString('bg-warning-50 text-warning-800', $html);
+    }
+
+    public function test_effective_days_and_participant_override_govern_individual_jpl_and_summary(): void
+    {
+        $service = app(TrainingService::class);
+        $freshEmployee = Employee::factory()->create();
+
+        // Program dengan jendela akses 10 hari tetapi hari belajar efektif = 1 hari x 2 jam = 2 JPL
+        $elearning = $this->makeTraining([
+            'judul' => 'PALMS : Business Strategy & Execution',
+            'jenis' => 'Soft Competency',
+            'metode' => 'Online',
+            'tanggal_mulai' => now()->format('Y-m-d'),
+            'tanggal_akhir' => now()->addDays(9)->format('Y-m-d'),
+            'jumlah_hari' => 1,
+            'jam_belajar_per_hari' => 2,
+        ]);
+        $elearning->employees()->attach($freshEmployee->nik);
+        $service->recalculateManHours($elearning);
+
+        $this->assertSame(1, $elearning->effective_days);
+        $this->assertSame(2, $elearning->individual_jpl);
+        $this->assertSame(2, (int) $elearning->fresh()->jumlah_man_hours);
+
+        // Pelatihan kedua dengan override durasi khusus peserta (3 hari x 6 jam = 18 JPL)
+        $custom = $this->makeTraining([
+            'judul' => 'Workshop Lapangan',
+            'tanggal_mulai' => now()->subDays(5)->format('Y-m-d'),
+            'tanggal_akhir' => now()->subDays(1)->format('Y-m-d'),
+            'jam_belajar_per_hari' => 8,
+        ]);
+        $custom->employees()->attach($freshEmployee->nik, [
+            'jumlah_hari' => 3,
+            'jam_belajar_per_hari' => 6,
+        ]);
+        $service->recalculateManHours($custom);
+
+        $summary = $service->employeeLearningSummary($freshEmployee);
+        $this->assertSame(2, $summary['total_trainings']);
+        $this->assertSame(20, $summary['total_man_hours']);
+        $this->assertSame(20, $summary['year_man_hours']);
+
+        // Tabel profil karyawan menampilkan JPL per peserta (18 jam) bukan bawaan program (40 jam)
+        $component = Livewire::test(TrainingTable::class, ['employeeId' => $freshEmployee->nik])
+            ->assertSeeInOrder(['Workshop Lapangan', '18', 'jam']);
+        $plain = preg_replace('/\s+/', ' ', strip_tags($component->html())) ?? '';
+        $this->assertDoesNotMatchRegularExpression('/\b40\s+jam\b/', $plain);
     }
 }

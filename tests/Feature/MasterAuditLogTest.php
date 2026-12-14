@@ -21,7 +21,7 @@ class MasterAuditLogTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     private function log(): MasterAuditLog
@@ -61,7 +61,7 @@ class MasterAuditLogTest extends TestCase
 
     public function test_history_filters_by_entity_type_user_and_date_range(): void
     {
-        $other = User::factory()->create(['role' => 'admin', 'name' => 'Admin Lain']);
+        $other = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Admin Lain']);
         MasterAuditLog::record($this->admin, 'seat.added', 'seat', 1, 'Unit A — Seat Satu');
         MasterAuditLog::record($this->admin, 'unit.created', 'unit', 2, 'Unit Baru Dua');
         MasterAuditLog::record($other, 'position.created', 'position', 3, 'Jabatan Tiga');
@@ -236,7 +236,7 @@ class MasterAuditLogTest extends TestCase
 
     public function test_history_keeps_its_url_keys(): void
     {
-        $other = User::factory()->create(['role' => 'admin', 'name' => 'Admin Lain']);
+        $other = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Admin Lain']);
 
         foreach (range(1, 55) as $i) {
             MasterAuditLog::record($this->admin, 'seat.added', 'seat', $i, sprintf('Seat Nomor %02d', $i));

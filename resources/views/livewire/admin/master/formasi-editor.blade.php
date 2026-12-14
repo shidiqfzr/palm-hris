@@ -3,8 +3,8 @@
 @endphp
 <div class="space-y-6">
     @if ($notice)
-        <div role="status" class="flex items-start gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
-            <i class="fas fa-circle-check mt-0.5" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
+            <i class="fas fa-circle-check shrink-0" aria-hidden="true"></i>
             <span>{{ $notice }}</span>
         </div>
     @endif
@@ -18,6 +18,16 @@
             $pagedSeats = $this->pagedSeats;
             $overQuota = $seats->where('over_quota', true)->count();
         @endphp
+
+        @if ($unit->isNonOperational())
+            <div role="status" class="flex items-baseline gap-2.5 p-4 bg-warning-50 text-warning-900 border border-warning-200 rounded-xl shadow-xs text-sm">
+                <i class="fas fa-shield-halved shrink-0 text-warning-700" aria-hidden="true"></i>
+                <div>
+                    <p class="font-semibold">Unit Kerja Non-Operasional (Pemeliharaan Aset)</p>
+                    <p class="text-xs text-warning-800">Unit ini tidak beroperasi secara komersial, namun tetap aktif secara administratif agar karyawan penanggung jawab pemeliharaan unit dan aset tetap terkelola pada formasi dan modul Mutasi.</p>
+                </div>
+            </div>
+        @endif
 
         <!-- Ringkasan -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
@@ -36,7 +46,7 @@
 
         <!-- Formasi jabatan: judul, pencarian, filter, dan tabel dalam satu kartu (pola yang sama dengan daftar unit dan modul Karyawan) -->
         <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden">
-            <div wire:loading.delay wire:target="seatQuery,rmFilter,bidangFilter,seatStatusFilter,toggleOverQuotaFilter,toggleVacantFilter,resetSeatFilters,sortBy" class="w-full h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
+            <div wire:loading.delay wire:target="seatQuery,rmFilter,bidangFilter,seatStatusFilter,toggleOverQuotaFilter,toggleVacantFilter,resetSeatFilters,sortBy" class="w-full h-1 bg-primary-600 motion-safe:animate-pulse"></div>
             {{-- Shared toolbar and header; Tambah Jabatan and Ekspor Excel sit in the header with the list they act on. --}}
             <x-admin.table.toolbar
                 table-id="formasi-seats"
@@ -137,8 +147,8 @@
         @endphp
         @php $unregistered = $this->unregisteredEmployeeUnits @endphp
         @if ($unregistered->isNotEmpty())
-            <div role="status" class="flex items-start gap-2.5 p-4 bg-warning-50 text-warning-800 border border-warning-200 rounded-xl shadow-xs text-sm">
-                <i class="fas fa-triangle-exclamation mt-0.5" aria-hidden="true"></i>
+            <div role="status" class="flex items-baseline gap-2.5 p-4 bg-warning-50 text-warning-800 border border-warning-200 rounded-xl shadow-xs text-sm">
+                <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>
                 <div class="space-y-1">
                     <p class="font-semibold">{{ number_format($unregistered->sum('total')) }} karyawan tercatat pada {{ $unregistered->count() }} unit kerja yang belum terdaftar di Master Unit, sehingga tidak terhitung pada kolom Terisi.</p>
                     <p class="text-xs">
@@ -151,7 +161,7 @@
 
         <!-- Ringkasan lintas unit -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
-            <x-admin.kpi-card title="Unit Kerja" :value="$stats['units']" subtitle="Unit terdaftar" icon="fas fa-building" theme="teal" />
+            <x-admin.kpi-card title="Unit Kerja" :value="$stats['units']" :subtitle="$stats['non_operational'] > 0 ? $stats['non_operational'].' unit non-operasional' : 'Unit terdaftar'" icon="fas fa-building" theme="teal" />
             <x-admin.kpi-card title="Formasi Jabatan" :value="$stats['seats']" :subtitle="'Total kuota '.number_format((int) $stats['kuota'], 0, ',', '.')" icon="fas fa-briefcase" theme="primary" />
             <x-admin.kpi-card title="Terisi" :value="$stats['filled']" :badge="$stats['kuota'] > 0 ? round($stats['filled'] / $stats['kuota'] * 100).'%' : null" :subtitle="$stats['over'].' formasi melebihi kuota'" icon="fas fa-user-check" theme="primary" />
             <x-admin.kpi-card title="Formasi Kosong" :value="$stats['vacant_formasi']" :subtitle="$stats['vacant'].' kuota kosong'" icon="fas fa-user-clock" :theme="$stats['vacant'] > 0 ? 'warning' : 'neutral'" :href="route('admin.master.sebaran.index', ['status' => 'kosong'])" />
@@ -159,7 +169,7 @@
 
         <!-- Daftar unit: pencarian, filter, dan tabel dalam satu kartu (pola yang sama dengan modul Karyawan) -->
         <div class="bg-white rounded-2xl border border-surface-200 shadow-xs overflow-hidden">
-            <div wire:loading.delay wire:target="unitQuery,wilayahFilter,statusFilter,resetUnitFilters,sortBy" class="w-full h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
+            <div wire:loading.delay wire:target="unitQuery,wilayahFilter,statusFilter,resetUnitFilters,sortBy" class="w-full h-1 bg-primary-600 motion-safe:animate-pulse"></div>
             {{-- Shared toolbar and header; Ekspor Excel sits in the header like every other table (exportFormasi). --}}
             <x-admin.table.toolbar
                 table-id="formasi-units"
@@ -190,9 +200,11 @@
                             <tr class="hover:bg-surface-50/75 transition" wire:key="overview-{{ $row->id }}">
                                 <td class="py-3 px-4 font-semibold text-surface-900">
                                     <a href="{{ route('admin.master.formasi.show', $row->id) }}" wire:navigate class="hover:text-primary-700 transition">{{ $row->nama }}</a>
-                                    @unless ($row->is_active)
+                                    @if (! $row->is_active)
                                         <span class="ml-1 inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold bg-surface-100 text-surface-600">Nonaktif</span>
-                                    @endunless
+                                    @elseif ($row->operational_status === \App\Models\Unit::OPERATIONAL_NON_OPERATIONAL)
+                                        <span class="ml-1 inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold bg-warning-50 text-warning-800 border border-warning-200">Non-Operasional</span>
+                                    @endif
                                 </td>
                                 <td class="py-3 px-4 text-surface-600">{{ $row->wilayah }}</td>
                                 <td class="py-3 px-4 font-mono tabular-nums">{{ $row->seats }}</td>
@@ -216,6 +228,9 @@
                                     <x-admin.row-menu :label="'unit '.$row->nama">
                                         <x-admin.master.menu-item icon="fas fa-sitemap" :href="route('admin.master.formasi.show', $row->id)">Kelola Formasi</x-admin.master.menu-item>
                                         <x-admin.master.menu-item icon="fas fa-pencil-alt" :action="$dialogs->editUnit($unitModel)">Ubah Unit</x-admin.master.menu-item>
+                                        @if ($row->is_active)
+                                            <x-admin.master.menu-item icon="fas fa-shield-halved" :action="$dialogs->toggleOperationalStatus($unitModel)">{{ $row->operational_status === \App\Models\Unit::OPERATIONAL_NON_OPERATIONAL ? 'Aktifkan Operasional' : 'Tetapkan Non-Operasional' }}</x-admin.master.menu-item>
+                                        @endif
                                         <x-admin.master.menu-item :icon="$row->is_active ? 'fas fa-ban' : 'fas fa-circle-check'" :action="$dialogs->toggleUnit($unitModel)">{{ $row->is_active ? 'Nonaktifkan Unit' : 'Aktifkan Unit' }}</x-admin.master.menu-item>
                                         <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated :action="$dialogs->deleteUnit($unitModel)">Hapus Unit</x-admin.master.menu-item>
                                     </x-admin.row-menu>

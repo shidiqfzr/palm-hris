@@ -21,6 +21,7 @@
     'id' => 'fileUpload_' . uniqid(),
     'multiple' => false,
     'required' => false,
+    'onChange' => null,
 ])
 
 @php
@@ -42,7 +43,7 @@
         </label>
     @endif
 
-    <div class="{{ isset($action) ? 'flex flex-col sm:flex-row sm:items-stretch gap-3' : '' }}" @if ($name) x-data="{ localFileName: '' }" @endif>
+    <div class="{{ isset($action) ? 'flex flex-col sm:flex-row sm:items-stretch gap-3' : '' }}" @if ($name) x-data="{ localFileName: '' }" @clear-file-upload.window="if ($event.detail === '{{ $id }}') localFileName = ''" @endif>
     <div class="relative w-full {{ isset($action) ? 'sm:flex-1 min-w-0' : '' }}">
         {{-- Ikon Kiri Statis: Posisi absolut inset-y-0 left-0 pl-3.5 persis 1:1 dengan input standar --}}
         <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500 z-10">
@@ -87,7 +88,7 @@
                 <i class="fas fa-arrow-up-from-bracket text-xs text-surface-500" aria-hidden="true"></i>
                 <span>{{ $hasFile ? $changeButtonText : $buttonText }}</span>
                 @if ($name)
-                    <input type="file" name="{{ $name }}" accept="{{ $accept }}" id="{{ $id }}" class="sr-only" @if ($multiple) multiple @endif @if ($required) required @endif x-on:change="localFileName = $event.target.files[0]?.name || ''">
+                    <input type="file" name="{{ $name }}" accept="{{ $accept }}" id="{{ $id }}" class="sr-only" @if ($multiple) multiple @endif @if ($required) required @endif x-on:change="localFileName = $event.target.files[0]?.name || ''{{ $onChange ? '; '.$onChange : '' }}">
                 @else
                     <input type="file" wire:model="{{ $wireModel }}" accept="{{ $accept }}" id="{{ $id }}" class="sr-only" @if ($multiple) multiple @endif>
                 @endif

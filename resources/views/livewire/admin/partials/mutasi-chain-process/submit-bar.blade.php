@@ -50,11 +50,11 @@
             };
         @endphp
         <div class="bg-white/95 backdrop-blur-md rounded-2xl border border-surface-200 shadow-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div class="flex items-center gap-3 text-xs text-surface-600">
-                <div class="w-8 h-8 rounded-lg bg-surface-100 flex items-center justify-center font-bold text-surface-700">
+            <div class="flex items-center gap-3 text-xs text-surface-600 min-w-0 flex-1">
+                <div class="w-8 h-8 rounded-lg bg-surface-100 flex items-center justify-center font-bold text-surface-700 shrink-0">
                     <i class="fas {{ $locked ? 'fa-lock' : 'fa-layer-group' }} text-xs" aria-hidden="true"></i>
                 </div>
-                <div>
+                <div class="min-w-0">
                     <span class="font-bold text-surface-900">{{ count($nodes) }} Karyawan</span> {{ $proposal ? 'dalam usulan SK mutasi kolektif.' : 'dalam antrean SK mutasi kolektif.' }}
                     {{-- Ringkasan kendala (DESIGN.md §7.2): sama dengan Mutasi Tunggal - jumlah lebih dulu bila lebih dari satu, lalu rincian --}}
                     <div aria-live="polite" aria-atomic="true">
@@ -69,7 +69,7 @@
                         @elseif (count($issues) === 1)
                             <p class="text-xs text-warning-800 font-medium">{{ $issues[0] }}</p>
                         @elseif ($mode === 'submit')
-                            <p class="text-[11px] text-surface-500">SK diterbitkan setelah disetujui admin lain. Simpan draf untuk melanjutkan nanti.</p>
+                            <p class="text-[11px] text-surface-500">SK diterbitkan setelah disetujui Pejabat Penyetuju SDM. Simpan draf untuk melanjutkan nanti.</p>
                         @elseif ($mode === 'approve')
                             <p class="text-[11px] text-surface-500">Persetujuan langsung menerbitkan SK; seluruh perpindahan disimpan sekaligus.</p>
                         @elseif ($locked)
@@ -81,17 +81,14 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-end gap-2.5">
-                <a href="{{ route('admin.mutasi.index', $proposal ? ['tab' => 'usulan'] : []) }}"
-                    class="px-4 py-2.5 rounded-xl border border-surface-200 text-surface-700 text-xs sm:text-sm font-semibold hover:bg-surface-50 transition cursor-pointer">
-                    {{ $proposal ? 'Kembali' : 'Batal' }}
-                </a>
+            <div class="flex flex-wrap sm:flex-nowrap items-center justify-end gap-2.5 shrink-0">
+                <x-admin.button href="{{ route('admin.mutasi.index', $proposal ? ['tab' => 'usulan'] : []) }}" variant="secondary" class="min-h-11 whitespace-nowrap">{{ $proposal ? 'Kembali' : 'Batal' }}</x-admin.button>
 
                 @if ($canDiscard)
                     {{-- Konfirmasi dua langkah: draf yang belum pernah diajukan dihapus permanen --}}
                     <div x-data="{ confirming: false }" class="inline-flex items-center gap-1.5">
                         <button type="button" x-show="!confirming" @click="confirming = true"
-                            class="px-3 py-2.5 rounded-xl text-danger hover:bg-danger-50 text-xs sm:text-sm font-semibold transition cursor-pointer">
+                            class="px-3 py-2.5 rounded-xl text-danger hover:bg-danger-50 text-xs sm:text-sm font-semibold transition cursor-pointer min-h-11 whitespace-nowrap">
                             Hapus Draf
                         </button>
                         <span x-show="confirming" x-cloak class="inline-flex items-center gap-1.5" role="group" aria-label="Konfirmasi hapus draf">
@@ -105,38 +102,23 @@
                 @endif
 
                 @if ($canWithdraw)
-                    <button type="button" wire:click="withdrawProposal" wire:loading.attr="disabled" wire:target="withdrawProposal"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-surface-300 text-surface-800 text-xs sm:text-sm font-semibold hover:bg-surface-50 transition cursor-pointer disabled:opacity-60">
-                        <i class="fas fa-rotate-left text-xs" aria-hidden="true"></i> Tarik Usulan
-                    </button>
+                    <x-admin.button wire:click="withdrawProposal" variant="secondary" icon="fas fa-rotate-left" target="withdrawProposal" class="min-h-11 whitespace-nowrap">Tarik Usulan</x-admin.button>
                 @endif
 
                 @unless ($locked)
-                    <button type="button" wire:click="saveDraft" wire:loading.attr="disabled" wire:target="saveDraft, fileSk"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-primary-300 text-primary-800 bg-white hover:bg-primary-50 text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
-                        <i wire:loading.remove wire:target="saveDraft" class="fas fa-floppy-disk text-xs" aria-hidden="true"></i>
-                        <i wire:loading wire:target="saveDraft" class="fas fa-spinner fa-spin text-xs" aria-hidden="true"></i>
-                        <span>Simpan Draf</span>
-                    </button>
+                    <x-admin.button wire:click="saveDraft" :disabled="$this->hasSelfMutation" variant="secondary" icon="fas fa-floppy-disk" target="saveDraft, fileSk" class="min-h-11 whitespace-nowrap border-primary-300 text-primary-800 hover:bg-primary-50">Simpan Draf</x-admin.button>
                 @endunless
 
                 @if ($mode === 'approve')
-                    <button type="button" wire:click="openRejectModal"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-warning-300 text-warning-800 bg-white hover:bg-warning-50 text-xs sm:text-sm font-semibold transition cursor-pointer">
-                        <i class="fas fa-reply text-xs" aria-hidden="true"></i> Kembalikan
-                    </button>
+                    <x-admin.button wire:click="openRejectModal" variant="secondary" icon="fas fa-reply" target="openRejectModal" class="min-h-11 whitespace-nowrap border-warning-300 text-warning-800 hover:bg-warning-50">Kembalikan</x-admin.button>
                 @endif
 
                 @if ($mode !== 'none')
-                    <button type="button" wire:click="openReviewModal"
-                        wire:loading.attr="disabled"
-                        wire:target="openReviewModal, submitChain, submitForApproval, approveProposal"
-                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm hover:shadow active:scale-95 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
-                        <i wire:loading.remove wire:target="openReviewModal" class="fas fa-magnifying-glass-check text-xs" aria-hidden="true"></i>
-                        <i wire:loading wire:target="openReviewModal" class="fas fa-spinner fa-spin text-xs" aria-hidden="true"></i>
-                        <span wire:loading.remove wire:target="openReviewModal">{{ $primaryLabel }}</span>
-                        <span wire:loading wire:target="openReviewModal">Memeriksa Rantai Mutasi...</span>
-                    </button>
+                    <x-admin.button wire:click="openReviewModal"
+                        :disabled="$this->hasSelfMutation"
+                        icon="fas fa-clipboard-check"
+                        target="openReviewModal, submitChain, submitForApproval, approveProposal"
+                        class="min-h-11 whitespace-nowrap">{{ $primaryLabel }}</x-admin.button>
                 @endif
             </div>
         </div>

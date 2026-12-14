@@ -27,7 +27,7 @@ class FormasiEditorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->unit = Unit::create(['nama' => 'Kebun Editor Uji', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 1]);
     }
 
@@ -466,7 +466,6 @@ class FormasiEditorTest extends TestCase
             'golongan' => 'IVB/06',
             'status_karyawan' => 'Tetap (PKWTT)',
             'tanggal_pensiun' => '2030-02-01',
-            'tanggal_mbt' => '2029-02-01',
         ]);
 
         $html = $this->editor()->call('viewOccupants', $seatId)
@@ -475,7 +474,6 @@ class FormasiEditorTest extends TestCase
             ->assertSee('Bidang TAN')
             ->assertSee('IVB/06')
             ->assertSee('Tetap (PKWTT)')
-            ->assertSee('01 Feb 2029')
             ->assertSee('01 Feb 2030')
             ->assertDontSee('Lihat Profil')
             ->assertSee('Tutup Panel')
@@ -583,7 +581,7 @@ class FormasiEditorTest extends TestCase
             ->assertDontSee('Total Kuota')
             ->assertSee('1 formasi melebihi kuota');
 
-        $this->assertSame(['units' => 1, 'seats' => 1, 'kuota' => 1, 'filled' => 2, 'over' => 1, 'vacant' => 0, 'vacant_formasi' => 0], $component->instance()->overviewStats);
+        $this->assertSame(['units' => 1, 'non_operational' => 0, 'seats' => 1, 'kuota' => 1, 'filled' => 2, 'over' => 1, 'vacant' => 0, 'vacant_formasi' => 0], $component->instance()->overviewStats);
     }
 
     public function test_add_dialog_is_one_form_with_name_suggestions_and_no_separate_create_button(): void
@@ -861,5 +859,56 @@ class FormasiEditorTest extends TestCase
             ->assertOk()
             ->assertSee('Aksi Unit')
             ->assertDontSee('Setiap perubahan dicatat pada riwayat perubahan master');
+    }
+
+    public function test_non_operational_unit_filters_badges_banner_and_export_work_as_expected(): void
+    {
+        Excel::fake();
+        Excel::matchByRegex();
+
+        $nonOp = Unit::create([
+            'nama' => 'Proyek Pemeliharaan Aset',
+            'kode' => 'Proyek',
+            'wilayah' => 'Wilayah Kalimantan Selatan/Tengah',
+            'is_active' => true,
+            'operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL,
+            'urutan' => 5,
+        ]);
+        $closed = Unit::create([
+            'nama' => 'Kebun Ditutup Penuh',
+            'kode' => 'Kebun',
+            'wilayah' => 'Wilayah Kalimantan Timur',
+            'is_active' => false,
+            'operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL,
+            'urutan' => 6,
+        ]);
+
+        // Filter Non-Operasional hanya menampilkan unit aktif berstatus non_operasional.
+        Livewire::actingAs($this->admin)->test(FormasiEditor::class)
+            ->set('statusFilter', 'non_operational')
+            ->assertSee('Proyek Pemeliharaan Aset')
+            ->assertSee('Non-Operasional')
+            ->assertDontSee('Kebun Editor Uji')
+            ->assertDontSee('Kebun Ditutup Penuh')
+            ->call('exportFormasi');
+
+        Excel::assertDownloaded('/^Formasi_Unit_PTPN4_Reg5_\d{8}_\d{6}\.xlsx$/', function (FormasiExport $export) {
+            $this->assertSame(['Proyek Pemeliharaan Aset'], $export->collection()->pluck(1)->all());
+            $this->assertSame('Non-Operasional', $export->collection()->first()[3]);
+
+            return true;
+        });
+
+        // Filter Aktif (Beroperasi) tidak mencampurkan unit Non-Operasional maupun unit Nonaktif.
+        Livewire::actingAs($this->admin)->test(FormasiEditor::class)
+            ->set('statusFilter', 'active')
+            ->assertSee('Kebun Editor Uji')
+            ->assertDontSee('Proyek Pemeliharaan Aset')
+            ->assertDontSee($closed->nama);
+
+        // Layar detail unit Non-Operasional menampilkan banner penjelasan dan opsi aksi operasional.
+        Livewire::actingAs($this->admin)->test(FormasiEditor::class, ['unitId' => $nonOp->id])
+            ->assertSee('Unit Kerja Non-Operasional (Pemeliharaan Aset)')
+            ->assertSee('pemeliharaan unit dan aset');
     }
 }

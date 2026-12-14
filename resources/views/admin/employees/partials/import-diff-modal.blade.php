@@ -3,7 +3,7 @@
     <x-slot:heading>
         <span class="inline-flex items-center gap-2">
             <span>Inspeksi Perubahan Atribut</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-warning-100 text-warning-800 border border-warning-200">UPDATE</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-warning-100 text-warning-800 border border-warning-200">PERUBAHAN</span>
         </span>
     </x-slot:heading>
     <x-slot:subtitle>

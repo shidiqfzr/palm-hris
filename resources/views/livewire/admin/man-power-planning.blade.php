@@ -6,7 +6,7 @@
         <x-admin.kpi-card
             title="Standar Formasi Baku"
             :value="$stats['total_formasi']"
-            subtitle="Kursi Karpim dari master formasi"
+            subtitle="Formasi Karpim dari Master Formasi"
             icon="fas fa-sitemap"
             theme="info"
         />
@@ -23,7 +23,7 @@
         <x-admin.kpi-card
             title="Proyeksi Pensiun"
             :value="$stats['total_pensiun']"
-            subtitle="Kursi kosong sejak MBT · {{ $stats['pensiun_window_label'] }}"
+            subtitle="Kosong saat pensiun · {{ $stats['pensiun_window_label'] }}"
             icon="fas fa-user-clock"
             theme="warning"
         />
@@ -55,8 +55,8 @@
                 @foreach($period ? [] : $stats['supply_plan_provenance'] as $plan)
                     <p class="text-[11px] text-surface-500 mt-0.5 flex items-center gap-1.5">
                         <i class="fas fa-clock-rotate-left text-surface-400" aria-hidden="true"></i>
-                        @if($plan['by'])
-                            <span>Rencana pasokan {{ $plan['year'] }} diperbarui oleh {{ $plan['by'] }} · {{ $plan['at']->translatedFormat('d M Y H:i') }}</span>
+                        @if($plan['by'] && $plan['at_label'])
+                            <span>Rencana pasokan {{ $plan['year'] }} diperbarui oleh {{ $plan['by'] }} · {{ $plan['at_label'] }}</span>
                         @else
                             <span>Rencana pasokan {{ $plan['year'] }} tersimpan</span>
                         @endif
@@ -67,21 +67,23 @@
             <!-- Action Buttons Cluster -->
             <div class="flex items-center gap-2 shrink-0">
                 {{-- Kelola Rencana Pasokan (tidak untuk bulan berisi snapshot: angkanya sudah dibekukan) --}}
-                @unless($period)
+                @if($canManageMpp && ! $period)
                     <button type="button" wire:click="$dispatch('open-mpp-supply-plan-editor', { year: {{ $planningYear }}, month: {{ $asOfMonth }} })"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs font-semibold transition-all shadow-2xs">
                         <i class="fas fa-pen-to-square text-surface-400" aria-hidden="true"></i>
                         <span>Kelola Rencana Pasokan</span>
                     </button>
-                @endunless
+                @endif
 
                 <!-- Export Excel -->
-                <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300/80 bg-primary-50 text-primary-800 hover:bg-primary-100 hover:border-primary-400 text-xs font-semibold transition-all shadow-2xs disabled:opacity-60 disabled:cursor-wait">
-                    <i class="fas fa-file-excel text-primary-700" wire:loading.remove wire:target="exportExcel" aria-hidden="true"></i>
-                    <i class="fas fa-spinner fa-spin text-primary-700" wire:loading wire:target="exportExcel" aria-hidden="true"></i>
-                    <span>Ekspor Excel</span>
-                </button>
+                @if($canExportMpp)
+                    <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300/80 bg-primary-50 text-primary-800 hover:bg-primary-100 hover:border-primary-400 text-xs font-semibold transition-all shadow-2xs disabled:opacity-60 disabled:cursor-wait">
+                        <i class="fas fa-file-excel text-primary-700" wire:loading.remove wire:target="exportExcel" aria-hidden="true"></i>
+                        <i class="fas fa-spinner fa-spin text-primary-700" wire:loading wire:target="exportExcel" aria-hidden="true"></i>
+                        <span>Ekspor Excel</span>
+                    </button>
+                @endif
             </div>
         </div>
 
@@ -154,6 +156,8 @@
             'periodStamps' => $periodStamps,
             'periodAction' => $periodAction,
             'periodError' => $periodError,
+            'canManageMpp' => $canManageMpp,
+            'canApproveMpp' => $canApproveMpp,
         ])
 
         @if($stats['supply_plan_missing'] && ! $period)
@@ -166,10 +170,12 @@
                         @endforeach
                     </span>
                 </p>
-                <button type="button" wire:click="$dispatch('open-mpp-supply-plan-editor', { year: {{ $stats['supply_plan_missing_years'][0] }}{{ $stats['supply_plan_missing_years'][0] === $planningYear ? ', month: '.$asOfMonth : '' }} })"
-                    class="self-start sm:self-auto font-semibold underline underline-offset-2 hover:text-warning-900">
-                    Isi rencana pasokan
-                </button>
+                @if($canManageMpp)
+                    <button type="button" wire:click="$dispatch('open-mpp-supply-plan-editor', { year: {{ $stats['supply_plan_missing_years'][0] }}{{ $stats['supply_plan_missing_years'][0] === $planningYear ? ', month: '.$asOfMonth : '' }} })"
+                        class="self-start sm:self-auto font-semibold underline underline-offset-2 hover:text-warning-900">
+                        Isi rencana pasokan
+                    </button>
+                @endif
             </div>
         @endif
 
@@ -178,10 +184,10 @@
                 <!-- Level 1 Header: Groups -->
                 <thead>
                     <tr class="border-b border-surface-200 select-none">
-                        <th scope="col" rowspan="2" class="w-12 px-3 py-3 text-center font-bold text-surface-700 bg-surface-100 border-r border-surface-200">
+                        <th scope="col" rowspan="2" class="sticky left-0 z-20 w-12 min-w-[3rem] px-3 py-3 text-center font-bold text-surface-700 bg-surface-100 border-r border-surface-200">
                             No.
                         </th>
-                        <th scope="col" rowspan="2" class="min-w-[200px] px-4 py-3 text-center font-bold text-surface-800 bg-surface-100 border-r border-surface-200">
+                        <th scope="col" rowspan="2" class="sticky left-12 z-20 min-w-[200px] px-4 py-3 text-center font-bold text-surface-800 bg-surface-100 border-r border-surface-200">
                             URAIAN INDIKATOR
                         </th>
 
@@ -243,15 +249,22 @@
                                 'supply' => 'bg-earth-50/20',
                                 default => 'hover:bg-surface-50/70'
                             };
+                            $stickyBg = match($row['highlight']) {
+                                'formasi' => 'bg-primary-50',
+                                'realisasi' => 'bg-info-50',
+                                'kebutuhan' => 'bg-warning-50',
+                                'supply' => 'bg-earth-50',
+                                default => 'bg-white group-hover:bg-surface-50',
+                            };
                         @endphp
                         <tr class="{{ $rowHighlight }} transition duration-150 group">
                             <!-- Column 1: No -->
-                            <td class="px-3 py-2.5 text-center font-mono text-surface-500 border-r border-surface-200">
+                            <td class="sticky left-0 z-10 {{ $stickyBg }} w-12 min-w-[3rem] px-3 py-2.5 text-center font-mono text-surface-500 border-r border-surface-200">
                                 {{ $row['no'] }}
                             </td>
 
                             <!-- Column 2: Indicator Label -->
-                            <td class="px-4 py-2.5 text-left text-surface-800 border-r border-surface-200">
+                            <td class="sticky left-12 z-10 {{ $stickyBg }} px-4 py-2.5 text-left text-surface-800 border-r border-surface-200">
                                 <span class="{{ $row['highlight'] === 'kebutuhan' ? 'text-surface-900 font-bold' : '' }}">
                                     {{ $row['label'] }}
                                 </span>
@@ -314,7 +327,7 @@
         <div id="mpp-legend" class="px-5 py-4 bg-surface-50 border-t border-surface-200 grid grid-cols-1 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.5fr)] gap-x-8 gap-y-4 text-xs text-surface-700">
             <!-- Legend 1: label colors follow DESIGN.md §5.2 (RM-1 orange, RM-2 sky, RM-3 purple) -->
             <section aria-labelledby="legend-rm" class="space-y-1">
-                <h3 id="legend-rm" class="font-semibold text-surface-900">Tingkat golongan jabatan (RM)</h3>
+                <h3 id="legend-rm" class="font-semibold text-surface-900">RM Band</h3>
                 <ul class="space-y-0.5 leading-snug">
                     @foreach (['RM-1' => 'text-orange-800', 'RM-2' => 'text-sky-800', 'RM-3' => 'text-purple-800'] as $rm => $tone)
                         <li><strong class="{{ $tone }}">{{ $rm }}:</strong> {{ $rmBands[$rm]['positions'] }}</li>
@@ -339,7 +352,7 @@
                 <p class="leading-relaxed">
                     <span class="font-semibold text-surface-900">Kebutuhan = (Formasi − Realisasi + Pensiun) − Sisa Pasokan (CKP + Scouting + RBB)</span>.
                     Angka bertanda minus (<span class="text-primary-700 font-bold">–</span>) menandakan kondisi <strong>surplus pasokan talenta</strong> di atas batas kebutuhan minimal.
-                    Realisasi dihitung pada akhir bulan <strong>Posisi per</strong>; kursi dihitung kosong sejak <strong>Masa Bebas Tugas (MBT)</strong>, satu tahun sebelum tanggal pensiun.
+                    Realisasi dihitung pada akhir bulan <strong>Posisi per</strong>; formasi dihitung kosong sejak <strong>tanggal pensiun</strong> (Batas Usia Pensiun 56 tahun).
                     Sisa pasokan = rencana tahun berjalan dikurangi karyawan jalur tersebut yang sudah masuk hingga tanggal posisi.
                 </p>
             </section>
@@ -355,6 +368,7 @@
             :employees="$drilldownEmployees"
             :count="in_array($drilldownMode, ['people', 'supply'], true) ? count($drilldownEmployees) : null"
             :show-nik="true"
+            :mask-nik="true"
             :show-placement="$drilldownMode === 'supply'"
             :hide-list="$drilldownMode === 'formula'">
             <x-slot:badges>
@@ -425,7 +439,7 @@
                 @endif
             </x-slot:header>
 
-            @if(in_array($drilldownMode, ['people', 'supply'], true) && ! empty($drilldownEmployees))
+            @if($canExportMpp && in_array($drilldownMode, ['people', 'supply'], true) && ! empty($drilldownEmployees))
                 <x-slot:footer>
                     <button type="button" wire:click="exportDrilldownExcel" wire:loading.attr="disabled" wire:target="exportDrilldownExcel"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300 bg-white hover:bg-primary-50 text-primary-800 text-xs font-semibold transition shadow-2xs disabled:opacity-60 disabled:cursor-wait"
@@ -440,8 +454,8 @@
     @endif
 
     {{-- Laci editor rencana pasokan (dibuka dari tombol Kelola Rencana Pasokan) --}}
-    @unless($period)
+    @if($canManageMpp && ! $period)
         <livewire:admin.mpp-supply-plan-editor />
-    @endunless
+    @endif
 
 </div>

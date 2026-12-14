@@ -59,6 +59,8 @@ class FormasiCatalog
         $seats = DB::table('position_unit')
             ->join('positions', 'positions.id', '=', 'position_unit.position_id')
             ->join('units', 'units.id', '=', 'position_unit.unit_id')
+            ->where('units.is_active', true)
+            ->where('positions.is_active', true)
             ->get([
                 'units.nama as unit',
                 'positions.nama as jabatan',

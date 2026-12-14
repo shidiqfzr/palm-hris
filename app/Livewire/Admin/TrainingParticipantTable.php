@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Locked;
@@ -24,16 +25,12 @@ class TrainingParticipantTable extends Component
     #[Locked]
     public int $trainingId;
 
-    /** Level filter value; not synced to the URL because the table is embedded in another page. */
+    /** Strata filter value; not synced to the URL because the table is embedded in another page. */
     public string $level = '';
 
-    /**
-     * Admin-only screen: route middleware is not re-applied to Livewire update requests, so refuse
-     * non-admins on every request.
-     */
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 
     public function mount(int $trainingId): void
@@ -41,10 +38,6 @@ class TrainingParticipantTable extends Component
         $this->trainingId = $trainingId;
     }
 
-    /**
-     * Employees attached to the training. The pivot (certificate) is read through a constrained
-     * `trainings` eager load, so the main query only touches the employees table and no column collides.
-     */
     protected function baseQuery(): Builder
     {
         return Employee::query()
@@ -60,22 +53,29 @@ class TrainingParticipantTable extends Component
     protected function columns(): array
     {
         return [
-            // One visible column shows both the NIK and the name.
             Column::make('pegawai', 'Karyawan')->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['nik', 'nama'], $term)),
-            Column::make('jabatan', 'Jabatan')->searchable(),
-            Column::make('unit_kerja', 'Unit')->searchable(),
-            Column::make('level', 'Level')->sortable(),
+            Column::make('jabatan', 'Jabatan & Unit')->searchable(function (Builder $q, string $term): Builder {
+                return $q->where(function (Builder $nested) use ($term): void {
+                    QueryPipeline::whereLikeAny($nested, ['jabatan', 'unit_kerja'], $term);
+                    $nested->orWhereHas('trainings', function (Builder $tq) use ($term): void {
+                        $tq->whereKey($this->trainingId);
+                        QueryPipeline::whereLikeAny($tq, ['employee_training.jabatan', 'employee_training.unit_kerja'], $term);
+                    });
+                });
+            }),
+            Column::make('level', 'Strata & RM Band')->sortable(),
+            Column::make('durasi_biaya', 'Durasi & Biaya'),
             Column::make('sertifikat', 'Sertifikat'),
-            Column::make('aksi', 'Aksi')->align('center'),
+            Column::make('aksi', 'Aksi')->align('right'),
         ];
     }
 
     protected function filters(): array
     {
         return [
-            Filter::select('level', 'Level', ['Karpim' => 'Karpim', 'Karpel' => 'Karpel'])
+            Filter::select('level', 'Strata', ['Karpim' => 'Karpim', 'Karpel' => 'Karpel'])
                 ->icon('fas fa-layer-group')
-                ->allLabel('Semua Level')
+                ->allLabel('Semua Strata')
                 ->apply(fn (Builder $query, string $value) => $query->where($query->qualifyColumn('level'), $value)),
         ];
     }

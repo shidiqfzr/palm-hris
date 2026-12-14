@@ -48,7 +48,7 @@ class ImportAuditRecorder
 
         return EmployeeImportLog::create($result + [
             'user_id' => $user?->id,
-            'user_name' => $user?->name ?? 'System Administrator',
+            'user_name' => $user?->name ?? 'Pengelola SDM',
             'user_email' => $user?->email,
             'ip_address' => $ip,
             'user_agent' => $userAgent,

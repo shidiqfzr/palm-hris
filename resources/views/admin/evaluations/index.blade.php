@@ -2,7 +2,7 @@
 
 @section('content')
     @php
-        $activeTab = request('tab') === 'asesmen' ? 'asesmen' : 'evaluasi';
+        $activeTab = in_array(request('tab'), ['asesmen', 'rekap', 'suksesi'], true) ? request('tab') : 'evaluasi';
     @endphp
 
     <div class="space-y-6" x-data="{
@@ -10,10 +10,23 @@
         setTab(next) {
             this.tab = next;
             const url = new URL(window.location);
-            if (next === 'asesmen') {
-                url.searchParams.set('tab', 'asesmen');
-            } else {
+            if (next === 'evaluasi') {
                 url.searchParams.delete('tab');
+            } else {
+                url.searchParams.set('tab', next);
+            }
+            if (next !== 'rekap') {
+                url.searchParams.delete('recap_year');
+                url.searchParams.delete('recap_view');
+            }
+            if (next !== 'suksesi') {
+                url.searchParams.delete('suksesi_tgl');
+                url.searchParams.delete('suksesi_bidang');
+                url.searchParams.delete('suksesi_jalur');
+                url.searchParams.delete('suksesi_status');
+                url.searchParams.delete('suksesi_9box');
+                url.searchParams.delete('suksesi_asesmen');
+                url.searchParams.delete('suksesi_page');
             }
             history.replaceState(null, '', url);
         },
@@ -21,7 +34,7 @@
             const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
             if (! keys.includes(event.key)) return;
             event.preventDefault();
-            const order = ['evaluasi', 'asesmen'];
+            const order = ['evaluasi', 'asesmen', 'rekap', 'suksesi'];
             let idx = order.indexOf(this.tab);
             if (event.key === 'Home') idx = 0;
             else if (event.key === 'End') idx = order.length - 1;
@@ -38,26 +51,9 @@
             :breadcrumbs="['Core HR', 'Penilaian']"
         >
             @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
-                <a href="{{ route('admin.evaluations.import') }}"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs sm:text-sm font-semibold transition shadow-xs cursor-pointer">
-                    <i class="fas fa-file-arrow-up text-primary-600 text-xs" aria-hidden="true"></i>
-                    <span>Impor Excel</span>
-                </a>
-
-                <a href="{{ route('admin.evaluations.create') }}"
-                    x-show="tab === 'evaluasi'"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm hover:shadow">
-                    <i class="fas fa-plus text-xs" aria-hidden="true"></i>
-                    <span>Tambah Evaluasi</span>
-                </a>
-
-                <a href="{{ route('admin.assessments.create') }}"
-                    x-show="tab === 'asesmen'"
-                    x-cloak
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm hover:shadow">
-                    <i class="fas fa-plus text-xs" aria-hidden="true"></i>
-                    <span>Tambah Asesmen</span>
-                </a>
+                <x-admin.button href="{{ route('admin.evaluations.import') }}" variant="secondary" icon="fas fa-file-arrow-up text-primary-600">Impor Excel</x-admin.button>
+                <x-admin.button href="{{ route('admin.evaluations.create') }}" variant="primary" icon="fas fa-plus" x-show="tab === 'evaluasi'">Tambah Evaluasi</x-admin.button>
+                <x-admin.button href="{{ route('admin.assessments.create') }}" variant="primary" icon="fas fa-plus" x-show="tab === 'asesmen'" x-cloak>Tambah Asesmen</x-admin.button>
             @endcan
         </x-admin.module-header>
 
@@ -77,7 +73,7 @@
                     :class="tab === 'evaluasi'
                         ? 'border-primary-600 text-primary-900 font-bold'
                         : 'border-transparent text-surface-500 hover:text-surface-800 hover:border-surface-300 font-medium'"
-                    class="group inline-flex items-center gap-2 py-3 px-1 border-b-2 text-xs sm:text-sm transition whitespace-nowrap cursor-pointer"
+                    class="group inline-flex items-center gap-2 py-3 px-1 border-b-2 text-xs sm:text-sm transition whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                 >
                     <i class="fas fa-chart-line text-xs" :class="tab === 'evaluasi' ? 'text-primary-600' : 'text-surface-400 group-hover:text-surface-600'" aria-hidden="true"></i>
                     <span>Evaluasi Kinerja &amp; 9-Box</span>
@@ -98,7 +94,7 @@
                     :class="tab === 'asesmen'
                         ? 'border-primary-600 text-primary-900 font-bold'
                         : 'border-transparent text-surface-500 hover:text-surface-800 hover:border-surface-300 font-medium'"
-                    class="group inline-flex items-center gap-2 py-3 px-1 border-b-2 text-xs sm:text-sm transition whitespace-nowrap cursor-pointer"
+                    class="group inline-flex items-center gap-2 py-3 px-1 border-b-2 text-xs sm:text-sm transition whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                 >
                     <i class="fas fa-certificate text-xs" :class="tab === 'asesmen' ? 'text-primary-600' : 'text-surface-400 group-hover:text-surface-600'" aria-hidden="true"></i>
                     <span>Riwayat Asesmen</span>
@@ -106,6 +102,40 @@
                         class="px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums transition">
                         {{ $assessmentCount ?? 0 }}
                     </span>
+                </button>
+
+                <button
+                    type="button"
+                    id="tab-rekap"
+                    role="tab"
+                    aria-controls="panel-rekap"
+                    :aria-selected="(tab === 'rekap').toString()"
+                    :tabindex="tab === 'rekap' ? 0 : -1"
+                    @click="setTab('rekap')"
+                    :class="tab === 'rekap'
+                        ? 'border-primary-600 text-primary-900 font-bold'
+                        : 'border-transparent text-surface-500 hover:text-surface-800 hover:border-surface-300 font-medium'"
+                    class="group inline-flex items-center gap-2 py-3 px-1 border-b-2 text-xs sm:text-sm transition whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                >
+                    <i class="fas fa-table-cells text-xs" :class="tab === 'rekap' ? 'text-primary-600' : 'text-surface-400 group-hover:text-surface-600'" aria-hidden="true"></i>
+                    <span>Rekap &amp; Matriks 9-Box</span>
+                </button>
+
+                <button
+                    type="button"
+                    id="tab-suksesi"
+                    role="tab"
+                    aria-controls="panel-suksesi"
+                    :aria-selected="(tab === 'suksesi').toString()"
+                    :tabindex="tab === 'suksesi' ? 0 : -1"
+                    @click="setTab('suksesi')"
+                    :class="tab === 'suksesi'
+                        ? 'border-primary-600 text-primary-900 font-bold'
+                        : 'border-transparent text-surface-500 hover:text-surface-800 hover:border-surface-300 font-medium'"
+                    class="group inline-flex items-center gap-2 py-3 px-1 border-b-2 text-xs sm:text-sm transition whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                >
+                    <i class="fas fa-user-check text-xs" :class="tab === 'suksesi' ? 'text-primary-600' : 'text-surface-400 group-hover:text-surface-600'" aria-hidden="true"></i>
+                    <span>Seleksi Suksesor</span>
                 </button>
             </div>
         </div>
@@ -116,6 +146,14 @@
 
         <div id="panel-asesmen" role="tabpanel" aria-labelledby="tab-asesmen" x-show="tab === 'asesmen'" x-cloak>
             <livewire:admin.assessment-index-table />
+        </div>
+
+        <div id="panel-rekap" role="tabpanel" aria-labelledby="tab-rekap" x-show="tab === 'rekap'" x-cloak>
+            <livewire:admin.evaluation-recap :lazy="$activeTab !== 'rekap'" />
+        </div>
+
+        <div id="panel-suksesi" role="tabpanel" aria-labelledby="tab-suksesi" x-show="tab === 'suksesi'" x-cloak>
+            <livewire:admin.succession-screening :lazy="$activeTab !== 'suksesi'" />
         </div>
     </div>
 @endsection

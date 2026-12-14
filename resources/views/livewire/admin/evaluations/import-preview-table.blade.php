@@ -18,8 +18,8 @@
 
         @if ($isErrors && $failedCount > 0)
             <div class="px-5 py-3 border-b border-danger-200 bg-danger-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs" role="status">
-                <div class="flex items-start gap-3 text-surface-800">
-                    <i class="fas fa-triangle-exclamation text-danger-700 mt-0.5" aria-hidden="true"></i>
+                <div class="flex items-baseline gap-3 text-surface-800">
+                    <i class="fas fa-triangle-exclamation text-danger-700 shrink-0" aria-hidden="true"></i>
                     <div>
                         <p class="font-semibold text-surface-900">{{ number_format($failedCount, 0, ',', '.') }} baris terkendala validasi dan tidak diimpor.</p>
                         <p class="text-surface-700">Unduh berkas koreksi untuk memeriksa dan memperbaiki data di Excel, lalu unggah kembali.</p>
@@ -70,8 +70,8 @@
                                 <td class="px-4 py-3" colspan="2">
                                     <div class="space-y-1">
                                         @foreach ((array) ($row['errors'] ?? []) as $message)
-                                            <div class="flex items-start gap-1.5 text-danger-800 font-medium leading-relaxed">
-                                                <i class="fas fa-circle-exclamation text-[11px] mt-0.5 shrink-0 text-danger" aria-hidden="true"></i>
+                                            <div class="flex items-baseline gap-1.5 text-danger-800 font-medium leading-relaxed">
+                                                <i class="fas fa-circle-exclamation text-[11px] shrink-0 text-danger" aria-hidden="true"></i>
                                                 <span>{{ $message }}</span>
                                             </div>
                                         @endforeach

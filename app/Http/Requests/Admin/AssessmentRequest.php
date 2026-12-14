@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\EmployeeAssessment;
+use App\Support\HrisPermission;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Validasi tunggal untuk simpan dan ubah Riwayat Asesmen Kompetensi (DOMAIN.md §2.3).
@@ -13,7 +15,7 @@ class AssessmentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return (bool) $this->user()?->can(HrisPermission::PENILAIAN_MANAGE);
     }
 
     /**
@@ -26,7 +28,9 @@ class AssessmentRequest extends FormRequest
 
         $rules = [
             'tanggal_pelaksanaan' => ['nullable', 'date'],
-            'expired_at' => ['nullable', 'date', 'after_or_equal:tanggal_pelaksanaan'],
+            'expired_at' => $this->filled('tanggal_pelaksanaan')
+                ? ['nullable', 'date', 'after_or_equal:tanggal_pelaksanaan']
+                : ['nullable', 'date'],
             'skor' => ['nullable', 'numeric', 'between:0,'.EmployeeAssessment::SKOR_MAX],
             'kategori_hasil' => ['nullable', 'string', Rule::in(array_keys(EmployeeAssessment::kategoriOptions($current?->kategori_hasil)))],
             'keterangan_kompetensi' => ['nullable', 'string', 'max:100'],
@@ -39,6 +43,24 @@ class AssessmentRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $hasAssessmentData = $this->filled('tanggal_pelaksanaan')
+                || $this->filled('skor')
+                || $this->filled('kategori_hasil')
+                || $this->filled('keterangan_kompetensi')
+                || $this->filled('keterangan');
+
+            if (! $hasAssessmentData) {
+                $validator->errors()->add(
+                    'tanggal_pelaksanaan',
+                    'Minimal satu data asesmen (tanggal pelaksanaan, skor, kategori hasil, kompetensi, atau catatan) wajib diisi.'
+                );
+            }
+        });
     }
 
     /**

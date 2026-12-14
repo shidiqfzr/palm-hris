@@ -37,8 +37,8 @@ class ChainProposalServiceTest extends TestCase
     {
         parent::setUp();
 
-        $this->maker = User::factory()->create(['role' => 'admin', 'name' => 'Admin Penyusun']);
-        $this->checker = User::factory()->create(['role' => 'admin', 'name' => 'Admin Penyetuju']);
+        $this->maker = User::factory()->create(['role' => 'kasubbag_sdm', 'name' => 'Kepala Sub Bagian SDM']);
+        $this->checker = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Kepala Bagian SDM']);
         $this->service = app(ChainProposalService::class);
 
         foreach (['Meliau', 'Belian', 'Emas'] as $name) {
@@ -113,10 +113,21 @@ class ChainProposalServiceTest extends TestCase
     public function test_submit_is_refused_when_the_approval_policy_is_off(): void
     {
         config(['hris.mutasi_chain.require_approval' => false]);
-        $proposal = $this->service->saveDraft(null, $this->header(), $this->cycleNodes(), $this->maker);
+        config(['hris.permissions' => [
+            'mutasi.prepare' => ['kasubbag_sdm', 'dual_role'],
+            'mutasi.approve' => ['kabag_sdm', 'dual_role'],
+        ] + config('hris.permissions')]);
+
+        $dual = User::factory()->create(['role' => 'dual_role']);
+        $proposal = $this->service->saveDraft(null, $this->header(), $this->cycleNodes(), $dual);
+
+        // Maker without mutasi.approve (kasubbag_sdm) may still submit for kabag_sdm approval.
+        $makerProposal = $this->service->saveDraft(null, ['nomor_sk' => 'SK/DIR/KOLEKTIF/2026/078'] + $this->header(), $this->cycleNodes(), $this->maker);
+        $this->service->submit($makerProposal, $this->maker);
+        $this->assertSame(MutasiChainProposal::STATUS_PENDING, $makerProposal->refresh()->status);
 
         $this->expectException(MutasiRuleViolationException::class);
-        $this->service->submit($proposal, $this->maker);
+        $this->service->submit($proposal, $dual);
     }
 
     public function test_submit_freezes_and_fingerprints_the_proposal(): void
@@ -138,9 +149,27 @@ class ChainProposalServiceTest extends TestCase
 
         try {
             $this->service->approve($proposal, $this->maker, $proposal->payload);
+            $this->fail('The maker without approve permission must not approve a proposal.');
+        } catch (MutasiRuleViolationException $e) {
+            $this->assertStringContainsString('tidak berwenang', $e->getMessage());
+        }
+
+        // Even an account carrying both mutasi.prepare and mutasi.approve cannot self-approve under four-eyes.
+        config(['hris.permissions' => [
+            'mutasi.prepare' => ['kasubbag_sdm', 'dual_role'],
+            'mutasi.approve' => ['kabag_sdm', 'dual_role'],
+        ] + config('hris.permissions')]);
+        config(['hris.mutasi_chain.require_approval' => true]);
+        $dual = User::factory()->create(['role' => 'dual_role']);
+        $dualProposal = $this->service->saveDraft(null, ['nomor_sk' => 'SK/DIR/KOLEKTIF/2026/088'] + $this->header(), $this->cycleNodes(), $dual);
+        $this->service->submit($dualProposal, $dual);
+        $dualProposal->refresh();
+
+        try {
+            $this->service->approve($dualProposal, $dual, $dualProposal->payload);
             $this->fail('The maker must not approve their own proposal.');
         } catch (MutasiRuleViolationException $e) {
-            $this->assertStringContainsString('admin lain', $e->getMessage());
+            $this->assertStringContainsString('Pejabat Penyetuju SDM', $e->getMessage());
         }
 
         $this->assertSame('Asisten Meliau', $this->emp['A']->refresh()->jabatan);
@@ -398,7 +427,7 @@ class ChainProposalServiceTest extends TestCase
     public function test_decision_rights_follow_the_configured_role_permissions(): void
     {
         // A future role that may prepare but not approve
-        config(['hris.permissions' => ['mutasi.prepare' => ['admin', 'hr_staff']] + config('hris.permissions')]);
+        config(['hris.permissions' => ['mutasi.prepare' => ['kasubbag_sdm', 'hr_staff']] + config('hris.permissions')]);
         $staff = User::factory()->create(['role' => 'hr_staff']);
         $proposal = $this->submittedProposal();
 

@@ -24,7 +24,7 @@ class ApplyStructureDecreesCommandTest extends TestCase
         parent::setUp();
 
         $this->travelTo('2026-11-17 00:00:00');
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
 
         $unit = Unit::create(['nama' => 'Bagian Tanaman', 'kode' => 'Bagian', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)', 'is_active' => true, 'urutan' => 1]);
         $position = Position::create(['nama' => 'Kepala Bagian', 'level' => 'Karpim', 'rm_level' => 'RM-1', 'is_active' => true]);

@@ -27,7 +27,7 @@ class AssessmentIndexTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
     }
 
     public function test_kpi_cards_and_status_filter_distinguish_validity_buckets(): void

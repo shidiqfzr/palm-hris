@@ -11,6 +11,7 @@ use App\Services\MutasiService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Computed;
@@ -57,7 +58,7 @@ class MutasiHistory extends Component
      */
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 
     /**
@@ -264,7 +265,7 @@ class MutasiHistory extends Component
     public function cancelScheduled(int $jobHistoryId, MutasiService $service): void
     {
         try {
-            $result = $service->cancelScheduledMutation($jobHistoryId, 'Dibatalkan oleh Administrator SDM');
+            $result = $service->cancelScheduledMutation($jobHistoryId, 'Dibatalkan oleh Pengelola SDM');
             session()->flash('mutasi_success', "Sukses! Jadwal mutasi ({$result['cancelled_count']} karyawan) berhasil dibatalkan dan formasi telah dilepaskan.");
             if ($this->selectedJobId === $jobHistoryId) {
                 $this->closeDetailModal();
@@ -273,6 +274,11 @@ class MutasiHistory extends Component
             // Business rule violation (already applied / nothing to cancel) — safe to show to the admin
             session()->flash('mutasi_error', "Gagal membatalkan jadwal mutasi: {$e->getMessage()}");
         }
+    }
+
+    public function placeholder(): View
+    {
+        return view('components.admin.tab-skeleton');
     }
 
     public function render(MutasiService $service): View

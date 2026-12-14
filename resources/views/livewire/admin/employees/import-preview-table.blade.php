@@ -19,8 +19,8 @@
 
         @if ($isErrors && $failedCount > 0)
             <div class="px-5 py-3 border-b border-danger-200 bg-danger-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs" role="status">
-                <div class="flex items-start gap-3 text-surface-800">
-                    <i class="fas fa-triangle-exclamation text-danger-700 mt-0.5" aria-hidden="true"></i>
+                <div class="flex items-baseline gap-3 text-surface-800">
+                    <i class="fas fa-triangle-exclamation text-danger-700 shrink-0" aria-hidden="true"></i>
                     <div>
                         <p class="font-semibold text-surface-900">{{ number_format($failedCount, 0, ',', '.') }} baris terkendala validasi dan tidak diimpor.</p>
                         <p class="text-surface-700">Unduh berkas koreksi untuk memeriksa dan memperbaiki data di Excel, lalu unggah kembali.</p>
@@ -80,8 +80,8 @@
                                 <td class="px-4 py-3">
                                     <div class="space-y-1">
                                         @foreach ((array) ($row['errors'] ?? []) as $message)
-                                            <div class="flex items-start gap-1.5 text-danger-800 font-medium leading-relaxed">
-                                                <i class="fas fa-circle-exclamation text-[11px] mt-0.5 shrink-0 text-danger" aria-hidden="true"></i>
+                                            <div class="flex items-baseline gap-1.5 text-danger-800 font-medium leading-relaxed">
+                                                <i class="fas fa-circle-exclamation text-[11px] shrink-0 text-danger" aria-hidden="true"></i>
                                                 <span>{{ $message }}</span>
                                             </div>
                                         @endforeach
@@ -100,8 +100,8 @@
                                         {{ $row['unit_kerja'] }}
                                     </div>
                                     @if (! empty($row['warnings']))
-                                        <div class="mt-1 flex items-start gap-1 text-[11px] font-medium text-warning-800 leading-snug" title="{{ implode(' ', $row['warnings']) }}">
-                                            <i class="fas fa-triangle-exclamation mt-0.5 text-warning-700" aria-hidden="true"></i>
+                                        <div class="mt-1 flex items-baseline gap-1 text-[11px] font-medium text-warning-800 leading-snug" title="{{ implode(' ', $row['warnings']) }}">
+                                            <i class="fas fa-triangle-exclamation shrink-0 text-warning-700" aria-hidden="true"></i>
                                             <span>{{ $row['warnings'][0] }}</span>
                                         </div>
                                     @endif
@@ -121,7 +121,7 @@
                                         </span>
                                     @elseif ($row['action'] === 'UPDATE')
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-warning-100 text-warning-800 border border-warning-200 font-semibold text-[10px] uppercase tracking-wider">
-                                            <i class="fas fa-pen text-[10px]" aria-hidden="true"></i> Update
+                                            <i class="fas fa-pen text-[10px]" aria-hidden="true"></i> Perubahan
                                         </span>
                                     @else
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-100 text-surface-700 border border-surface-200 font-semibold text-[10px] uppercase tracking-wider">

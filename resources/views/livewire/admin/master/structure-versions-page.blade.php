@@ -63,8 +63,8 @@
             </div>
 
             @if ($report)
-                <p class="mt-4 flex items-start gap-2 text-sm text-surface-700" role="status">
-                    <i class="fas fa-file-signature mt-1 text-primary-600" aria-hidden="true"></i>
+                <p class="mt-4 flex items-baseline gap-2 text-sm text-surface-700" role="status">
+                    <i class="fas fa-file-signature shrink-0 text-primary-600" aria-hidden="true"></i>
                     <span>
                         Struktur pada <span class="font-semibold">{{ \Illuminate\Support\Carbon::parse($date)->locale('id')->translatedFormat('d F Y') }}</span>
                         mengacu pada <a href="{{ route('admin.master.sk.show', $report['decree']) }}" class="font-semibold text-primary-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded">{{ $report['decree']->sk_number }}</a>,
@@ -92,15 +92,15 @@
             </div>
 
             @if ($report['holder_total'] === 0)
-                <div class="flex items-start gap-3 rounded-xl border border-surface-200 bg-surface-50 px-4 py-3 text-sm text-surface-700" role="status">
-                    <i class="fas fa-circle-info mt-1" aria-hidden="true"></i>
+                <div class="flex items-baseline gap-3 rounded-xl border border-surface-200 bg-surface-50 px-4 py-3 text-sm text-surface-700" role="status">
+                    <i class="fas fa-circle-info shrink-0" aria-hidden="true"></i>
                     <p>Belum ada riwayat jabatan karyawan pada tanggal ini, sehingga seluruh jabatan tampil kosong.</p>
                 </div>
             @elseif ($report['outside_structure'] > 0)
                 {{-- Karyawan di luar struktur SK tidak boleh hilang dari tampilan: daftar dapat dibuka (details/summary, tanpa JS) dan cocok dengan selisih jumlah Terisi. --}}
                 <details class="group rounded-xl border border-warning-200 bg-warning-50 text-sm text-warning-900" role="status">
-                    <summary class="flex items-start gap-3 px-4 py-3 cursor-pointer list-none rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                        <i class="fas fa-triangle-exclamation mt-1" aria-hidden="true"></i>
+                    <summary class="flex items-baseline gap-3 px-4 py-3 cursor-pointer list-none rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                        <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>
                         <span class="flex-1">{{ $format($report['outside_structure']) }} karyawan pada tanggal ini menjabat di unit atau jabatan yang tidak cocok dengan struktur SK (jabatan penampungan, atau nama jabatan/unit pada riwayat yang berbeda dari SK). Mereka tidak dihitung pada kolom Terisi.</span>
                         <span class="shrink-0 font-semibold underline group-open:hidden">Lihat daftar</span>
                         <span class="shrink-0 font-semibold underline hidden group-open:inline">Tutup daftar</span>
@@ -155,8 +155,8 @@
             @if ($report['concurrent_outside'] > 0)
                 {{-- Tugas rangkap (Plt/Pj, termasuk hasil impor) adalah penugasan tambahan yang sah, bukan formasi SK: informasi, bukan peringatan. --}}
                 <details class="group rounded-xl border border-surface-200 bg-surface-50 text-sm text-surface-800" role="status">
-                    <summary class="flex items-start gap-3 px-4 py-3 cursor-pointer list-none rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                        <i class="fas fa-circle-info mt-1 text-surface-500" aria-hidden="true"></i>
+                    <summary class="flex items-baseline gap-3 px-4 py-3 cursor-pointer list-none rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                        <i class="fas fa-circle-info shrink-0 text-surface-500" aria-hidden="true"></i>
                         <span class="flex-1">{{ $format($report['concurrent_outside']) }} penugasan rangkap (Plt/Pj) pada tanggal ini berada di luar formasi SK. Penugasan rangkap tidak menempati kuota formasi sehingga tidak dihitung pada kolom Terisi, dan bukan kesalahan data.</span>
                         <span class="shrink-0 font-semibold underline group-open:hidden">Lihat daftar</span>
                         <span class="shrink-0 font-semibold underline hidden group-open:inline">Tutup daftar</span>
@@ -244,9 +244,11 @@
                                                 class="inline-flex items-center gap-2 text-left font-semibold text-surface-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 cursor-pointer">
                                                 <i class="fas fa-chevron-right text-[10px] text-surface-500 transition-transform" :class="open ? 'rotate-90' : ''" aria-hidden="true"></i>
                                                 <span>{{ $unit['unit'] }}</span>
-                                                @unless ($unit['is_active'])
+                                                @if (! $unit['is_active'])
                                                     <span class="inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-surface-100 text-surface-700">Nonaktif</span>
-                                                @endunless
+                                                @elseif (($unit['operational_status'] ?? \App\Models\Unit::OPERATIONAL_ACTIVE) === \App\Models\Unit::OPERATIONAL_NON_OPERATIONAL)
+                                                    <span class="inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-warning-50 text-warning-800 border border-warning-200">Non-Operasional</span>
+                                                @endif
                                             </button>
                                         </td>
                                         <td class="px-4 py-3 text-surface-600">{{ $unit['wilayah'] ?? '-' }}</td>

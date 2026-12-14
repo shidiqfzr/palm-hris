@@ -39,8 +39,8 @@ class EvaluationImportPreviewTableTest extends TestCase
 
     public function test_switches_tabs_masks_nik_and_isolates_token_by_owner(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $otherAdmin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $otherAdmin = User::factory()->create(['role' => 'kasubbag_sdm']);
 
         Employee::factory()->create(['nik' => '13004521', 'nama' => 'ANDI WIJAYA', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu', 'tanggal_dalam_jabatan' => '2024-01-01']);
         Employee::factory()->create(['nik' => '13004522', 'nama' => 'SITI RAHMA', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu', 'tanggal_dalam_jabatan' => '2024-01-01']);
@@ -87,5 +87,11 @@ class EvaluationImportPreviewTableTest extends TestCase
             ->dispatch('import-preview-loaded', token: $preview['token'], tab: 'all')
             ->assertSet('token', '')
             ->assertDontSee('ANDI WIJAYA');
+
+        // Read-only kabag_sdm (lacking penilaian.manage) cannot mount preview table
+        $kabag = User::factory()->create(['role' => 'kabag_sdm']);
+        Livewire::actingAs($kabag)
+            ->test(ImportPreviewTable::class)
+            ->assertForbidden();
     }
 }

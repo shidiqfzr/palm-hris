@@ -2,7 +2,9 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
 use App\Models\User;
+use App\Support\SpreadsheetCell;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithEvents;
@@ -18,6 +20,8 @@ use Maatwebsite\Excel\Events\AfterSheet;
  */
 class FormasiExport implements FromCollection, WithEvents, WithHeadings, WithMapping, WithProperties, WithTitle
 {
+    use BuildsConfidentialWorkbook;
+
     /**
      * @param  list<string>  $headings
      * @param  Collection<int, list<scalar|null>>  $rows
@@ -50,21 +54,21 @@ class FormasiExport implements FromCollection, WithEvents, WithHeadings, WithMap
      */
     public function map($row): array
     {
-        return array_map(fn ($value) => is_string($value) ? MutasiHistoryExport::sanitizeCellValue($value) : $value, $row);
+        return array_map(fn ($value) => is_string($value) ? SpreadsheetCell::neutralise($value) : $value, $row);
     }
 
     public function properties(): array
     {
-        $name = $this->user?->name ?? 'Administrator SDM';
+        $name = $this->user?->name ?? 'Pengelola SDM';
 
-        return [
-            'creator' => $name,
-            'lastModifiedBy' => 'PTPN IV Regional V HRIS System',
-            'title' => $this->sheetTitle,
-            'description' => 'Diunduh oleh '.$name.' pada '.now()->format('d/m/Y H:i:s').' WIB',
-            'company' => 'PT Perkebunan Nusantara IV (Persero) Regional V',
-            'category' => 'Master Formasi',
-        ];
+        return $this->confidentialPropertiesArray(
+            title: $this->sheetTitle,
+            subject: 'Master Formasi Jabatan',
+            user: $this->user,
+            description: 'Diunduh oleh '.$name.' pada '.now()->format('d/m/Y H:i:s').' WIB',
+            keywords: 'ptpn4, hris, formasi, struktur organisasi',
+            category: 'Master Formasi',
+        );
     }
 
     public function registerEvents(): array
@@ -73,18 +77,15 @@ class FormasiExport implements FromCollection, WithEvents, WithHeadings, WithMap
             AfterSheet::class => function (AfterSheet $event): void {
                 $sheet = $event->sheet->getDelegate();
                 $lastColumn = $sheet->getHighestColumn();
+                $highestRow = max(1, $sheet->getHighestRow());
 
-                $sheet->freezePane('A2');
-                $sheet->getRowDimension(1)->setRowHeight(26);
-                $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
-                    'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
-                    'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '1B5330']],
-                    'alignment' => ['vertical' => 'center'],
-                ]);
+                $this->stylePrimaryHeaderRow($sheet, "A1:{$lastColumn}1", true, self::REPORT_HEADER_BG, 32);
+                $sheet->setAutoFilter("A1:{$lastColumn}{$highestRow}");
 
-                foreach (range('A', $lastColumn) as $column) {
-                    $sheet->getColumnDimension($column)->setAutoSize(true);
-                }
+                $this->autoSizeColumnsWithFilterBuffer($sheet, $this->columnRange('A', $lastColumn));
+
+                $sheet->freezePane('A2', 'A2');
+                $this->applyConfidentialFooter($sheet, $this->user, 1);
             },
         ];
     }

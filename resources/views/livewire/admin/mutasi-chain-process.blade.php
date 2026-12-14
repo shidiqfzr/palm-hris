@@ -2,7 +2,7 @@
     @chain-slot-added.window="$nextTick(() => { $dispatch('expand-node', { index: $event.detail.index }); document.getElementById('node-card-' + $event.detail.index)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); })">
 
     <!-- Ambient Loading Progress Bar -->
-    <div wire:loading.delay class="fixed top-0 left-0 right-0 z-50 h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
+    <div wire:loading.delay class="fixed top-0 left-0 right-0 z-50 h-1 bg-primary-600 motion-safe:animate-pulse"></div>
 
     @php
         $locked = $this->isLocked;
@@ -11,6 +11,12 @@
 
     {{-- Status usulan (draf / menunggu persetujuan / dikembalikan / terbit) dan jejak keputusannya --}}
     @include('livewire.admin.partials.mutasi-chain-process.proposal-status')
+
+    @if ($this->hasSelfMutation)
+        <x-admin.callout tone="danger" icon="fa-user-shield" title="Pemisahan Tugas: Tidak Dapat Memproses Mutasi Diri Sendiri" role="alert">
+            {{ \App\Services\Mutasi\MutasiGovernanceGuard::SELF_MUTATION_MESSAGE }}
+        </x-admin.callout>
+    @endif
 
     {{-- Usulan terkunci: seluruh isian SK dinonaktifkan; server juga menolak perubahan --}}
     {{-- Tanpa m-0: margin fieldset akan menimpa jarak space-y-6 antar kartu (Tailwind v4 memakai :where, spesifisitas 0) --}}

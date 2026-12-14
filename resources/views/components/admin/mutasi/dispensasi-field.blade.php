@@ -51,41 +51,41 @@
         @endif
     </p>
 
-    <div class="mt-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_11rem] gap-3">
-        <div class="space-y-1">
-            <label for="{{ $uid }}" class="block text-xs font-semibold {{ $locked ? 'text-surface-500' : 'text-surface-800' }}">
-                Nomor Nota Dinas / SK Persetujuan
-                <span class="text-danger-700" aria-hidden="true">*</span><span class="sr-only">(wajib, minimal {{ \App\Services\Mutasi\DispensasiBasis::MIN_REFERENCE_LENGTH }} karakter)</span>
-            </label>
-            <input type="text" id="{{ $uid }}" wire:model.live.debounce.300ms="{{ $referenceModel }}"
-                maxlength="{{ \App\Services\Mutasi\DispensasiBasis::MAX_REFERENCE_LENGTH }}"
-                wire:loading.class="opacity-60" wire:target="{{ $referenceModel }}"
-                placeholder="{{ $placeholder }}"
-                aria-required="true"
-                aria-describedby="{{ $hintId }}{{ $hasReferenceError ? ' '.$referenceErrorId : '' }}"
-                @if ($hasReferenceError) aria-invalid="true" @endif
-                @disabled($locked)
-                class="{{ $inputBase }}{{ $inputState }} {{ $hasReferenceError ? 'border-danger-300' : ($locked ? '' : 'border-surface-300') }}">
-            @if ($hasReferenceError)
-                <p id="{{ $referenceErrorId }}" class="text-danger-700 text-xs" role="alert">{{ $errors->first($errorReferenceKey) }}</p>
-            @endif
-        </div>
+    @unless ($locked)
+        <div class="mt-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_11rem] gap-3">
+            <div class="space-y-1">
+                <label for="{{ $uid }}" class="block text-xs font-semibold text-surface-800">
+                    Nomor Nota Dinas / SK Persetujuan
+                    <span class="text-danger-700" aria-hidden="true">*</span><span class="sr-only">(wajib, minimal {{ \App\Services\Mutasi\DispensasiBasis::MIN_REFERENCE_LENGTH }} karakter)</span>
+                </label>
+                <input type="text" id="{{ $uid }}" wire:model.live.debounce.300ms="{{ $referenceModel }}"
+                    maxlength="{{ \App\Services\Mutasi\DispensasiBasis::MAX_REFERENCE_LENGTH }}"
+                    wire:loading.class="opacity-60" wire:target="{{ $referenceModel }}"
+                    placeholder="{{ $placeholder }}"
+                    aria-required="true"
+                    aria-describedby="{{ $hintId }}{{ $hasReferenceError ? ' '.$referenceErrorId : '' }}"
+                    @if ($hasReferenceError) aria-invalid="true" @endif
+                    class="{{ $inputBase }}{{ $inputState }} {{ $hasReferenceError ? 'border-danger-300' : 'border-surface-300' }}">
+                @if ($hasReferenceError)
+                    <p id="{{ $referenceErrorId }}" class="text-danger-700 text-xs" role="alert">{{ $errors->first($errorReferenceKey) }}</p>
+                @endif
+            </div>
 
-        <div class="space-y-1">
-            <label for="{{ $uid }}-date" class="block text-xs font-semibold {{ $locked ? 'text-surface-500' : 'text-surface-800' }}">
-                Tanggal Persetujuan
-                <span class="text-danger-700" aria-hidden="true">*</span><span class="sr-only">(wajib)</span>
-            </label>
-            <input type="date" id="{{ $uid }}-date" wire:model.live="{{ $dateModel }}"
-                max="{{ now()->toDateString() }}"
-                aria-required="true"
-                aria-describedby="{{ $hintId }}{{ $hasDateError ? ' '.$dateErrorId : '' }}"
-                @if ($hasDateError) aria-invalid="true" @endif
-                @disabled($locked)
-                class="{{ $inputBase }}{{ $inputState }} {{ $hasDateError ? 'border-danger-300' : ($locked ? '' : 'border-surface-300') }}">
-            @if ($hasDateError)
-                <p id="{{ $dateErrorId }}" class="text-danger-700 text-xs" role="alert">{{ $errors->first($errorDateKey) }}</p>
-            @endif
+            <div class="space-y-1">
+                <label for="{{ $uid }}-date" class="block text-xs font-semibold text-surface-800">
+                    Tanggal Persetujuan
+                    <span class="text-danger-700" aria-hidden="true">*</span><span class="sr-only">(wajib)</span>
+                </label>
+                <input type="date" id="{{ $uid }}-date" wire:model.live="{{ $dateModel }}"
+                    max="{{ now()->toDateString() }}"
+                    aria-required="true"
+                    aria-describedby="{{ $hintId }}{{ $hasDateError ? ' '.$dateErrorId : '' }}"
+                    @if ($hasDateError) aria-invalid="true" @endif
+                    class="{{ $inputBase }}{{ $inputState }} {{ $hasDateError ? 'border-danger-300' : 'border-surface-300' }}">
+                @if ($hasDateError)
+                    <p id="{{ $dateErrorId }}" class="text-danger-700 text-xs" role="alert">{{ $errors->first($errorDateKey) }}</p>
+                @endif
+            </div>
         </div>
-    </div>
+    @endunless
 </div>

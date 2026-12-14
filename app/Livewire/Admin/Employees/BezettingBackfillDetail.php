@@ -224,7 +224,7 @@ class BezettingBackfillDetail extends Component
 
     public function submit(BezettingBackfillService $service): void
     {
-        $this->act(fn () => $service->submit($this->run, auth()->user()), 'Rekonstruksi diajukan untuk persetujuan admin lain.');
+        $this->act(fn () => $service->submit($this->run, auth()->user()), 'Rekonstruksi diajukan untuk persetujuan Pejabat Penyetuju SDM.');
     }
 
     public function approve(BezettingBackfillService $service): void
@@ -387,7 +387,7 @@ class BezettingBackfillDetail extends Component
         }
 
         return match (true) {
-            $undecided > 0 => "Putuskan seluruh nama lebih dulu ({$undecided} belum diputuskan), lalu ajukan untuk persetujuan admin lain.",
+            $undecided > 0 => "Putuskan seluruh nama lebih dulu ({$undecided} belum diputuskan), lalu ajukan untuk persetujuan Pejabat Penyetuju SDM.",
             $nothingToWrite && count($run->files ?? []) < 2 => "Tidak ada riwayat yang perlu ditulis, sehingga proses ini tidak dapat diajukan. Perubahan hanya terlihat dengan membandingkan beberapa bulan: unggah seluruh bulan dalam satu proses (misalnya Januari 2025 s.d. Oktober 2026), lalu tutup proses ini. {$why}",
             default => "Tidak ada riwayat yang perlu ditulis, sehingga proses ini tidak dapat diajukan. {$why} Tutup proses ini bila tidak diperlukan.",
         };
@@ -404,7 +404,7 @@ class BezettingBackfillDetail extends Component
 
         $steps[] = match ($run->status) {
             BezettingBackfillRun::STATUS_STAGED => ['icon' => 'fa-pen', 'tone' => 'current', 'title' => 'Menunggu keputusan nama dan pengajuan', 'who' => null, 'at' => null, 'note' => null],
-            BezettingBackfillRun::STATUS_PENDING => ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan admin lain', 'who' => null, 'at' => null, 'note' => null],
+            BezettingBackfillRun::STATUS_PENDING => ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Pejabat Penyetuju SDM', 'who' => null, 'at' => null, 'note' => null],
             BezettingBackfillRun::STATUS_REJECTED => ['icon' => 'fa-ban', 'tone' => 'closed', 'title' => 'Dikembalikan', 'who' => $run->checker_name, 'at' => $run->decided_at, 'note' => $run->decision_note],
             BezettingBackfillRun::STATUS_EXPIRED => ['icon' => 'fa-hourglass-end', 'tone' => 'closed', 'title' => 'Kedaluwarsa', 'who' => null, 'at' => $run->updated_at, 'note' => null],
             BezettingBackfillRun::STATUS_WITHDRAWN => ['icon' => 'fa-xmark', 'tone' => 'closed', 'title' => 'Ditutup oleh pengaju', 'who' => $run->maker_name, 'at' => $run->decided_at, 'note' => $run->decision_note],

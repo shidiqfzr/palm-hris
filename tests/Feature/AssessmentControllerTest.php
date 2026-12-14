@@ -26,7 +26,7 @@ class AssessmentControllerTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->employee = Employee::factory()->create([
             'jabatan' => 'Asisten Afdeling I',
             'unit_kerja' => 'Kebun Parindu',
@@ -162,5 +162,28 @@ class AssessmentControllerTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.assessments.edit', $assessment))->assertForbidden();
         $this->actingAs($this->admin)->put(route('admin.assessments.update', $assessment), $this->payload())->assertForbidden();
         $this->actingAs($this->admin)->delete(route('admin.assessments.destroy', $assessment), ['alasan' => 'Alasan lengkap penghapusan'])->assertForbidden();
+    }
+
+    public function test_store_accepts_expired_at_without_execution_date_and_rejects_empty_submission(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('admin.assessments.store'), [
+                'employee_nik' => $this->employee->nik,
+                'tanggal_pelaksanaan' => '',
+                'expired_at' => '2028-06-18',
+                'skor' => 3.75,
+                'kategori_hasil' => 'Disarankan',
+            ])
+            ->assertRedirect(route('admin.evaluations.index', ['tab' => 'asesmen']));
+
+        $this->assertDatabaseCount('employee_assessments', 1);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.assessments.store'), [
+                'employee_nik' => $this->employee->nik,
+            ])
+            ->assertSessionHasErrors('tanggal_pelaksanaan');
+
+        $this->assertDatabaseCount('employee_assessments', 1);
     }
 }

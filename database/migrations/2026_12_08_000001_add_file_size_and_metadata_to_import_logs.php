@@ -1,0 +1,32 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('training_import_logs', function (Blueprint $table): void {
+            $table->unsignedBigInteger('file_size')->nullable()->after('file_sha256');
+            $table->json('metadata')->nullable()->after('rollback_reason');
+        });
+
+        Schema::table('evaluation_import_logs', function (Blueprint $table): void {
+            $table->unsignedBigInteger('file_size')->nullable()->after('file_sha256');
+            $table->json('metadata')->nullable()->after('rollback_reason');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('training_import_logs', function (Blueprint $table): void {
+            $table->dropColumn(['file_size', 'metadata']);
+        });
+
+        Schema::table('evaluation_import_logs', function (Blueprint $table): void {
+            $table->dropColumn(['file_size', 'metadata']);
+        });
+    }
+};

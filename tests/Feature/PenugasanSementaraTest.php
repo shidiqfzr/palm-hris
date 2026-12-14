@@ -39,7 +39,6 @@ class PenugasanSementaraTest extends TestCase
             'tmt_bekerja' => '2010-01-01',
             'tanggal_lahir' => '1990-01-01',
             'tanggal_pensiun' => '2046-01-01',
-            'tanggal_mbt' => '2045-01-01',
         ]);
 
         $data = [
@@ -85,7 +84,6 @@ class PenugasanSementaraTest extends TestCase
             'tmt_bekerja' => '2010-01-01',
             'tanggal_lahir' => '1990-01-01',
             'tanggal_pensiun' => '2046-01-01',
-            'tanggal_mbt' => '2045-01-01',
         ]);
 
         $data = [
@@ -111,7 +109,6 @@ class PenugasanSementaraTest extends TestCase
             'tmt_bekerja' => '2010-01-01',
             'tanggal_lahir' => '1990-01-01',
             'tanggal_pensiun' => '2046-01-01',
-            'tanggal_mbt' => '2045-01-01',
         ]);
 
         $history = JobHistory::create([
@@ -145,10 +142,9 @@ class PenugasanSementaraTest extends TestCase
             'tmt_bekerja' => '2010-01-01',
             'tanggal_lahir' => '1990-01-01',
             'tanggal_pensiun' => '2046-01-01',
-            'tanggal_mbt' => '2045-01-01',
         ]);
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kabag_sdm']));
 
         Livewire::test(PenugasanSementaraManager::class, ['employee' => $employee])
             ->assertSee('Penugasan Sementara (Plt/Pjs)')
@@ -160,7 +156,7 @@ class PenugasanSementaraTest extends TestCase
 
     public function test_filter_karyawan_status_penugasan_sementara_berhasil()
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
 
         $emp1 = Employee::create([
             'nik' => '11112222',
@@ -173,7 +169,6 @@ class PenugasanSementaraTest extends TestCase
             'tmt_bekerja' => '2010-01-01',
             'tanggal_lahir' => '1990-01-01',
             'tanggal_pensiun' => '2046-01-01',
-            'tanggal_mbt' => '2045-01-01',
         ]);
 
         JobHistory::create([
@@ -196,7 +191,6 @@ class PenugasanSementaraTest extends TestCase
             'tmt_bekerja' => '2010-01-01',
             'tanggal_lahir' => '1990-01-01',
             'tanggal_pensiun' => '2046-01-01',
-            'tanggal_mbt' => '2045-01-01',
         ]);
 
         $response = $this->actingAs($admin)->get(route('admin.employees.index', ['status_penugasan' => 'sementara']));
@@ -223,7 +217,7 @@ class PenugasanSementaraTest extends TestCase
         Livewire::test(PenugasanSementaraManager::class, ['employee' => $owner])
             ->assertForbidden();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kabag_sdm']));
         Livewire::test(PenugasanSementaraManager::class, ['employee' => $owner])
             ->call('cabutPenugasan', $foreignHistory->id)
             ->assertStatus(404);

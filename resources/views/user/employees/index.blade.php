@@ -20,8 +20,8 @@
                         <p class="text-surface-600 text-sm truncate" title="{{ $employee->jabatan }}">
                             {{ $employee->jabatan }}
                         </p>
-                        <p class="text-xs text-surface-500 mt-1 truncate" title="{{ $employee->email }}">
-                            {{ $employee->email }}
+                        <p class="text-xs text-surface-500 mt-1 truncate" title="{{ $employee->unit_kerja }}">
+                            {{ $employee->unit_kerja }}
                         </p>
                     </div>
                     <span class="inline-block mt-4 text-sm text-info hover:underline">
@@ -31,4 +31,10 @@
             </a>
         @endforeach
     </div>
+
+    @if ($employees->hasPages())
+        <div class="mt-8">
+            {{ $employees->links() }}
+        </div>
+    @endif
 @endsection

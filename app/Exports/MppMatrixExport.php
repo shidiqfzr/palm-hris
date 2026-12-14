@@ -2,7 +2,9 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
 use App\Models\User;
+use App\Support\SpreadsheetCell;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -10,9 +12,6 @@ use Maatwebsite\Excel\Concerns\WithProperties;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 
 /**
  * Ekspor Matriks Formasi & Kebutuhan Tenaga Kerja (MPP) ke Excel.
@@ -20,6 +19,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
  */
 class MppMatrixExport implements FromArray, WithEvents, WithHeadings, WithProperties, WithTitle
 {
+    use BuildsConfidentialWorkbook;
+
     private const RM_LEVELS = ['RM-1', 'RM-2', 'RM-3'];
 
     private const FIELDS = ['KEU', 'TAN', 'TEK', 'UMU'];
@@ -42,20 +43,13 @@ class MppMatrixExport implements FromArray, WithEvents, WithHeadings, WithProper
     /** Metadata dokumen sesuai UU PDP No. 27/2022 dan tata kelola keamanan informasi BUMN. */
     public function properties(): array
     {
-        $userName = $this->user?->name ?? 'Administrator HRIS';
-        $userNik = $this->user?->nik ?? 'ADMIN';
-
-        return [
-            'creator' => "{$userName} ({$userNik})",
-            'lastModifiedBy' => 'PTPN IV Regional V HRIS System',
-            'title' => 'Matriks Formasi & Kebutuhan Tenaga Kerja (MPP) — '.$this->periodLabel,
-            'description' => 'Dokumen Rahasia Perencanaan Formasi diekspor sesuai UU PDP No. 27/2022',
-            'subject' => 'Man Power Planning',
-            'keywords' => 'ptpn4, hris, mpp, formasi, confidential',
-            'category' => 'HR Confidential Document',
-            'manager' => 'Bagian SDM & TI PTPN IV Regional V',
-            'company' => 'PT Perkebunan Nusantara IV (Persero) Regional V',
-        ];
+        return $this->confidentialPropertiesArray(
+            title: 'Matriks Formasi & Kebutuhan Tenaga Kerja (MPP) — '.$this->periodLabel,
+            subject: 'Man Power Planning',
+            user: $this->user,
+            description: 'Dokumen Sangat Rahasia Perencanaan Formasi diekspor sesuai UU PDP No. 27/2022',
+            keywords: 'ptpn4, hris, mpp, formasi, confidential',
+        );
     }
 
     public function headings(): array
@@ -74,7 +68,7 @@ class MppMatrixExport implements FromArray, WithEvents, WithHeadings, WithProper
     public function array(): array
     {
         return array_map(function (array $row): array {
-            $cells = [$row['no'], $row['label']];
+            $cells = [$row['no'], SpreadsheetCell::neutralise($row['label'] ?? '')];
             foreach (self::RM_LEVELS as $rm) {
                 foreach (self::FIELDS as $field) {
                     $cells[] = $row['levels'][$rm]['fields'][$field] ?? 0;
@@ -90,42 +84,24 @@ class MppMatrixExport implements FromArray, WithEvents, WithHeadings, WithProper
     public function registerEvents(): array
     {
         return [
-            AfterSheet::class => function (AfterSheet $event) {
+            AfterSheet::class => function (AfterSheet $event): void {
                 $sheet = $event->sheet->getDelegate();
                 $lastCol = $sheet->getHighestColumn();
+                $highestRow = max(1, $sheet->getHighestRow());
 
-                $sheet->freezePane('C2');
-                $sheet->getRowDimension(1)->setRowHeight(28);
-                $sheet->getStyle("A1:{$lastCol}1")->applyFromArray([
-                    'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1B5330']],
-                    'alignment' => [
-                        'horizontal' => Alignment::HORIZONTAL_CENTER,
-                        'vertical' => Alignment::VERTICAL_CENTER,
-                        'wrapText' => true,
-                    ],
-                    'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
-                ]);
+                $this->stylePrimaryHeaderRow($sheet, "A1:{$lastCol}1", true, self::REPORT_HEADER_BG, 32);
 
-                foreach (range('A', $lastCol) as $col) {
-                    $sheet->getColumnDimension($col)->setAutoSize(true);
+                if ($highestRow >= 2) {
+                    $sheet->getStyle("C2:{$lastCol}{$highestRow}")
+                        ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                 }
-                $sheet->getStyle('C2:'.$lastCol.$sheet->getHighestRow())
-                    ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-                // Pengganti tombol Cetak: lembar siap cetak A4 landscape, satu halaman lebar.
-                $sheet->getPageSetup()
-                    ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
-                    ->setPaperSize(PageSetup::PAPERSIZE_A4)
-                    ->setFitToPage(true)
-                    ->setFitToWidth(1)
-                    ->setFitToHeight(0)
-                    ->setRowsToRepeatAtTopByStartAndEnd(1, 1);
+                $sheet->setAutoFilter("A1:{$lastCol}{$highestRow}");
 
-                $userName = $this->user?->name ?? 'Admin SDM';
-                $sheet->getHeaderFooter()
-                    ->setOddHeader('&L&8'.$this->periodLabel)
-                    ->setOddFooter('&L&8Dokumen Rahasia PT Perkebunan Nusantara IV Regional V - UU PDP No. 27/2022&R&8Diunduh oleh: '.$userName.' (&D &T) - Hal &P dari &N');
+                $this->autoSizeColumnsWithFilterBuffer($sheet, $this->columnRange('A', $lastCol));
+
+                $sheet->freezePane('C2', 'C2');
+                $this->applyConfidentialFooter($sheet, $this->user, 1, $this->periodLabel);
             },
         ];
     }

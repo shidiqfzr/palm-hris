@@ -13,7 +13,7 @@
         [
             'key' => \App\Livewire\Admin\EvaluationIndexTable::KELOMPOK_HIGH_POTENTIAL_PROMOTABLE,
             'title' => 'High Potential & Promotable',
-            'subtitle' => 'High Potential, Promotable 1–4',
+            'subtitle' => 'Kotak I–IV (High Potential & Promotable)',
             'icon' => 'fas fa-star',
             'theme' => 'primary',
             'count' => $kpi['high_potential_promotable'],
@@ -76,6 +76,18 @@
             search-placeholder="Cari NIK, nama, jabatan periode, atau unit kerja..." />
         <x-admin.table.header title="Daftar Evaluasi Tahunan" :paginator="$rows" noun="Evaluasi" :export="$this->exportName() !== null" />
 
+        @if ($boxContext !== null)
+            <div class="px-4 py-2.5 bg-primary-50/60 border-b border-primary-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-primary-900">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-table-cells text-primary-700" aria-hidden="true"></i>
+                    <span>
+                        Menampilkan hasil pemetaan <strong>9-Box {{ $boxContext['target_year'] }}</strong>
+                        (Kinerja {{ $boxContext['perf_source_year'] }} &times; CLI {{ $boxContext['cli_source_year'] ?? '–' }})
+                    </span>
+                </div>
+            </div>
+        @endif
+
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
                 <x-admin.table.head
@@ -121,13 +133,34 @@
                                     <div class="text-[11px] text-surface-500">{{ $eval->performance_rating }}</div>
                                 @endif
                             </td>
-                            <td class="px-3 py-3 whitespace-nowrap font-mono tabular-nums">
-                                {{ is_null($eval->skor_cli_9box) ? '–' : number_format($eval->skor_cli_9box, 2, ',', '.') }}
+                            @php
+                                $eff = $effectiveMap[$eval->id] ?? null;
+                                $displayCli = $box !== '' ? ($eff['cli_score'] ?? null) : ($eval->skor_cli_9box ?? ($eff['cli_score'] ?? null));
+                                $isCarryCli = $displayCli !== null && ($eval->skor_cli_9box === null || ($eff['cli_is_carry_forward'] ?? false));
+                                $displayCategory = $box !== '' ? ($eff['category'] ?? null) : ($eval->kategori_9box ?: ($eff['category'] ?? null));
+                                $displayRoman = $eff['roman'] ?? null;
+                            @endphp
+                            <td class="px-3 py-3 whitespace-nowrap">
+                                @if ($displayCli !== null)
+                                    <div class="font-mono tabular-nums font-semibold text-surface-900">{{ number_format((float) $displayCli, 2, ',', '.') }}</div>
+                                    @if ($isCarryCli && ($eff['cli_source_year'] ?? null) !== null)
+                                        <div class="text-[11px] text-surface-500">Ref. CLI {{ $eff['cli_source_year'] }}</div>
+                                    @endif
+                                @else
+                                    <span class="font-mono text-surface-400">–</span>
+                                @endif
                             </td>
                             <td class="px-3 py-3">
-                                @if ($eval->kategori_9box)
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border {{ \App\Models\Evaluation::boxBadgeClass($eval->kategori_9box) }}">
-                                        {{ $eval->kategori_9box }}
+                                @if ($displayCategory)
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border {{ \App\Models\Evaluation::boxBadgeClass($displayCategory) }}">
+                                        {{ $displayCategory }}
+                                    </span>
+                                    @if ($displayRoman && ($box !== '' || ! $eval->kategori_9box))
+                                        <div class="text-[11px] text-surface-500 mt-0.5">Kotak {{ $displayRoman }}</div>
+                                    @endif
+                                @elseif ($box === 'NA')
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border bg-warning-50 text-warning-800 border-warning-200">
+                                        N/A
                                     </span>
                                 @else
                                     <span class="text-surface-400">–</span>
@@ -140,7 +173,7 @@
                                     @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
                                         <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.evaluations.edit', $eval->id)">Ubah Evaluasi</x-admin.master.menu-item>
                                         <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated
-                                            @click="$dispatch('confirm-delete', { action: {{ \Illuminate\Support\Js::from(route('admin.evaluations.destroy', $eval->id)) }}, name: {{ \Illuminate\Support\Js::from($evalName.' (Tahun '.$eval->tahun.')') }} })">Hapus Evaluasi</x-admin.master.menu-item>
+                                            @click="$dispatch('confirm-delete-evaluation', { action: {{ \Illuminate\Support\Js::from(route('admin.evaluations.destroy', $eval->id)) }}, name: {{ \Illuminate\Support\Js::from($evalName.' (Tahun '.$eval->tahun.')') }} })">Hapus Evaluasi</x-admin.master.menu-item>
                                     @endcan
                                 </x-admin.row-menu>
                             </td>
@@ -164,6 +197,12 @@
     </x-admin.table.card>
 
     @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
-        <x-admin.confirm-delete-modal title="Hapus Evaluasi" noun="evaluasi" reason consequence="Skor kinerja, CLI, dan kategori 9-Box tahun tersebut akan dihapus permanen." />
+        <x-admin.confirm-delete-modal
+            event="confirm-delete-evaluation"
+            id-prefix="confirm-delete-evaluation"
+            title="Hapus Evaluasi"
+            noun="evaluasi"
+            reason
+            consequence="Skor kinerja, CLI, dan kategori 9-Box tahun tersebut akan dihapus permanen." />
     @endcan
 </div>

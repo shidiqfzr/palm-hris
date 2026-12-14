@@ -6,6 +6,7 @@ use App\Exceptions\MutasiRuleViolationException;
 use App\Models\Employee;
 use App\Models\JobHistory;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\Data\MutasiRequest;
 use App\Services\ManPowerPlanningService;
 use Carbon\Carbon;
@@ -17,10 +18,20 @@ use Illuminate\Support\Str;
  */
 class MutasiGovernanceGuard
 {
+    public const SELF_MUTATION_MESSAGE = 'Anda tidak dapat menyusun atau menyetujui mutasi untuk diri sendiri demi menjaga pemisahan tugas. Minta Pengelola SDM lain untuk memproses usulan ini.';
+
     public function __construct(
         private readonly FormationService $formations,
         private readonly ManPowerPlanningService $planning,
     ) {}
+
+    public static function isSelfMutation(?string $employeeNik, ?User $actor): bool
+    {
+        return $actor !== null
+            && filled($actor->employee_nik)
+            && filled($employeeNik)
+            && $actor->employee_nik === $employeeNik;
+    }
 
     /**
      * Check tenure compliance in the current unit kerja based on DOMAIN.md §5.2.1
@@ -100,7 +111,7 @@ class MutasiGovernanceGuard
                 'current_rm' => $currentRm,
                 'target_rm' => $targetRm,
                 'criteria' => [],
-                'summary' => 'Bukan kenaikan eselon (promosi struktural).',
+                'summary' => 'Bukan kenaikan RM Band (promosi struktural).',
             ];
         }
 
@@ -263,10 +274,10 @@ class MutasiGovernanceGuard
 
             if ($currentRmNum !== null && $targetRmNum !== null) {
                 if ($targetRmNum < $currentRmNum && $jenisMutasi !== 'PROMOSI') {
-                    return "Penempatan definitif {$employee->nama} ke tingkat eselon yang lebih tinggi wajib diproses sebagai Promosi.";
+                    return "Penempatan definitif {$employee->nama} ke RM Band yang lebih tinggi wajib diproses sebagai Promosi.";
                 }
                 if ($targetRmNum > $currentRmNum && $jenisMutasi !== 'DEMOSI') {
-                    return "Penempatan definitif {$employee->nama} ke tingkat eselon yang lebih rendah wajib diproses sebagai Demosi.";
+                    return "Penempatan definitif {$employee->nama} ke RM Band yang lebih rendah wajib diproses sebagai Demosi.";
                 }
             }
         }

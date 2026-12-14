@@ -2,14 +2,26 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\EvaluationRecapExport;
+use App\Exports\SuccessionScreeningExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DeletionReasonRequest;
 use App\Http\Requests\Admin\EvaluationRequest;
 use App\Models\Employee;
 use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
+use App\Models\MasterAuditLog;
+use App\Models\Position;
+use App\Services\EvaluationRecapService;
 use App\Services\EvaluationService;
 use App\Services\ManPowerPlanningService;
+use App\Services\Succession\SuccessionPolicy;
+use App\Services\Succession\SuccessionScreeningService;
+use App\Support\HrisPermission;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 
 class EvaluationController extends Controller
 {
@@ -17,10 +29,16 @@ class EvaluationController extends Controller
 
     protected ManPowerPlanningService $planning;
 
-    public function __construct(EvaluationService $evaluationService, ?ManPowerPlanningService $planning = null)
-    {
+    protected EvaluationRecapService $recapService;
+
+    public function __construct(
+        EvaluationService $evaluationService,
+        ?ManPowerPlanningService $planning = null,
+        ?EvaluationRecapService $recapService = null,
+    ) {
         $this->evaluationService = $evaluationService;
         $this->planning = $planning ?? app(ManPowerPlanningService::class);
+        $this->recapService = $recapService ?? app(EvaluationRecapService::class);
     }
 
     /**
@@ -42,8 +60,9 @@ class EvaluationController extends Controller
     {
         if ($employee_nik) {
             $employee = Employee::where('nik', $employee_nik)->firstOrFail();
+            $derivedBidang = $this->planning->determineBidang($employee);
 
-            return view('admin.evaluations.add-evaluation', compact('employee'));
+            return view('admin.evaluations.add-evaluation', compact('employee', 'derivedBidang'));
         }
 
         $employees = Employee::aktif()->orderBy('nama')->get(['nik', 'nama', 'jabatan', 'unit_kerja']);
@@ -103,5 +122,115 @@ class EvaluationController extends Controller
         $this->evaluationService->processDestroy($evaluation, $request->validated('alasan'));
 
         return redirect()->route('admin.evaluations.index')->with('success', 'Penilaian berhasil dihapus.');
+    }
+
+    /**
+     * Ekspor buku kerja rekapitulasi penilaian, matriks 9-Box, dan kepatuhan asesmen Karpim.
+     */
+    public function exportRecap(Request $request)
+    {
+        Gate::authorize(HrisPermission::PENILAIAN_VIEW);
+        Gate::authorize(HrisPermission::KARYAWAN_EXPORT);
+
+        $availableYears = $this->recapService->availableYears();
+        $defaultYear = $availableYears[0] ?? (int) now()->year;
+        $year = (int) $request->query('year', $defaultYear);
+
+        if ($year < Evaluation::TAHUN_MIN || $year > Evaluation::TAHUN_MAX) {
+            abort(422, 'Tahun rekapitulasi tidak valid.');
+        }
+
+        $validated = $request->validate([
+            'bidang' => ['nullable', 'string', 'in:'.implode(',', array_keys(Position::BIDANG_LIST))],
+            'rm' => ['nullable', 'string', 'in:'.implode(',', Position::KARPIM_RM_LEVELS)],
+        ]);
+
+        $bidang = $validated['bidang'] ?? null;
+        $rm = $validated['rm'] ?? null;
+
+        MasterAuditLog::record(
+            $request->user(),
+            'evaluation_recap.export',
+            'evaluation_recap',
+            null,
+            "Rekapitulasi Penilaian & Matriks 9-Box {$year}",
+            null,
+            array_filter([
+                'tahun' => $year,
+                'bidang' => $bidang,
+                'rm' => $rm,
+            ], fn ($v): bool => $v !== null && $v !== ''),
+        );
+
+        Log::info('Evaluation recap exported', [
+            'user_id' => $request->user()?->id,
+            'tahun' => $year,
+            'bidang' => $bidang,
+            'rm' => $rm,
+            'ip_address' => $request->ip(),
+        ]);
+
+        return (new EvaluationRecapExport($this->recapService, $year, $request->user(), $bidang, $rm))->download();
+    }
+
+    /**
+     * Ekspor buku kerja Seleksi Daftar Suksesor BOD-1 / RM-1.
+     */
+    public function exportSuccession(Request $request, SuccessionScreeningService $screeningService)
+    {
+        Gate::authorize(HrisPermission::PENILAIAN_VIEW);
+        Gate::authorize(HrisPermission::KARYAWAN_EXPORT);
+
+        $validated = $request->validate([
+            'cutoff_date' => ['nullable', 'date_format:Y-m-d'],
+            'target_bidang' => ['nullable', 'string', 'in:'.implode(',', array_keys(Position::BIDANG_LIST))],
+            'bidang' => ['nullable', 'string', 'in:'.implode(',', array_keys(Position::BIDANG_LIST))],
+            'movement' => ['nullable', 'string', 'in:'.implode(',', [SuccessionPolicy::MOVEMENT_LATERAL, SuccessionPolicy::MOVEMENT_VERTICAL])],
+            'status' => ['nullable', 'string', 'in:'.implode(',', array_keys(SuccessionPolicy::OVERALL_LABELS))],
+            'nine_box_end_year' => ['nullable', 'integer', 'min:'.Evaluation::TAHUN_MIN, 'max:'.Evaluation::TAHUN_MAX],
+            'assessment_mode' => ['nullable', 'string', 'in:'.implode(',', array_keys(SuccessionPolicy::ASSESSMENT_MODE_LABELS))],
+        ]);
+
+        $cutoffDate = isset($validated['cutoff_date'])
+            ? Carbon::createFromFormat('Y-m-d', $validated['cutoff_date'])->startOfDay()
+            : today();
+
+        $targetBidang = $validated['target_bidang'] ?? null;
+        $bidang = $validated['bidang'] ?? null;
+        $movement = $validated['movement'] ?? null;
+        $status = $validated['status'] ?? null;
+        $nineBoxEndYear = isset($validated['nine_box_end_year']) ? (int) $validated['nine_box_end_year'] : null;
+        $assessmentMode = $validated['assessment_mode'] ?? SuccessionPolicy::ASSESSMENT_MODE_STRICT_2Y;
+
+        $result = $screeningService->screen($cutoffDate, $targetBidang, $movement, $status, null, $nineBoxEndYear, $assessmentMode, $bidang);
+
+        MasterAuditLog::record(
+            $request->user(),
+            'succession.export',
+            'succession_screening',
+            null,
+            "Daftar Kandidat Suksesor per {$result['cutoff_date']}",
+            null,
+            [
+                'cutoff_date' => $result['cutoff_date'],
+                'nine_box_years' => $result['nine_box_years'],
+                'assessment_mode' => $result['assessment_mode'],
+                'target_bidang' => $targetBidang,
+                'bidang' => $bidang,
+                'movement' => $movement,
+                'status' => $status,
+                'candidate_count' => count($result['candidates']),
+            ],
+        );
+
+        Log::info('Succession screening exported', [
+            'user_id' => $request->user()?->id,
+            'cutoff_date' => $result['cutoff_date'],
+            'target_bidang' => $targetBidang,
+            'bidang' => $bidang,
+            'ip_address' => $request->ip(),
+        ]);
+
+        return (new SuccessionScreeningExport($result, $request->user()))->download();
     }
 }

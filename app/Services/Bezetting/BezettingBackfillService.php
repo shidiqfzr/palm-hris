@@ -219,7 +219,7 @@ class BezettingBackfillService
             $locked = BezettingBackfillRun::lockForUpdate()->findOrFail($run->id);
             $this->assertStatus($locked, [BezettingBackfillRun::STATUS_PENDING]);
             if ($locked->maker_id === $checker->id) {
-                throw new ImportAbortedException('Persetujuan harus dilakukan admin lain, bukan pengaju.');
+                throw new ImportAbortedException('Persetujuan harus dilakukan Pejabat Penyetuju SDM lain, bukan pengaju.');
             }
             if ($locked->submitted_at->lt(now()->subDays((int) config('hris.import.approval_ttl_days', 7)))) {
                 throw new ImportAbortedException('Pengajuan ini sudah kedaluwarsa. Ajukan ulang.');
@@ -292,7 +292,7 @@ class BezettingBackfillService
             $locked = BezettingBackfillRun::lockForUpdate()->findOrFail($run->id);
             $this->assertStatus($locked, [BezettingBackfillRun::STATUS_PENDING]);
             if ($locked->maker_id === $checker->id) {
-                throw new ImportAbortedException('Pengembalian harus dilakukan admin lain, bukan pengaju.');
+                throw new ImportAbortedException('Pengembalian harus dilakukan Pejabat Penyetuju SDM lain, bukan pengaju.');
             }
 
             $locked->update([

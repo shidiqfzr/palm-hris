@@ -39,11 +39,11 @@ class AssessmentIndexTable extends Component
     #[Url(as: 'asesmen_to', except: '')]
     public string $to = '';
 
-    public const STATUS_ACTIVE = 'active';
+    public const STATUS_ACTIVE = EmployeeAssessment::STATUS_ACTIVE;
 
-    public const STATUS_EXPIRING_SOON = 'expiring_soon';
+    public const STATUS_EXPIRING_SOON = EmployeeAssessment::STATUS_EXPIRING_SOON;
 
-    public const STATUS_EXPIRED = 'expired';
+    public const STATUS_EXPIRED = EmployeeAssessment::STATUS_EXPIRED;
 
     public function boot(): void
     {
@@ -86,15 +86,14 @@ class AssessmentIndexTable extends Component
      */
     public function kpi(): array
     {
-        $today = now()->startOfDay()->toDateString();
-        $soon = now()->startOfDay()->addMonths(EmployeeAssessment::EXPIRING_SOON_MONTHS)->toDateString();
+        $thresholds = EmployeeAssessment::validityThresholds();
 
         $row = EmployeeAssessment::query()
             ->toBase()
             ->selectRaw('count(*) as total')
-            ->selectRaw('sum(case when expired_at is not null and expired_at > ? then 1 else 0 end) as active', [$soon])
-            ->selectRaw('sum(case when expired_at is not null and expired_at >= ? and expired_at <= ? then 1 else 0 end) as expiring_soon', [$today, $soon])
-            ->selectRaw('sum(case when expired_at is not null and expired_at < ? then 1 else 0 end) as expired', [$today])
+            ->selectRaw('sum(case when expired_at is not null and expired_at > ? then 1 else 0 end) as active', [$thresholds['soon']])
+            ->selectRaw('sum(case when expired_at is not null and expired_at >= ? and expired_at <= ? then 1 else 0 end) as expiring_soon', [$thresholds['today'], $thresholds['soon']])
+            ->selectRaw('sum(case when expired_at is not null and expired_at < ? then 1 else 0 end) as expired', [$thresholds['today']])
             ->first();
 
         return [
@@ -149,9 +148,6 @@ class AssessmentIndexTable extends Component
 
     protected function filters(): array
     {
-        $today = now()->startOfDay()->toDateString();
-        $soon = now()->startOfDay()->addMonths(EmployeeAssessment::EXPIRING_SOON_MONTHS)->toDateString();
-
         return [
             Filter::select('kategori', 'Kategori Hasil', $this->kategoriOptions)
                 ->icon('fas fa-certificate')
@@ -169,11 +165,7 @@ class AssessmentIndexTable extends Component
                 self::STATUS_EXPIRED => 'Kedaluwarsa',
             ])
                 ->withoutControl()
-                ->apply(fn (Builder $query, string $value) => match ($value) {
-                    self::STATUS_ACTIVE => $query->whereNotNull('expired_at')->where('expired_at', '>', $soon),
-                    self::STATUS_EXPIRING_SOON => $query->whereNotNull('expired_at')->whereBetween('expired_at', [$today, $soon]),
-                    self::STATUS_EXPIRED => $query->whereNotNull('expired_at')->where('expired_at', '<', $today),
-                }),
+                ->apply(fn (Builder $query, string $value) => $query->withValidityStatus($value)),
         ];
     }
 

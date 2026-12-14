@@ -5,6 +5,7 @@ namespace App\Livewire\Tables;
 use App\Livewire\Concerns\WithCollectionTable;
 use App\Services\JobVacancyService;
 use App\Support\DataTable\Filter;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
@@ -50,6 +51,11 @@ class JobVacancyTable extends Component
 
     /** Seluruh formasi kosong, dimuat sekali per permintaan lalu disaring di memori. */
     private ?Collection $allVacancies = null;
+
+    public function boot(): void
+    {
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
+    }
 
     /** The new query keys win; a legacy key only fills a property the new key left empty. */
     public function mount(): void
@@ -180,6 +186,11 @@ class JobVacancyTable extends Component
         $empty = $vacancies->filter(fn (object $row) => ($row->{$property} ?? null) === null);
 
         return $filled->concat($empty)->values();
+    }
+
+    public function placeholder(): View
+    {
+        return view('components.admin.tab-skeleton');
     }
 
     public function render(JobVacancyService $service): View

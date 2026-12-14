@@ -9,6 +9,7 @@ use App\Models\EmployeeDeletionArchive;
 use App\Models\MasterAuditLog;
 use App\Models\User;
 use App\Services\EmployeeExportService;
+use App\Services\Import\EmployeeImportColumns;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -32,7 +33,7 @@ class EmployeeTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->actingAs($this->admin);
     }
 
@@ -80,22 +81,21 @@ class EmployeeTableTest extends TestCase
 
     public function test_status_kepegawaian_filter_follows_the_retirement_lifecycle(): void
     {
-        Employee::factory()->create(['nama' => 'KARYAWAN BIASA', 'tanggal_mbt' => today()->addYears(5), 'tanggal_pensiun' => today()->addYears(5)->addMonths(6)]);
-        Employee::factory()->create(['nama' => 'KARYAWAN JAUH', 'tanggal_mbt' => today()->addMonths(7), 'tanggal_pensiun' => today()->addMonths(13)]);
-        Employee::factory()->create(['nama' => 'KARYAWAN MENJELANG', 'tanggal_mbt' => today()->addMonths(5), 'tanggal_pensiun' => today()->addMonths(11)]);
-        Employee::factory()->create(['nama' => 'KARYAWAN SEDANG MBT', 'tanggal_mbt' => today()->subMonths(2), 'tanggal_pensiun' => today()->addMonths(4)]);
-        Employee::factory()->create(['nama' => 'KARYAWAN LEWAT BUP', 'tanggal_mbt' => today()->subMonths(8), 'tanggal_pensiun' => today()->subMonths(2)]);
-        Employee::factory()->create(['nama' => 'KARYAWAN PENSIUN', 'tanggal_mbt' => today()->subYear(), 'tanggal_pensiun' => today()->subMonths(6), 'tanggal_berhenti' => today()->subMonths(5)]);
+        Employee::factory()->create(['nama' => 'KARYAWAN BIASA', 'tanggal_pensiun' => today()->addYears(5)]);
+        Employee::factory()->create(['nama' => 'KARYAWAN JAUH', 'tanggal_pensiun' => today()->addMonths(7)]);
+        Employee::factory()->create(['nama' => 'KARYAWAN MENJELANG', 'tanggal_pensiun' => today()->addMonths(4)]);
+        Employee::factory()->create(['nama' => 'KARYAWAN LEWAT BUP', 'tanggal_pensiun' => today()->subMonths(2)]);
+        Employee::factory()->create(['nama' => 'KARYAWAN PENSIUN', 'tanggal_pensiun' => today()->subMonths(6), 'tanggal_berhenti' => today()->subMonths(5)]);
 
         Livewire::test(EmployeeTable::class)
-            // Bawaan: semua karyawan aktif (MBT tetap bagian dari aktif), tanpa arsip pensiun.
-            ->assertSee('KARYAWAN BIASA')->assertSee('KARYAWAN SEDANG MBT')->assertDontSee('KARYAWAN PENSIUN')
-            // MBT: hanya yang sedang MBT; Menjelang MBT dan lewat BUP bukan MBT.
-            ->set('statusKepegawaian', 'mbt')
-            ->assertSee('KARYAWAN SEDANG MBT')->assertDontSee('KARYAWAN MENJELANG')->assertDontSee('KARYAWAN LEWAT BUP')
+            // Bawaan: semua karyawan aktif (termasuk yang menjelang pensiun & lewat BUP belum diproses), tanpa arsip pensiun.
+            ->assertSee('KARYAWAN BIASA')->assertSee('KARYAWAN MENJELANG')->assertDontSee('KARYAWAN PENSIUN')
+            // Menjelang Pensiun: hanya yang berada pada jendela 6 bulan sebelum tanggal pensiun.
+            ->set('statusKepegawaian', 'menjelang_pensiun')
+            ->assertSee('KARYAWAN MENJELANG')->assertDontSee('KARYAWAN LEWAT BUP')
             ->assertDontSee('KARYAWAN JAUH')->assertDontSee('KARYAWAN BIASA')->assertDontSee('KARYAWAN PENSIUN')
             ->set('statusKepegawaian', 'pensiun')
-            ->assertSee('KARYAWAN PENSIUN')->assertDontSee('KARYAWAN SEDANG MBT')->assertDontSee('KARYAWAN BIASA');
+            ->assertSee('KARYAWAN PENSIUN')->assertDontSee('KARYAWAN MENJELANG')->assertDontSee('KARYAWAN BIASA');
     }
 
     public function test_unknown_filter_values_are_ignored(): void
@@ -171,7 +171,7 @@ class EmployeeTableTest extends TestCase
         ]);
 
         Livewire::test(EmployeeTable::class)
-            ->assertSeeInOrder(['Jabatan &amp; Unit Kerja', 'Bidang', 'Strata', 'Eselon', 'Golongan', 'Masa Kerja', 'Aksi'], false)
+            ->assertSeeInOrder(['Jabatan &amp; Unit Kerja', 'Bidang', 'Strata', 'RM Band', 'Golongan', 'Masa Kerja', 'Aksi'], false)
             ->assertSeeInOrder(['PGW-BUP', 'Masa Pensiun (BUP)'])
             ->assertSee('12 th 4 bln');
     }
@@ -195,20 +195,17 @@ class EmployeeTableTest extends TestCase
             'tanggal_lahir' => now()->subYears(57)->toDateString(),
             'tanggal_pensiun' => now()->subYear()->startOfMonth()->toDateString(),
         ]);
-        Employee::factory()->create(['nama' => 'PGW-MBT', 'tanggal_lahir' => now()->subYears(55)->subMonths(8)->toDateString(), 'tanggal_pensiun' => null, 'tanggal_mbt' => null]);
-        Employee::factory()->create(['nama' => 'PGW-MENJELANG', 'tanggal_lahir' => now()->subYears(55)->subMonth()->toDateString(), 'tanggal_pensiun' => null, 'tanggal_mbt' => null]);
+        Employee::factory()->create(['nama' => 'PGW-MENJELANG', 'tanggal_lahir' => now()->subYears(55)->subMonths(8)->toDateString(), 'tanggal_pensiun' => null]);
         Employee::factory()->create(['nama' => 'PGW-BIASA', 'tanggal_lahir' => now()->subYears(35)->toDateString()]);
 
         Livewire::test(EmployeeTable::class)
-            // Visible text is the short code; the full wording stays for screen readers and the tooltip.
             ->assertSeeHtml('<span aria-hidden="true">BUP</span>')
-            ->assertSeeHtml('<span aria-hidden="true">MBT</span>')
+            ->assertSeeHtml('<span aria-hidden="true">Menjelang Pensiun</span>')
             ->assertSeeHtml('<span class="sr-only">Masa Pensiun (BUP)</span>')
-            ->assertSeeHtml('<span class="sr-only">Masa Bebas Tugas (MBT)</span>')
+            ->assertSeeHtml('<span class="sr-only">Menjelang Pensiun (')
             ->assertSeeHtml('title="Karyawan telah mencapai Batas Usia Pensiun')
-            // The "Menjelang MBT" countdown chip is gone: only MBT and BUP/Pensiun markers remain on a row.
-            ->assertDontSee('Menjelang MBT (')
-            ->assertDontSeeHtml('<span aria-hidden="true">MBT · ')
+            ->assertSeeHtml('title="Karyawan menjelang Batas Usia Pensiun')
+            ->assertDontSee('MBT')
             ->assertSee('PGW-BIASA');
     }
 
@@ -592,15 +589,16 @@ class EmployeeTableTest extends TestCase
             ->call('sortBy', 'jabatan')
             ->call('export');
 
-        // Old route file name pattern and the business workbook (26 columns, document metadata naming the user).
+        // Old route file name pattern and the business workbook (columns from EmployeeImportColumns, document metadata naming the user).
         $legacy = new EmployeesExport(['unit_kerja' => 'Kebun Ekspor', 'search' => 'Asisten'], $this->admin);
-        Excel::assertDownloaded('data_karyawan_ptpn4_reg5_20261108_093000.xlsx', function (EmployeesExport $export) use ($legacy, $andi, $budi) {
+        $expectedColumns = count(EmployeeImportColumns::headings(EmployeeImportColumns::LAYOUT_TABULAR));
+        Excel::assertDownloaded('data_karyawan_ptpn4_reg5_20261108_093000.xlsx', function (EmployeesExport $export) use ($legacy, $andi, $budi, $expectedColumns) {
             $niks = $export->query()->pluck('nik')->all();
 
             return $niks === [$andi->nik, $budi->nik] // jabatan desc
                 && $export->query()->count() === $legacy->query()->count()
                 && $export->headings() === $legacy->headings()
-                && count($export->headings()) === 26
+                && count($export->headings()) === $expectedColumns
                 && $export->properties() === $legacy->properties()
                 && str_contains($export->properties()['creator'], $this->admin->name);
         });

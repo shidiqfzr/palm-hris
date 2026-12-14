@@ -31,11 +31,11 @@ class EmployeeImportRowValidator
         'job_grade' => 'nullable|integer|between:'.KepegawaianPolicy::GRADE_MIN.','.KepegawaianPolicy::GRADE_MAX,
         'person_grade' => 'nullable|integer|between:'.KepegawaianPolicy::GRADE_MIN.','.KepegawaianPolicy::GRADE_MAX,
         'jalur_masuk' => 'nullable|string|in:CKP,Talent Scouting,RBB,Reguler',
-        'tanggal_mbt' => 'nullable|date',
         'tanggal_pensiun' => 'nullable|date',
         'agama' => 'nullable|string|max:255',
         'pendidikan_terakhir' => 'nullable|string|max:255',
         'sekolah' => 'nullable|string|max:255',
+        'jurusan' => 'nullable|string|max:255',
         'tugas_rangkap_penugasan_sementara' => 'nullable|string',
     ];
 
@@ -44,8 +44,8 @@ class EmployeeImportRowValidator
         'nik.regex' => 'Format NIK harus berupa 8 digit angka numerik (contoh: 13009988).',
         'nama.required' => 'Nama karyawan wajib diisi.',
         'jabatan.required' => 'Jabatan karyawan wajib diisi.',
-        'level.required' => 'Level strata karyawan wajib diisi.',
-        'level.in' => 'Level strata karyawan harus Karpim atau Karpel.',
+        'level.required' => 'Strata karyawan wajib diisi.',
+        'level.in' => 'Strata karyawan harus Karpim atau Karpel.',
         'unit_kerja.required' => 'Unit kerja wajib diisi.',
         'status_karyawan.required' => 'Status karyawan wajib diisi.',
         'golongan.regex' => 'Format Golongan tidak valid (Format baku: [Gol]/[Berkala], contoh: IIIA/00 atau IVA/02).',
@@ -88,7 +88,7 @@ class EmployeeImportRowValidator
         if (! $levelKnown) {
             $rules['level'] = 'nullable|string|in:Karpim,Karpel';
         }
-        $validator = Validator::make($data, $rules, self::CUSTOM_MESSAGES + ['rm_level.in' => 'RM Level tidak dikenal (RM-1 sampai RM-7).']);
+        $validator = Validator::make($data, $rules, self::CUSTOM_MESSAGES + ['rm_level.in' => 'RM Band tidak dikenal (RM-1 sampai RM-7).']);
 
         if ($validator->fails()) {
             $errors = $validator->errors();
@@ -162,7 +162,7 @@ class EmployeeImportRowValidator
                 // RM Band melekat pada jabatan (Master Formasi); import hanya boleh mengonfirmasi, bukan menentukan.
                 $masterRm = Position::getAllCached()->get($existingJabatan)?->rm_level;
                 if ($masterRm !== null && filled($data['rm_level'] ?? null) && $data['rm_level'] !== $masterRm) {
-                    $businessErrors[] = "RM Level '{$data['rm_level']}' tidak sesuai dengan formasi jabatan '{$existingJabatan}' (seharusnya {$masterRm}).";
+                    $businessErrors[] = "RM Band '{$data['rm_level']}' tidak sesuai dengan formasi jabatan '{$existingJabatan}' (seharusnya {$masterRm}).";
                 }
             }
         } else {
@@ -172,12 +172,12 @@ class EmployeeImportRowValidator
             if (! $unitExists) {
                 $businessErrors[] = "Unit Kerja '{$data['unit_kerja']}' tidak terdaftar di Master Unit Organisasi.";
             } elseif ($validPositions === []) {
-                $businessErrors[] = "Unit Kerja '{$data['unit_kerja']}' belum memiliki formasi jabatan untuk Level Strata '{$data['level']}'."
+                $businessErrors[] = "Unit Kerja '{$data['unit_kerja']}' belum memiliki formasi jabatan untuk Strata '{$data['level']}'."
                     .$this->pairingHint($data['unit_kerja'], $data['jabatan'], $data['level']);
             } else {
                 $matchedPosition = $this->matchPosition($data['jabatan'], array_keys($validPositions));
                 if (! $matchedPosition) {
-                    $businessErrors[] = "Jabatan '{$data['jabatan']}' tidak valid untuk Unit Kerja '{$data['unit_kerja']}' dan Level Strata '{$data['level']}'."
+                    $businessErrors[] = "Jabatan '{$data['jabatan']}' tidak valid untuk Unit Kerja '{$data['unit_kerja']}' dan Strata '{$data['level']}'."
                         .$this->pairingHint($data['unit_kerja'], $data['jabatan'], $data['level']);
                 } else {
                     $data['jabatan'] = $matchedPosition;
@@ -187,7 +187,7 @@ class EmployeeImportRowValidator
                         if (blank($data['rm_level'] ?? null)) {
                             $data['rm_level'] = $seat['rm_level'];
                         } elseif ($data['rm_level'] !== $seat['rm_level']) {
-                            $businessErrors[] = "RM Level '{$data['rm_level']}' tidak sesuai dengan formasi jabatan '{$matchedPosition}' (seharusnya {$seat['rm_level']}).";
+                            $businessErrors[] = "RM Band '{$data['rm_level']}' tidak sesuai dengan formasi jabatan '{$matchedPosition}' (seharusnya {$seat['rm_level']}).";
                         }
                     }
 
@@ -391,7 +391,7 @@ class EmployeeImportRowValidator
         }
 
         if (! isset($positions[$jabatan])) {
-            return ["Jabatan '{$jabatan}' tidak lagi tercantum pada formasi Unit Kerja '{$unitName}' untuk Level Strata '{$level}'."];
+            return ["Jabatan '{$jabatan}' tidak lagi tercantum pada formasi Unit Kerja '{$unitName}' untuk Strata '{$level}'."];
         }
 
         $seat = $positions[$jabatan];

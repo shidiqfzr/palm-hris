@@ -5,7 +5,7 @@ namespace App\Services\Import;
 class EvaluationImportDictionary
 {
     /**
-     * Daftar kategori dan kolom Template Baku Penilaian & Asesmen (2 sheet, 17 kolom).
+     * Daftar kategori dan kolom Template Baku Penilaian & Asesmen (2 sheet, 16 kolom).
      * Mengikuti struktur yang sama dengan EmployeeImportDictionary agar modal kamus bersama dapat digunakan ulang.
      *
      * @return list<array<string, mixed>>
@@ -130,7 +130,7 @@ class EvaluationImportDictionary
                         'is_mandatory' => false,
                         'type_label' => 'Teks',
                         'type_sub' => 'Opsional',
-                        'description' => 'Catatan tambahan terkait evaluasi kinerja tahunan. Jabatan, Unit Kerja, RM Band, dan Bidang Tugas periode evaluasi diturunkan otomatis dari Riwayat Karir dan Master Formasi sesuai tahun evaluasi.',
+                        'description' => 'Catatan tambahan terkait evaluasi kinerja tahunan. Jabatan, Unit Kerja, RM Band, dan Bidang Fungsional periode evaluasi diturunkan otomatis dari Riwayat Karir dan Master Formasi sesuai tahun evaluasi.',
                         'example' => 'Kandidat promosi Askep',
                         'search_tags' => 'keterangan catatan evaluasi',
                     ],

@@ -49,7 +49,7 @@
                     <i class="fas fa-user-shield text-primary-600 text-base shrink-0" aria-hidden="true"></i>
                     <div class="min-w-0">
                         <span class="text-[10px] font-bold uppercase tracking-wider text-surface-500 block">Otorisator Sistem</span>
-                        <span class="font-bold text-surface-800 text-xs block">{{ auth()->user()->name ?? 'Administrator SDM' }}</span>
+                        <span class="font-bold text-surface-800 text-xs block">{{ auth()->user()->name ?? 'Pengelola SDM' }}</span>
                     </div>
                 </div>
             </div>

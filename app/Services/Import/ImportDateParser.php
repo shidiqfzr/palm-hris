@@ -19,7 +19,6 @@ class ImportDateParser
         'tanggal_lahir',
         'tmt_bekerja',
         'tanggal_diangkat_staf',
-        'tanggal_mbt',
         'tanggal_pensiun',
     ];
 
@@ -31,7 +30,12 @@ class ImportDateParser
 
         // Tangani tanggal serial numerik dari Excel
         if (is_numeric($value)) {
-            return $this->parseExcelDate($value);
+            $parsed = $this->parseExcelDate($value);
+            if ($parsed === null) {
+                Log::debug("Failed to parse date: {$value}");
+            }
+
+            return $parsed;
         }
 
         // Coba format umum dd/mm/yyyy
@@ -45,7 +49,13 @@ class ImportDateParser
         }
 
         // Fallback parsing generik Carbon
-        return $this->parseGenericDate($value);
+        if ($date = $this->parseGenericDate($value)) {
+            return $date;
+        }
+
+        Log::debug("Failed to parse date: {$value}");
+
+        return null;
     }
 
     private function parseExcelDate(string $value): ?string
@@ -53,8 +63,6 @@ class ImportDateParser
         try {
             return ExcelDate::excelToDateTimeObject($value)->format('Y-m-d');
         } catch (\Exception $e) {
-            Log::debug("Failed to parse Excel date: {$value}");
-
             return null;
         }
     }
@@ -64,8 +72,6 @@ class ImportDateParser
         try {
             return Carbon::createFromFormat($format, $value)->format('Y-m-d');
         } catch (\Exception $e) {
-            Log::debug("Failed to parse date with format {$format}: {$value}");
-
             return null;
         }
     }
@@ -75,8 +81,6 @@ class ImportDateParser
         try {
             return Carbon::parse($value)->format('Y-m-d');
         } catch (\Exception $e) {
-            Log::debug("Failed to parse date generically: {$value}");
-
             return null;
         }
     }

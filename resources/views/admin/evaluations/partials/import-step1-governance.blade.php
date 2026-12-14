@@ -46,7 +46,7 @@
                 <div class="w-5 h-5 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center text-[10px] shrink-0 mt-0.5 font-bold">2</div>
                 <div class="min-w-0">
                     <strong class="text-surface-800 font-bold">Normalisasi Cerdas, Bidang Otomatis &amp; Masa Berlaku 3 Tahun:</strong>
-                    <span class="text-surface-500 block text-[11px] mt-0.5">Bidang Tugas diturunkan otomatis dari Master Formasi jabatan karyawan, mengoreksi penulisan kategori 9-Box &amp; asesmen, mendukung skor APMS &gt; 100, serta menghitung masa berlaku +3 tahun.</span>
+                    <span class="text-surface-500 block text-[11px] mt-0.5">Bidang Fungsional diturunkan otomatis dari Master Formasi jabatan karyawan, mengoreksi penulisan kategori 9-Box &amp; asesmen, mendukung skor APMS &gt; 100, serta menghitung masa berlaku +3 tahun.</span>
                 </div>
             </li>
             <li class="flex items-start gap-2.5">

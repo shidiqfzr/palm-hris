@@ -11,9 +11,9 @@ namespace App\Services\Structure;
 class StructureDiffCalculator
 {
     private const TYPE_ORDER = [
-        'unit.rename' => 0, 'unit.add' => 1, 'unit.reactivate' => 2, 'unit.close' => 3,
-        'position.rename' => 4, 'position.rm_change' => 5,
-        'seat.add' => 6, 'seat.update' => 7, 'seat.remove' => 8, 'seat.move' => 9,
+        'unit.rename' => 0, 'unit.add' => 1, 'unit.reactivate' => 2, 'unit.operational_status' => 3, 'unit.close' => 4,
+        'position.rename' => 5, 'position.rm_change' => 6,
+        'seat.add' => 7, 'seat.update' => 8, 'seat.remove' => 9, 'seat.move' => 10,
     ];
 
     /**
@@ -22,8 +22,9 @@ class StructureDiffCalculator
      * @param  array<string, string>  $unitMapping  [namaUnitLama => namaUnitBaru]
      * @param  list<string>  $closedUnits  nama unit saat ini yang ditutup
      * @param  array<string, string>  $positionMapping  [namaJabatanLama => namaJabatanBaru]
+     * @param  array<string, string>  $operationalStatus  [namaUnitSaatIni => 'aktif'|'non_operasional']
      */
-    public function calculate(array $target, array $current, array $unitMapping = [], array $closedUnits = [], array $positionMapping = []): StructureDiff
+    public function calculate(array $target, array $current, array $unitMapping = [], array $closedUnits = [], array $positionMapping = [], array $operationalStatus = []): StructureDiff
     {
         $currentUnits = $current['units'] ?? [];
         $targetUnits = $target['units'] ?? [];
@@ -99,6 +100,24 @@ class StructureDiffCalculator
             }
         }
 
+        foreach ($operationalStatus as $name => $targetStatus) {
+            if (! in_array($targetStatus, ['aktif', 'non_operasional'], true) || in_array($name, $closedUnits, true) || ! isset($currentUnits[$name])) {
+                continue;
+            }
+
+            $effectiveName = $unitMapping[$name] ?? $name;
+            $wasActive = ($currentUnits[$name]['is_active'] ?? true) !== false;
+            $willBeActive = $wasActive || isset($targetUnits[$effectiveName]);
+            if (! $willBeActive) {
+                continue;
+            }
+
+            $currentStatus = $wasActive ? ($currentUnits[$name]['operational_status'] ?? 'aktif') : 'aktif';
+            if ($targetStatus !== $currentStatus) {
+                $changes[] = ['type' => 'unit.operational_status', 'unit' => $effectiveName, 'from' => $currentStatus, 'to' => $targetStatus];
+            }
+        }
+
         array_push($changes, ...$this->rmChanges($currentUnits, $targetUnits, $positionMapping));
         array_push($changes, ...$this->moves($changes));
 
@@ -107,7 +126,7 @@ class StructureDiffCalculator
 
         return new StructureDiff($changes, [
             'before' => $this->totals($currentUnits, null),
-            'after' => $this->totals($this->project($currentUnits, $targetUnits, $unitMapping, $closedUnits, $positionMapping), array_keys($targetUnits)),
+            'after' => $this->totals($this->project($currentUnits, $targetUnits, $unitMapping, $closedUnits, $positionMapping, $operationalStatus), array_keys($targetUnits)),
         ]);
     }
 
@@ -207,7 +226,7 @@ class StructureDiffCalculator
      *
      * @return array<string, array>
      */
-    private function project(array $currentUnits, array $targetUnits, array $unitMapping, array $closedUnits, array $positionMapping): array
+    private function project(array $currentUnits, array $targetUnits, array $unitMapping, array $closedUnits, array $positionMapping, array $operationalStatus = []): array
     {
         $after = [];
         foreach ($currentUnits as $old => $unit) {
@@ -216,6 +235,9 @@ class StructureDiffCalculator
             }
 
             $name = $unitMapping[$old] ?? $old;
+            if (isset($operationalStatus[$old]) && in_array($operationalStatus[$old], ['aktif', 'non_operasional'], true)) {
+                $unit['operational_status'] = $operationalStatus[$old];
+            }
             $unit['seats'] = isset($targetUnits[$name])
                 ? $targetUnits[$name]['seats'] ?? []
                 : $this->renameSeats($unit['seats'] ?? [], $positionMapping);

@@ -7,9 +7,11 @@ use App\Livewire\Concerns\WithCollectionTable;
 use App\Models\MasterAuditLog;
 use App\Models\Position;
 use App\Models\StructureDecree;
+use App\Models\Unit;
 use App\Services\Structure\StructureAsOfService;
 use App\Services\Structure\StructureDiff;
 use App\Support\DataTable\Filter;
+use App\Support\HrisPermission;
 use App\Support\SearchTerms;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -73,10 +75,10 @@ class StructureVersionsPage extends Component
 
     public int $perPage = 25;
 
-    /** Rute middleware tidak diterapkan ulang pada permintaan update Livewire, jadi tolak non-admin di setiap permintaan. */
+    /** Rute middleware tidak diterapkan ulang pada permintaan update Livewire, jadi periksa izin SK di setiap permintaan. */
     public function boot(): void
     {
-        abort_unless(Gate::allows('struktur.prepare'), 403, 'Unauthorized.');
+        abort_unless(Gate::any([HrisPermission::STRUKTUR_PREPARE, HrisPermission::STRUKTUR_APPROVE]), 403, 'Unauthorized.');
     }
 
     public function mount(): void
@@ -280,6 +282,7 @@ class StructureVersionsPage extends Component
             'unit' => $unit,
             'wilayah' => $seats->first()['wilayah'],
             'is_active' => $seats->first()['is_active'],
+            'operational_status' => $seats->first()['operational_status'] ?? Unit::OPERATIONAL_ACTIVE,
             'seats' => $seats->all(),
             'seat_count' => $seats->count(),
             'kuota' => $seats->sum('kuota'),
@@ -329,7 +332,7 @@ class StructureVersionsPage extends Component
 
     public function export(): BinaryFileResponse
     {
-        abort_unless(Gate::allows('struktur.prepare'), 403, 'Unauthorized.');
+        abort_unless(Gate::any([HrisPermission::STRUKTUR_PREPARE, HrisPermission::STRUKTUR_APPROVE]), 403, 'Unauthorized.');
 
         $report = $this->report;
         abort_if($report === null, 404);
@@ -338,7 +341,9 @@ class StructureVersionsPage extends Component
             $i + 1,
             $row['unit'],
             $row['wilayah'] ?? '-',
-            $row['is_active'] ? 'Aktif' : 'Nonaktif',
+            ! $row['is_active']
+                ? 'Nonaktif'
+                : (($row['operational_status'] ?? Unit::OPERATIONAL_ACTIVE) === Unit::OPERATIONAL_NON_OPERATIONAL ? 'Non-Operasional' : 'Aktif'),
             $row['jabatan'],
             $row['rm_level'] ?? '-',
             $row['bidang'] ?? '-',

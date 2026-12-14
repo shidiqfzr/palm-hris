@@ -15,7 +15,7 @@
     </div>
 
     <x-admin.table.card>
-        <div wire:loading.delay wire:target="{{ $loadingTargets }}" class="w-full h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
+        <div wire:loading.delay wire:target="{{ $loadingTargets }}" class="w-full h-1 bg-primary-600 motion-safe:animate-pulse"></div>
         <x-admin.table.toolbar
             :table-id="$this->getId()"
             :filters="$filters"
@@ -67,8 +67,8 @@
                             <tr class="hover:bg-surface-50/75 transition" wire:key="family-{{ $key }}">
                                 <td class="py-3 px-4">
                                     <button type="button" wire:click="toggleFamily(@js($row->family))" aria-expanded="{{ $open ? 'true' : 'false' }}" aria-controls="family-panel-{{ $key }}"
-                                        class="group flex items-start gap-2.5 text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                                        <i class="fas fa-chevron-right mt-1 text-[10px] text-surface-400 transition motion-reduce:transition-none {{ $open ? 'rotate-90' : '' }}" aria-hidden="true"></i>
+                                        class="group flex items-baseline gap-2.5 text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                                        <i class="fas fa-chevron-right shrink-0 text-[10px] text-surface-400 transition motion-reduce:transition-none {{ $open ? 'rotate-90' : '' }}" aria-hidden="true"></i>
                                         <span>
                                             <span class="block font-semibold text-surface-900 leading-tight group-hover:text-primary-700">{{ $row->family }}</span>
                                             <span class="mt-1.5 flex flex-wrap items-center gap-1.5">

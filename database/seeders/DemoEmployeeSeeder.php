@@ -9,6 +9,7 @@ use App\Models\Unit;
 use App\Services\AssessmentService;
 use App\Services\EvaluationService;
 use App\Services\KepegawaianPolicy;
+use App\Services\TalentMatrixService;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
@@ -22,7 +23,7 @@ use RuntimeException;
  *
  * Never production, and never on a database that already holds employees: demo data must not mix with real data.
  * Employees attach to the real master units and positions (one holder per seat, never above a seat's quota) and are
- * created through Eloquent with model events on, so EmployeeObserver derives the RM Band, retirement and MBT dates
+ * created through Eloquent with model events on, so EmployeeObserver derives the RM Band and retirement date
  * and writes the initial job_histories row. No formula is copied here. Evaluations go through EvaluationService.
  * The whole run is one transaction, and the mix is the same on every run (dates are relative to the day it runs).
  */
@@ -51,14 +52,26 @@ class DemoEmployeeSeeder extends Seeder
     /** Demo NIK = prefix + six digits, so demo records are recognisable. */
     public const NIK_PREFIX = '99';
 
+    /**
+     * Leadership seats in Bagian Sumber Daya Manusia mapped to demo NIKs 99000001..99000004.
+     *
+     * @var list<array{unit: string, position: string}>
+     */
+    public const SDM_LEADERSHIP_SEATS = [
+        ['unit' => 'Bagian Sumber Daya Manusia', 'position' => 'Kepala Bagian Sumber Daya Manusia'],
+        ['unit' => 'Bagian Sumber Daya Manusia', 'position' => 'Kepala Sub Bagian Pengembangan SDM & Talenta'],
+        ['unit' => 'Bagian Sumber Daya Manusia', 'position' => 'Kepala Sub Bagian Personalia & Manajemen Kinerja SDM'],
+        ['unit' => 'Bagian Sumber Daya Manusia', 'position' => 'Kepala Sub Bagian Kesejahteraan & HI'],
+    ];
+
     public const NAME_PREFIX = 'Karyawan Contoh';
 
     private const SEED = 20261121;
 
-    /** Positions in the list (0-based) whose MBT falls inside the warning window, and past MBT with retirement ahead. */
-    private const APPROACHING_MBT = [5, 17, 29, 41, 53];
+    /** Positions in the list (0-based) within the 6-month Menjelang Pensiun warning window, and next-year retirees. */
+    private const MENJELANG_PENSIUN = [5, 17, 29, 41, 53];
 
-    private const PAST_MBT = [10, 30, 50];
+    private const PENSIUN_TAHUN_DEPAN = [10, 30, 50];
 
     /** Demo golongan per band, in the [Gol]/[Berkala] format. Data only: the RM Band itself is derived by the domain code. */
     private const GOLONGAN_BY_BAND = [
@@ -161,12 +174,28 @@ class DemoEmployeeSeeder extends Seeder
         $key = fn (array $seat): string => $seat['unit']->id.'-'.$seat['position']->id;
         $picked = collect();
 
-        foreach (self::KARPIM_BAND_TARGETS as $band => $target) {
-            $inBand = $karpim->filter(fn (array $seat): bool => $seat['position']->rm_level === $band);
-            $picked = $picked->concat($this->roundRobin($inBand, max(0, min($target, $wanted - $picked->count()))));
+        foreach (self::SDM_LEADERSHIP_SEATS as $target) {
+            if ($picked->count() >= $wanted) {
+                break;
+            }
+            $match = $karpim->first(fn (array $seat): bool => $seat['unit']->nama === $target['unit'] && $seat['position']->nama === $target['position']);
+            if ($match !== null && ! $picked->contains(fn (array $seat): bool => $key($seat) === $key($match))) {
+                $picked->push($match);
+            }
         }
 
-        $rest = $karpim->reject(fn (array $seat): bool => array_key_exists((string) $seat['position']->rm_level, self::KARPIM_BAND_TARGETS));
+        $used = $picked->map($key)->all();
+        $remaining = $karpim->reject(fn (array $seat): bool => in_array($key($seat), $used, true));
+
+        foreach (self::KARPIM_BAND_TARGETS as $band => $target) {
+            $alreadyInBand = $picked->filter(fn (array $seat): bool => $seat['position']->rm_level === $band)->count();
+            $needed = max(0, $target - $alreadyInBand);
+            $inBand = $remaining->filter(fn (array $seat): bool => $seat['position']->rm_level === $band);
+            $picked = $picked->concat($this->roundRobin($inBand, max(0, min($needed, $wanted - $picked->count()))));
+        }
+
+        $used = $picked->map($key)->all();
+        $rest = $karpim->reject(fn (array $seat): bool => array_key_exists((string) $seat['position']->rm_level, self::KARPIM_BAND_TARGETS) || in_array($key($seat), $used, true));
         $picked = $picked->concat($this->roundRobin($rest, max(0, $wanted - $picked->count())));
 
         if ($picked->count() < $wanted) {
@@ -206,7 +235,7 @@ class DemoEmployeeSeeder extends Seeder
     }
 
     /**
-     * rm_level, tanggal_pensiun and tanggal_mbt are left empty on purpose: EmployeeObserver derives them.
+     * rm_level and tanggal_pensiun are left empty on purpose: EmployeeObserver derives them.
      *
      * @return array<string, mixed>
      */
@@ -243,14 +272,14 @@ class DemoEmployeeSeeder extends Seeder
     }
 
     /**
-     * Some employees are within the MBT warning window, some are past MBT with retirement still ahead, the rest are far
-     * from retirement. The retirement month is chosen first; the birth date is the day inside it that yields that month.
+     * Some employees are within the 6-month Menjelang Pensiun warning window, some retire in the following year, the rest
+     * are far from retirement. The retirement month is chosen first; the birth date yields that month.
      */
     private function birthDate(int $index, Randomizer $rng): Carbon
     {
         $monthsAhead = match (true) {
-            in_array($index, self::APPROACHING_MBT, true) => $rng->getInt(7, 12),
-            in_array($index, self::PAST_MBT, true) => $rng->getInt(1, 5),
+            in_array($index, self::MENJELANG_PENSIUN, true) => $rng->getInt(1, 5),
+            in_array($index, self::PENSIUN_TAHUN_DEPAN, true) => $rng->getInt(7, 11),
             default => null,
         };
 
@@ -283,21 +312,18 @@ class DemoEmployeeSeeder extends Seeder
      */
     private function evaluationData(int $index, Employee $employee, Position $position, Randomizer $rng): array
     {
-        $categories = array_keys(Evaluation::BOX_CATEGORIES);
-        $category = $categories[$index % count($categories)];
-        $box = Evaluation::BOX_CATEGORIES[$category]['box'];
-        $potential = intdiv($box - 1, 3);
-        $performance = ($box - 1) % 3;
+        $definitions = array_values(TalentMatrixService::NINE_BOX_DEFINITIONS);
+        $box = $definitions[$index % count($definitions)];
         $ratings = Evaluation::PERFORMANCE_RATINGS;
 
         return [
             'employee_nik' => $employee->nik,
             'tahun' => (int) date('Y'),
             'sistem_kinerja' => 'APMS',
-            'skor_cli_9box' => $this->scoreInThird($potential, $rng),
-            'skor_smkbk_9box' => $this->scoreInThird($performance, $rng),
+            'skor_cli_9box' => $this->scoreInBand($box['cap_band'], $rng),
+            'skor_smkbk_9box' => $this->scoreInBand($box['perf_band'], $rng),
             'performance_rating' => $ratings[$index % count($ratings)],
-            'kategori_9box' => $category,
+            'kategori_9box' => $box['category'],
             'bidang_tugas' => $position->pivot?->bidang,
             'keterangan' => 'Data contoh untuk pengembangan lokal.',
         ];
@@ -322,12 +348,12 @@ class DemoEmployeeSeeder extends Seeder
         ];
     }
 
-    private function scoreInThird(int $third, Randomizer $rng): int
+    private function scoreInBand(string $band, Randomizer $rng): int
     {
-        return match ($third) {
-            0 => $rng->getInt(10, 33),
-            1 => $rng->getInt(40, 60),
-            default => $rng->getInt(70, 95),
+        return match ($band) {
+            TalentMatrixService::BAND_LOW => $rng->getInt(50, 68),
+            TalentMatrixService::BAND_MID => $rng->getInt(71, 84),
+            default => $rng->getInt(87, 98),
         };
     }
 }

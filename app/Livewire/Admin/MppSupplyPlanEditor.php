@@ -6,6 +6,8 @@ use App\Exceptions\MppPlanRuleViolationException;
 use App\Models\MppSupplyPlan;
 use App\Services\ManPowerPlanningService;
 use App\Services\Mpp\MppSupplyPlanService;
+use App\Support\HrisPermission;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -46,12 +48,17 @@ class MppSupplyPlanEditor extends Component
     /** Ringkasan untuk langkah konfirmasi: jumlah sel berubah dan total per sumber lama → baru. */
     public array $summary = [];
 
+    public function boot(): void
+    {
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
+    }
+
     #[On('open-mpp-supply-plan-editor')]
     public function openEditor(int $year, ?int $month = null): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeManage();
 
-        if ($year < ManPowerPlanningService::PLANNING_YEAR_MIN || $year > ManPowerPlanningService::PLANNING_YEAR_MAX) {
+        if ($year < ManPowerPlanningService::PLANNING_YEAR_MIN || $year > ManPowerPlanningService::maxPlanningYear()) {
             return;
         }
 
@@ -70,7 +77,7 @@ class MppSupplyPlanEditor extends Component
 
     public function review(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeManage();
         $this->resetErrorBag();
 
         // Aturan isian yang sama dengan saat menyimpan, agar kesalahan terlihat sebelum langkah konfirmasi.
@@ -117,7 +124,7 @@ class MppSupplyPlanEditor extends Component
 
     public function save(MppSupplyPlanService $service): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeManage();
         $this->resetErrorBag();
 
         try {
@@ -186,10 +193,10 @@ class MppSupplyPlanEditor extends Component
         $this->summary = [];
     }
 
-    /** Livewire tidak menerapkan ulang middleware role:admin pada permintaan pembaruan komponen. */
-    private function authorizeAdmin(): void
+    /** Livewire tidak menerapkan ulang middleware pada permintaan pembaruan komponen. */
+    private function authorizeManage(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(Gate::allows(HrisPermission::MPP_MANAGE), 403, 'Unauthorized.');
     }
 
     public function render()

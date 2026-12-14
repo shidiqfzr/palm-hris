@@ -57,24 +57,10 @@
         "wilayah": "Regional Office (Kantor Direksi Pontianak)",
         "urutan": 11
     },
-    "PMO Investasi Tanaman Wilayah Kalbar": {
-        "kode": "PMO",
-        "wilayah": "Regional Office (Kantor Direksi Pontianak)",
-        "urutan": 12
-    },
-    "PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng": {
-        "kode": "PMO",
-        "wilayah": "Regional Office (Kantor Direksi Pontianak)",
-        "urutan": 13,
-        "aliases": [
-            "PROJECT MANAGEMENT OFFICE (PMO) INVESTASI TANAMAN WILAYAH KALTIM & KALSEL-TENG",
-            "PMO INVESTASI TANAMAN WILAYAH KALTIM & KALSEL-TENG"
-        ]
-    },
     "PMO Batu Bara & Bisnis Lainnya": {
         "kode": "PMO",
         "wilayah": "Regional Office (Kantor Direksi Pontianak)",
-        "urutan": 14,
+        "urutan": 12,
         "aliases": [
             "PROJECT MANAGEMENT OFFICE (PMO) BATU BARA DAN BISNIS LAINNYA"
         ]
@@ -82,12 +68,12 @@
     "Tim Penguatan ERP SAP": {
         "kode": "Tim",
         "wilayah": "Regional Office (Kantor Direksi Pontianak)",
-        "urutan": 15
+        "urutan": 13
     },
     "Unit Group Kalimantan Barat": {
         "kode": "Unit Group",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 16,
+        "urutan": 14,
         "aliases": [
             "Group Manager Kalbar"
         ]
@@ -95,72 +81,77 @@
     "Kebun Inti Gunung Meliau": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 17
+        "urutan": 15
     },
     "PKS Gunung Meliau": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 18
+        "urutan": 16
     },
     "Kebun Gunung Emas": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 19
+        "urutan": 17
     },
     "Kebun Inti Sungai Dekan": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 20
+        "urutan": 18
     },
     "Kebun Rimba Belian": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 21
+        "urutan": 19
     },
     "PKS Rimba Belian": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 22
+        "urutan": 20
     },
     "Kebun Sintang": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 23
+        "urutan": 21
     },
     "Kebun Ngabang": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 24
+        "urutan": 22
     },
     "PKS Ngabang": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 25
+        "urutan": 23
     },
     "Kebun Parindu": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 26
+        "urutan": 24
     },
     "PKS Parindu": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 27
+        "urutan": 25
     },
     "Kebun Kembayan": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 28
+        "urutan": 26
     },
     "PKS Kembayan": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
-        "urutan": 29
+        "urutan": 27
+    },
+    "PMO Investasi Tanaman Wilayah Kalbar": {
+        "kode": "PMO",
+        "wilayah": "Wilayah Kalimantan Barat",
+        "urutan": 28
     },
     "Unit Group Kalimantan Selatan/Tengah": {
         "kode": "Unit Group",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 30,
+        "urutan": 29,
         "aliases": [
             "Group Manager Kalselteng"
         ]
@@ -168,57 +159,57 @@
     "Kebun Danau Salak": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 31
+        "urutan": 30
     },
     "Kebun Pamukan": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 32
+        "urutan": 31
     },
     "PKS Pamukan": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 33
+        "urutan": 32
     },
     "Kebun Batulicin": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 34
+        "urutan": 33
     },
     "Kebun Pelaihari": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 35
+        "urutan": 34
     },
     "PKS Pelaihari": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 36
+        "urutan": 35
     },
     "Kebun Kumai": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 37
+        "urutan": 36
     },
     "PKR Tambarangan": {
         "kode": "PKR",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 38
+        "urutan": 37
     },
     "Proyek Batubara Danau Salak": {
         "kode": "Proyek",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 39
+        "urutan": 38
     },
     "Kebun Raren Batuah": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
-        "urutan": 40
+        "urutan": 39
     },
     "Unit Group Kalimantan Timur": {
         "kode": "Unit Group",
         "wilayah": "Wilayah Kalimantan Timur",
-        "urutan": 41,
+        "urutan": 40,
         "aliases": [
             "Group Manager Kaltim"
         ]
@@ -226,31 +217,40 @@
     "Kebun Tabara": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Timur",
-        "urutan": 42
+        "urutan": 41
     },
     "Kebun Tajati": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Timur",
-        "urutan": 43
+        "urutan": 42
     },
     "Kebun Inti Pandawa": {
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Timur",
-        "urutan": 44
+        "urutan": 43
     },
     "PKS Longpinang": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Timur",
-        "urutan": 45
+        "urutan": 44
     },
     "PKS Samuntai": {
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Timur",
-        "urutan": 46
+        "urutan": 45
     },
     "Kebun-PKS Longkali": {
         "kode": "Kebun-PKS",
         "wilayah": "Wilayah Kalimantan Timur",
-        "urutan": 47
+        "urutan": 46
+    },
+    "PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng": {
+        "kode": "PMO",
+        "wilayah": "Wilayah Kalimantan Timur",
+        "urutan": 47,
+        "aliases": [
+            "PROJECT MANAGEMENT OFFICE (PMO) INVESTASI TANAMAN WILAYAH KALTIM & KALSEL-TENG",
+            "PMO INVESTASI TANAMAN WILAYAH KALTIM & KALSEL-TENG"
+        ]
     }
 }

@@ -28,7 +28,7 @@ class EvaluationTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
 
         $this->employee = Employee::factory()->create();
         $this->other = Employee::factory()->create();
@@ -169,5 +169,51 @@ class EvaluationTableTest extends TestCase
 
         $component->call('resetFilters')->assertSet('search', '');
         $this->assertSame(6, $component->instance()->rows->total());
+    }
+
+    public function test_resolves_carry_forward_cli_and_computed_nine_box_on_profile_table_and_kpi_card(): void
+    {
+        // Kosongkan CLI tahun 2024–2025 pada populasi uji agar tahun 2025 mewarisi CLI referensi 2023 (sesuai siklus 3 tahun).
+        Evaluation::whereIn('tahun', [2024, 2025])->update(['skor_cli_9box' => null]);
+
+        $karpim = Employee::factory()->create([
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-1',
+        ]);
+
+        Evaluation::create([
+            'employee_nik' => $karpim->nik,
+            'tahun' => 2023,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 92.21,
+            'performance_rating' => 'On Target',
+            'skor_cli_9box' => 89.29,
+            'kategori_9box' => 'High Potential',
+        ]);
+
+        Evaluation::create([
+            'employee_nik' => $karpim->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 103.75,
+            'performance_rating' => 'Outstanding',
+            'skor_cli_9box' => null,
+            'kategori_9box' => null,
+            'rm_level' => 'RM-1',
+        ]);
+
+        Livewire::test(EvaluationTable::class, ['employeeId' => $karpim->nik])
+            ->assertSee('89,29')
+            ->assertSee('Ref. CLI 2023')
+            ->assertSee('High Potential')
+            ->assertSee('Kotak I');
+
+        $response = $this->get(route('admin.employees.show', $karpim->nik));
+        $response->assertOk();
+        $response->assertSee('Skor CLI &amp; 9-Box (2025)', false);
+        $response->assertSee('89,29');
+        $response->assertSee('High Potential');
+        $response->assertSee('Kotak I · Potensi Tinggi, Kinerja Tinggi · Ref. CLI 2023');
+        $response->assertDontSee('Periode 2025 belum dikategorikan');
     }
 }

@@ -26,20 +26,20 @@ class NotificationCenterServiceTest extends TestCase
 
     public function test_it_is_empty_when_nothing_needs_action(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $kabag = User::factory()->create(['role' => 'kabag_sdm']);
 
-        $this->assertSame([], app(NotificationCenterService::class)->itemsFor($admin));
-        $this->assertSame(0, app(NotificationCenterService::class)->totalFor($admin));
+        $this->assertSame([], app(NotificationCenterService::class)->itemsFor($kabag));
+        $this->assertSame(0, app(NotificationCenterService::class)->totalFor($kabag));
     }
 
     public function test_pending_imports_are_counted_and_other_statuses_are_ignored(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $kabag = User::factory()->create(['role' => 'kabag_sdm']);
         EmployeeImportLog::create(['file_name' => 'a.xlsx', 'user_name' => 'X', 'status' => EmployeeImportLog::STATUS_PENDING, 'total_rows' => 1]);
         EmployeeImportLog::create(['file_name' => 'b.xlsx', 'user_name' => 'X', 'status' => EmployeeImportLog::STATUS_PENDING, 'total_rows' => 1]);
         EmployeeImportLog::create(['file_name' => 'c.xlsx', 'user_name' => 'X', 'status' => EmployeeImportLog::STATUS_COMPLETED, 'total_rows' => 1]);
 
-        $item = app(NotificationCenterService::class)->itemsFor($admin)[0];
+        $item = app(NotificationCenterService::class)->itemsFor($kabag)[0];
 
         $this->assertSame('import', $item['key']);
         $this->assertSame(2, $item['count']);
@@ -48,53 +48,58 @@ class NotificationCenterServiceTest extends TestCase
 
     public function test_pending_proposals_are_shown_only_to_users_who_may_approve_them(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
         $staff = User::factory()->create(['role' => 'user']);
         MutasiChainProposal::unguard();
-        MutasiChainProposal::create(['status' => MutasiChainProposal::STATUS_PENDING, 'created_by' => $admin->id, 'payload' => [], 'participant_count' => 2]);
+        MutasiChainProposal::create(['status' => MutasiChainProposal::STATUS_PENDING, 'created_by' => $maker->id, 'payload' => [], 'participant_count' => 2]);
         MutasiChainProposal::reguard();
 
-        $this->assertContains('usulan', $this->keys($admin));
+        $this->assertContains('usulan', $this->keys($checker));
+        $this->assertNotContains('usulan', $this->keys($maker));
         $this->assertNotContains('usulan', $this->keys($staff));
     }
 
     public function test_submitted_decrees_are_shown_to_approvers_and_stale_or_failed_ones_need_attention(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
         $staff = User::factory()->create(['role' => 'user']);
         $decree = fn (string $number, string $status) => StructureDecree::create(['sk_number' => $number, 'title' => 'SK', 'sk_date' => '2026-09-01', 'effective_date' => '2026-09-01', 'status' => $status, 'source_path' => 'x', 'source_sha256' => str_repeat('a', 64)]);
 
-        $this->assertNotContains('sk-struktur', $this->keys($admin));
+        $this->assertNotContains('sk-struktur', $this->keys($checker));
 
         $submitted = $decree('A/1', StructureDecree::STATUS_SUBMITTED);
-        $item = collect(app(NotificationCenterService::class)->itemsFor($admin))->firstWhere('key', 'sk-struktur');
+        $item = collect(app(NotificationCenterService::class)->itemsFor($checker))->firstWhere('key', 'sk-struktur');
         $this->assertSame(1, $item['count']);
         $this->assertSame(route('admin.master.sk.show', $submitted), $item['url']);
+        $this->assertNotContains('sk-struktur', $this->keys($maker));
         $this->assertNotContains('sk-struktur', $this->keys($staff));
 
         $submitted->update(['status' => StructureDecree::STATUS_STALE]);
-        $this->assertContains('sk-struktur-tindakan', $this->keys($admin));
+        $this->assertContains('sk-struktur-tindakan', $this->keys($maker));
+        $this->assertNotContains('sk-struktur-tindakan', $this->keys($checker));
         $submitted->update(['status' => StructureDecree::STATUS_FAILED]);
-        $this->assertContains('sk-struktur-tindakan', $this->keys($admin));
+        $this->assertContains('sk-struktur-tindakan', $this->keys($maker));
         $this->assertNotContains('sk-struktur-tindakan', $this->keys($staff));
     }
 
-    public function test_only_employees_entering_mbt_within_the_warning_window_are_counted(): void
+    public function test_only_employees_approaching_pension_within_the_warning_window_are_counted(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        Employee::factory()->create(['tanggal_mbt' => today()->addMonths(2)]);
-        Employee::factory()->create(['tanggal_mbt' => today()->addMonths(12)]);
-        Employee::factory()->create(['tanggal_mbt' => today()->subMonth()]);
+        $kabag = User::factory()->create(['role' => 'kabag_sdm']);
+        Employee::factory()->create(['tanggal_pensiun' => today()->addMonths(2)]);
+        Employee::factory()->create(['tanggal_pensiun' => today()->addMonths(12)]);
+        Employee::factory()->create(['tanggal_pensiun' => today()->subMonth()]);
 
-        $mbt = collect(app(NotificationCenterService::class)->itemsFor($admin))->firstWhere('key', 'mbt');
+        $pensiun = collect(app(NotificationCenterService::class)->itemsFor($kabag))->firstWhere('key', 'menjelang-pensiun');
 
-        $this->assertSame(1, $mbt['count']);
+        $this->assertSame(1, $pensiun['count']);
     }
 
     public function test_pending_bezetting_runs_notify_other_import_admins_only(): void
     {
-        $maker = User::factory()->create(['role' => 'admin']);
-        $checker = User::factory()->create(['role' => 'admin']);
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
         $staff = User::factory()->create(['role' => 'user']);
 
         $run = BezettingBackfillRun::create([

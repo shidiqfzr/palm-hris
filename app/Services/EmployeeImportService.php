@@ -304,7 +304,7 @@ class EmployeeImportService
         // Penyimpanan nyata hanya sah untuk impor yang sudah disetujui bila kebijakan empat mata aktif.
         $approvedLog = EmployeeImportLog::where('token', $token)->where('status', EmployeeImportLog::STATUS_APPROVED)->first();
         if ($approvedLog === null && EmployeeImportGovernanceService::requiresApproval()) {
-            throw new ImportAbortedException('Impor ini memerlukan persetujuan admin lain sebelum dapat disimpan.');
+            throw new ImportAbortedException('Impor ini memerlukan persetujuan Pejabat Penyetuju SDM sebelum dapat disimpan.');
         }
 
         $fullPath = Storage::disk(self::DISK)->path($cached['file_path']);
@@ -347,7 +347,7 @@ class EmployeeImportService
 
         // Simpan data rekap hasil komit untuk unduhan laporan impor (.xlsx)
         $this->sessions->putReport($token, [
-            'user_name' => $user?->name ?? 'Administrator HR',
+            'user_name' => $user?->name ?? 'Pengelola SDM',
             'user_email' => $user?->email ?? '-',
             'ip_address' => $ip ?? '-',
             'timestamp' => now()->translatedFormat('d F Y H:i:s'),
@@ -396,7 +396,7 @@ class EmployeeImportService
                 $this->importSpreadsheet($import, $source);
 
                 if ($import->processingFailures > 0) {
-                    throw new ImportAbortedException("Komit dibatalkan: {$import->processingFailures} baris gagal diproses akibat kendala sistem. Tidak ada data yang tersimpan, silakan coba lagi atau hubungi administrator sistem.");
+                    throw new ImportAbortedException("Komit dibatalkan: {$import->processingFailures} baris gagal diproses akibat kendala sistem. Tidak ada data yang tersimpan, silakan coba lagi atau hubungi Bagian SDM.");
                 }
 
                 // Karyawan yang tanggal pensiunnya sudah tiba langsung diberhentikan, dalam transaksi yang sama.
@@ -418,7 +418,7 @@ class EmployeeImportService
         } catch (\Throwable $e) {
             Log::error('Komit impor karyawan dibatalkan dan di-rollback: '.$e->getMessage(), ['exception' => $e::class]);
 
-            throw new ImportAbortedException('Komit dibatalkan karena kendala sistem. Tidak ada data yang tersimpan, silakan coba lagi atau hubungi administrator sistem.', 0, $e);
+            throw new ImportAbortedException('Komit dibatalkan karena kendala sistem. Tidak ada data yang tersimpan, silakan coba lagi atau hubungi Bagian SDM.', 0, $e);
         }
     }
 

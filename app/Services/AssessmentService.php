@@ -4,11 +4,14 @@ namespace App\Services;
 
 use App\Models\EmployeeAssessment;
 use App\Models\MasterAuditLog;
+use App\Services\Concerns\AuditsConfidentialFields;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class AssessmentService
 {
+    use AuditsConfidentialFields;
+
     public function __construct(
         private ?EvaluationPositionResolver $positionResolver = null,
     ) {
@@ -36,7 +39,7 @@ class AssessmentService
         return DB::transaction(function () use ($data): EmployeeAssessment {
             $assessment = EmployeeAssessment::create($data);
 
-            $this->audit('assessment.created', $assessment, null, ['kolom_diubah' => $this->filledLabels($assessment)]);
+            $this->audit('assessment.created', $assessment, null, ['kolom_diubah' => $this->filledFieldLabels($assessment)]);
 
             return $assessment;
         });
@@ -71,7 +74,7 @@ class AssessmentService
 
         return DB::transaction(function () use ($assessment, $data): bool {
             $assessment->fill($data);
-            $changed = $this->changedLabels($assessment);
+            $changed = $this->changedFieldLabels($assessment);
             $saved = $assessment->save();
 
             if ($changed !== []) {
@@ -110,40 +113,6 @@ class AssessmentService
         }
 
         return $data;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function changedLabels(EmployeeAssessment $assessment): array
-    {
-        return $this->labelsFor(array_keys($assessment->getDirty()));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function filledLabels(EmployeeAssessment $assessment): array
-    {
-        $filled = array_keys(array_filter(
-            $assessment->getAttributes(),
-            fn (mixed $value, string $key): bool => $value !== null && $value !== '' && ! in_array($key, ['id', 'employee_nik', 'created_at', 'updated_at'], true),
-            ARRAY_FILTER_USE_BOTH,
-        ));
-
-        return $this->labelsFor($filled);
-    }
-
-    /**
-     * @param  list<string>  $columns
-     * @return list<string>
-     */
-    private function labelsFor(array $columns): array
-    {
-        return array_values(array_map(
-            fn (string $column): string => MasterAuditLog::FIELD_LABELS[$column] ?? $column,
-            array_values(array_diff($columns, ['updated_at'])),
-        ));
     }
 
     /**

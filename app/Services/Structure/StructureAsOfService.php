@@ -5,6 +5,7 @@ namespace App\Services\Structure;
 use App\Models\JobHistory;
 use App\Models\Position;
 use App\Models\StructureDecree;
+use App\Models\Unit;
 use App\Support\NikMasker;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -118,6 +119,7 @@ class StructureAsOfService
                     'unit' => (string) $unit,
                     'wilayah' => $data['wilayah'] ?? null,
                     'is_active' => (bool) ($data['is_active'] ?? true),
+                    'operational_status' => $data['operational_status'] ?? Unit::OPERATIONAL_ACTIVE,
                     'jabatan' => (string) $jabatan,
                     'rm_level' => $seat['rm_level'] ?? null,
                     'level' => $seat['level'] ?? null,
@@ -134,6 +136,7 @@ class StructureAsOfService
                 'unit' => (string) $unit,
                 'wilayah' => $data['wilayah'] ?? null,
                 'is_active' => (bool) ($data['is_active'] ?? true),
+                'operational_status' => $data['operational_status'] ?? Unit::OPERATIONAL_ACTIVE,
                 'seats' => $units[$unit]['seats'] ?? [],
             ];
             $units[$unit]['seat_count'] = count($units[$unit]['seats']);

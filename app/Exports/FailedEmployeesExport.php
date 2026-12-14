@@ -2,21 +2,42 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
+use App\Models\User;
 use App\Services\Import\EmployeeImportColumns;
 use App\Support\SpreadsheetCell;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class FailedEmployeesExport implements FromArray, ShouldAutoSize, WithEvents, WithHeadings, WithTitle
+class FailedEmployeesExport extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
 {
-    public function __construct(protected array $failedRows) {}
+    use BuildsConfidentialWorkbook;
+
+    public function __construct(
+        protected array $failedRows,
+        protected ?User $user = null,
+    ) {}
+
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        if ($this->bindTextColumns($cell, $value, [$this->nikColumnLetter()])) {
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
 
     public function title(): string
     {
@@ -30,6 +51,12 @@ class FailedEmployeesExport implements FromArray, ShouldAutoSize, WithEvents, Wi
             'ALASAN PENOLAKAN / KESALAHAN SISTEM',
             ...EmployeeImportColumns::headings(EmployeeImportColumns::LAYOUT_TABULAR, true),
         ];
+    }
+
+    /** @return array<string, string> */
+    public function columnFormats(): array
+    {
+        return [$this->nikColumnLetter() => NumberFormat::FORMAT_TEXT];
     }
 
     public function array(): array
@@ -81,41 +108,15 @@ class FailedEmployeesExport implements FromArray, ShouldAutoSize, WithEvents, Wi
     public function registerEvents(): array
     {
         return [
-            AfterSheet::class => function (AfterSheet $event) {
+            AfterSheet::class => function (AfterSheet $event): void {
                 $sheet = $event->sheet->getDelegate();
+                $lastCol = $sheet->getHighestColumn();
+                $highestRow = max(1, $sheet->getHighestRow());
 
-                // 1. Freeze baris pertama agar header selalu terlihat
-                $sheet->freezePane('C2');
+                // 1. Styling Header Utama: Red Semantic Corporate (#991B1B)
+                $this->styleErrorHeaderRow($sheet, "A1:{$lastCol}1", 32);
 
-                // 2. Tinggi baris header
-                $sheet->getRowDimension(1)->setRowHeight(28);
-
-                // 3. Styling Header Utama: Red Burgundy Korporat (#991B1B)
-                $sheet->getStyle('A1:AB1')->applyFromArray([
-                    'font' => [
-                        'bold' => true,
-                        'color' => ['rgb' => 'FFFFFF'],
-                        'size' => 10,
-                    ],
-                    'fill' => [
-                        'fillType' => Fill::FILL_SOLID,
-                        'startColor' => ['rgb' => '991B1B'],
-                    ],
-                    'alignment' => [
-                        'horizontal' => Alignment::HORIZONTAL_CENTER,
-                        'vertical' => Alignment::VERTICAL_CENTER,
-                        'wrapText' => true,
-                    ],
-                    'borders' => [
-                        'allBorders' => [
-                            'borderStyle' => Border::BORDER_THIN,
-                            'color' => ['rgb' => 'FDA4AF'],
-                        ],
-                    ],
-                ]);
-
-                // 4. Highlight Kolom B (Alasan Penolakan)
-                $highestRow = $sheet->getHighestRow();
+                // 2. Highlight Kolom B (Alasan Penolakan)
                 if ($highestRow > 1) {
                     $sheet->getStyle("A2:A{$highestRow}")->applyFromArray([
                         'alignment' => [
@@ -126,7 +127,7 @@ class FailedEmployeesExport implements FromArray, ShouldAutoSize, WithEvents, Wi
                     $sheet->getStyle("B2:B{$highestRow}")->applyFromArray([
                         'font' => [
                             'bold' => true,
-                            'color' => ['rgb' => '991B1B'],
+                            'color' => ['rgb' => self::REPORT_ERROR_HEADER_BG],
                         ],
                         'fill' => [
                             'fillType' => Fill::FILL_SOLID,
@@ -138,7 +139,22 @@ class FailedEmployeesExport implements FromArray, ShouldAutoSize, WithEvents, Wi
                         ],
                     ]);
                 }
+
+                // 3. AutoFilter rentang data & AutoSize kolom dengan buffer filter
+                $sheet->setAutoFilter("A1:{$lastCol}{$highestRow}");
+                $this->autoSizeColumnsWithFilterBuffer($sheet, $this->columnRange('A', $lastCol), 4.0, ['B' => 45.0]);
+
+                // 4. Freeze baris pertama dan dua kolom panduan (No. Baris + Alasan)
+                $sheet->freezePane('C2', 'C2');
+                $this->applyConfidentialFooter($sheet, $this->user, 1);
             },
         ];
+    }
+
+    private function nikColumnLetter(): string
+    {
+        $nikIndex = Coordinate::columnIndexFromString(EmployeeImportColumns::letter('nik', EmployeeImportColumns::LAYOUT_TABULAR));
+
+        return Coordinate::stringFromColumnIndex($nikIndex + 2);
     }
 }

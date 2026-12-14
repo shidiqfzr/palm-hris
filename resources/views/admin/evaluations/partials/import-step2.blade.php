@@ -74,8 +74,8 @@
 
     <!-- Notice normalisasi otomatis -->
     <div x-show="(validationSummary?.warning_count ?? 0) > 0" x-cloak role="status"
-        class="flex items-start gap-3 px-4 py-3 rounded-xl bg-warning-50 border border-warning-200 text-warning-800">
-        <i class="fas fa-circle-info mt-0.5 text-warning-700" aria-hidden="true"></i>
+        class="flex items-baseline gap-3 px-4 py-3 rounded-xl bg-warning-50 border border-warning-200 text-warning-800">
+        <i class="fas fa-circle-info shrink-0 text-warning-700" aria-hidden="true"></i>
         <p class="text-xs leading-relaxed">
             Sistem melakukan <span class="font-bold" x-text="validationSummary?.warning_count"></span> penyesuaian normalisasi otomatis (koreksi penulisan kategori 9-Box, kategori hasil asesmen, atau kode bidang fungsional) agar selaras dengan standar HRIS.
         </p>
@@ -85,9 +85,12 @@
 
     <x-admin.form.footer cancel-click="resetToStep1()">
         <x-slot:status>
-            <span x-show="(validationSummary?.valid_count ?? 0) > 0">
+            <span x-show="((validationSummary?.created ?? 0) + (validationSummary?.updated ?? 0)) > 0">
                 Siap mengimpor <strong class="text-primary-700 font-extrabold" x-text="(validationSummary?.created ?? 0) + (validationSummary?.updated ?? 0)"></strong> rekaman baru/berubah
                 (<span x-text="validationSummary?.evaluations_total ?? 0"></span> evaluasi &amp; <span x-text="validationSummary?.assessments_total ?? 0"></span> asesmen).
+            </span>
+            <span x-show="(validationSummary?.valid_count ?? 0) > 0 && ((validationSummary?.created ?? 0) + (validationSummary?.updated ?? 0)) === 0" class="text-info-700 font-semibold">
+                Seluruh data valid sudah mutakhir (tidak ada perubahan untuk disimpan).
             </span>
             <span x-show="(validationSummary?.valid_count ?? 0) === 0" class="text-danger font-semibold">
                 Tidak ada rekaman valid untuk disimpan. Silakan unduh baris terkendala untuk diperbaiki.
@@ -95,11 +98,11 @@
         </x-slot:status>
 
         <x-slot:primary>
-            <x-admin.button type="button" variant="primary" class="shadow-primary-600/20 shadow-md" @click="executeCommitImport()" x-bind:disabled="(validationSummary?.valid_count ?? 0) === 0 || isCommitting">
+            <x-admin.button type="button" variant="primary" class="shadow-primary-600/20 shadow-md" @click="executeCommitImport()" x-bind:disabled="((validationSummary?.created ?? 0) + (validationSummary?.updated ?? 0)) === 0 || isCommitting">
                 <template x-if="!isCommitting">
                     <span class="inline-flex items-center gap-2">
                         <i class="fas fa-check-circle" aria-hidden="true"></i>
-                        <span x-text="'Konfirmasi & Impor ' + (validationSummary?.valid_count ?? 0) + ' Data Valid'"></span>
+                        <span x-text="'Konfirmasi & Impor ' + ((validationSummary?.created ?? 0) + (validationSummary?.updated ?? 0)) + ' Perubahan'"></span>
                     </span>
                 </template>
 

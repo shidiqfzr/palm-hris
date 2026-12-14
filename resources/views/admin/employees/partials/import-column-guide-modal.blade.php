@@ -150,7 +150,7 @@
                                 <span>Pastikan menggunakan Template Resmi.</span>
                             </span>
                             <div class="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-end">
-                                <a href="{{ route('admin.employees.downloadTemplate') }}" class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg border border-surface-200 bg-white hover:bg-surface-50 text-surface-700 font-bold transition flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap">
+                                <a href="{{ $templateDownloadUrl ?? route('admin.employees.downloadTemplate') }}" class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg border border-surface-200 bg-white hover:bg-surface-50 text-surface-700 font-bold transition flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap">
                                     <i class="fas fa-file-arrow-down text-primary-600" aria-hidden="true"></i>
                                     <span>Unduh Template (.xlsx)</span>
                                 </a>

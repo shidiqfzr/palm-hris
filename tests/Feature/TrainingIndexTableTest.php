@@ -10,6 +10,10 @@ use App\Models\Training;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
+use Maatwebsite\Excel\Concerns\WithTitle;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -26,7 +30,7 @@ class TrainingIndexTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->actingAs($this->admin);
     }
 
@@ -127,6 +131,7 @@ class TrainingIndexTableTest extends TestCase
         $component->assertSee('Rata-rata JPL / Karyawan')->assertSee('Belum ada data karyawan');
 
         Employee::factory()->count(4)->create();
+        Employee::factory()->create(['tanggal_berhenti' => '2026-01-15', 'alasan_berhenti' => 'Pensiun']);
 
         $component = $this->table();
         $this->assertSame(4, $this->summary($component)['karyawan']);
@@ -228,7 +233,7 @@ class TrainingIndexTableTest extends TestCase
 
     public function test_export_keeps_business_format_and_honors_search(): void
     {
-        $this->makeTraining(['judul' => 'Pelatihan Ekspor']);
+        $this->makeTraining(['judul' => '=CMD|calc!A0 Pelatihan Ekspor']);
         $this->makeTraining(['judul' => 'Lainnya']);
 
         $instance = $this->table()->set('search', 'Ekspor')->instance();
@@ -236,8 +241,15 @@ class TrainingIndexTableTest extends TestCase
         $export = (new ReflectionMethod($instance, 'buildExport'))->invoke($instance, $query, $this->admin);
 
         $this->assertInstanceOf(TrainingsExport::class, $export);
-        $this->assertCount(15, $export->headings());
-        $this->assertSame(['Pelatihan Ekspor'], $export->collection()->pluck('judul')->all());
+        $this->assertInstanceOf(FromQuery::class, $export);
+        $this->assertInstanceOf(WithCustomChunkSize::class, $export);
+        $this->assertInstanceOf(WithTitle::class, $export);
+        $this->assertInstanceOf(WithColumnFormatting::class, $export);
+        $this->assertCount(25, $export->headings());
+        $rows = $export->collection();
+        $this->assertSame(['=CMD|calc!A0 Pelatihan Ekspor'], $rows->pluck('judul')->all());
+        $mapped = $export->map($rows->first());
+        $this->assertSame("'=CMD|calc!A0 Pelatihan Ekspor", $mapped[1]);
 
         $this->assertMatchesRegularExpression('/^data_pelatihan_.*\.xlsx$/', (new ReflectionMethod($instance, 'exportFileName'))->invoke($instance));
     }
@@ -265,15 +277,21 @@ class TrainingIndexTableTest extends TestCase
         $this->assertSame(2, $component->instance()->rows->total());
     }
 
-    public function test_jenis_and_metode_filters(): void
+    public function test_jenis_metode_bidang_and_pembebanan_filters(): void
     {
-        $this->makeTraining(['judul' => 'Teknis Satu', 'jenis' => 'Teknis', 'metode' => 'Daring']);
-        $this->makeTraining(['judul' => 'Manajerial Satu', 'jenis' => 'Manajerial', 'metode' => 'Tatap Muka']);
+        $this->makeTraining(['judul' => 'Teknis Satu', 'jenis' => 'Hard Competency', 'metode' => 'Online', 'bidang_pelatihan' => 'TEK', 'pembebanan' => 'LPP']);
+        $this->makeTraining(['judul' => 'Manajerial Satu', 'jenis' => 'Soft Competency', 'metode' => 'Offline', 'bidang_pelatihan' => 'UMU', 'pembebanan' => 'NON LPP']);
 
-        $component = $this->table()->set('jenis', 'Manajerial');
+        $component = $this->table()->set('jenis', 'Soft Competency');
         $this->assertSame(['Manajerial Satu'], $this->titles($component));
 
-        $component->set('jenis', '')->set('metode', 'Daring');
+        $component->set('jenis', '')->set('metode', 'Online');
+        $this->assertSame(['Teknis Satu'], $this->titles($component));
+
+        $component->set('metode', '')->set('bidang', 'UMU');
+        $this->assertSame(['Manajerial Satu'], $this->titles($component));
+
+        $component->set('bidang', '')->set('pembebanan', 'LPP');
         $this->assertSame(['Teknis Satu'], $this->titles($component));
     }
 

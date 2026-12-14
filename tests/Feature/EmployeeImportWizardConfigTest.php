@@ -18,7 +18,7 @@ class EmployeeImportWizardConfigTest extends TestCase
 
     public function test_config_carries_the_server_values_the_component_needs(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
 
         $config = EmployeeImportWizardConfig::make();
 
@@ -32,7 +32,7 @@ class EmployeeImportWizardConfigTest extends TestCase
 
     public function test_the_status_url_comes_from_the_route_and_keeps_a_token_placeholder(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
 
         $status = EmployeeImportWizardConfig::make()['urls']['status'];
 
@@ -42,7 +42,7 @@ class EmployeeImportWizardConfigTest extends TestCase
 
     public function test_the_page_hands_the_config_to_the_component_and_has_no_inline_wizard_script(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
 
         $html = $this->actingAs($admin)->get(route('admin.employees.import.page'))->assertOk()->getContent();
 

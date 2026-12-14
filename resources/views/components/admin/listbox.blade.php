@@ -70,7 +70,7 @@
 
     $triggerBase = match ($variant) {
         'pagination' => 'w-16 text-left bg-white border border-surface-300 rounded-md text-xs leading-none text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-100 focus:border-primary-600 shadow-2xs',
-        'compact' => 'text-left bg-white border border-surface-300 rounded-md text-xs text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-100 focus:border-primary-600 shadow-2xs',
+        'compact' => 'w-full text-left bg-white border border-surface-300 rounded-lg text-xs font-medium text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-100 focus:border-primary-600 shadow-2xs',
         'inline' => 'inline-flex items-center text-left bg-transparent font-bold text-surface-900 text-xs rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
         'mutasi' => 'w-full text-left rounded-xl border bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none transition '.($invalid ? 'border-danger focus:border-danger focus:ring-2 focus:ring-danger-200' : 'border-surface-300 focus:border-primary-600 focus:ring-2 focus:ring-primary-100'),
         default => 'w-full text-left bg-surface-50/70 border '.($invalid ? 'border-danger ring-2 ring-danger/20' : 'border-surface-200').' rounded-lg text-xs sm:text-sm font-medium text-surface-800 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:border-primary-500 transition',
@@ -82,9 +82,14 @@
         'compact', 'pagination' => 'border-primary-600 ring-2 ring-primary-100',
         default => 'bg-white border-primary-500 ring-2 ring-primary-500/30',
     };
+    $wrapperClass = match ($variant) {
+        'inline' => 'relative inline-flex items-center',
+        'pagination' => 'relative inline-block',
+        default => 'relative',
+    };
 @endphp
 
-<div {{ $attributes->merge(['class' => $variant === 'inline' ? 'relative inline-flex items-center' : 'relative']) }}
+<div {{ $attributes->merge(['class' => $wrapperClass]) }}
     x-data="{
         open: false,
         selected: @js($resolvedValue),
@@ -93,6 +98,7 @@
         isLive: @js((bool) $live),
         activeIndex: 0,
         domTick: 0,
+        _observer: null,
         panelStyle: '',
         init() {
             @if ($xModel)
@@ -112,7 +118,8 @@
                 }
             @endif
             if (this.$refs.list && typeof MutationObserver !== 'undefined') {
-                new MutationObserver(() => { this.domTick++; }).observe(this.$refs.list, {
+                this._observer = new MutationObserver(() => { this.domTick++; });
+                this._observer.observe(this.$refs.list, {
                     childList: true,
                     subtree: true,
                     characterData: true,
@@ -120,6 +127,10 @@
                     attributeFilter: ['data-option-label', 'data-option-value', 'aria-disabled'],
                 });
             }
+        },
+        destroy() {
+            this._observer?.disconnect();
+            this._observer = null;
         },
         optionNodes() {
             void this.domTick;
@@ -244,14 +255,14 @@
         <span class="block truncate" x-text="currentLabel">{{ $selectedLabel }}</span>
     </button>
 
-    <div class="pointer-events-none absolute inset-y-0 right-0 {{ $variant === 'inline' ? 'pr-0.5' : ($variant === 'pagination' ? 'pr-1.5' : 'pr-3') }} flex items-center text-surface-500">
+    <div class="pointer-events-none absolute inset-y-0 right-0 {{ $variant === 'inline' ? 'pr-0.5' : ($variant === 'pagination' ? 'pr-1.5' : ($variant === 'compact' ? 'pr-2.5' : 'pr-3')) }} flex items-center text-surface-500">
         <i class="fas fa-chevron-down text-[10px] transition-transform duration-150" :class="open ? 'rotate-180 text-primary-600' : ''" aria-hidden="true"></i>
     </div>
 
     <div x-show="open"
         x-cloak
         x-ref="panel"
-        :style="panelStyle"
+        :style="open ? panelStyle : 'display:none;'"
         x-transition:enter="transition ease-out duration-100"
         x-transition:enter-start="opacity-0 -translate-y-1 scale-95"
         x-transition:enter-end="opacity-100 translate-y-0 scale-100"

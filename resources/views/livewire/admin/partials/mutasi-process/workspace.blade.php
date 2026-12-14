@@ -238,14 +238,11 @@
                             Unit Kerja Tujuan <span class="text-danger font-bold">*</span>
                         </label>
                         @if ($form->jenisMutasi === 'ROTASI')
-                            <div class="p-2.5 bg-surface-50 border border-surface-300 rounded-xl flex items-center justify-between text-xs sm:text-sm">
+                            <div class="p-2.5 bg-surface-50 border border-surface-300 rounded-xl flex items-center text-xs sm:text-sm">
                                 <div class="flex items-center gap-2">
                                     <i class="fas fa-lock text-surface-400 text-xs" aria-hidden="true"></i>
                                     <span class="font-bold text-surface-800">{{ $form->targetUnitKerja ?: $employeeDetails['unit_kerja'] }}</span>
                                 </div>
-                                <span class="text-[10px] font-bold text-primary-700 bg-primary-50 border border-primary-200 px-2 py-0.5 rounded-md">
-                                    Rotasi Internal Unit
-                                </span>
                             </div>
                             <input type="hidden" name="unit_kerja" value="{{ $form->targetUnitKerja }}">
                         @else
@@ -281,7 +278,7 @@
                         @else
                             @php
                                 $mutasiJabatanOptions = $jabatanList->isEmpty()
-                                    ? [['value' => '', 'label' => '-- Tidak Ada Formasi Eselon Sesuai di Unit Ini --', 'disabled' => true]]
+                                    ? [['value' => '', 'label' => '-- Tidak Ada Formasi RM Band Sesuai di Unit Ini --', 'disabled' => true]]
                                     : $jabatanList->mapWithKeys(fn ($pos) => [$pos => $pos])->all();
                             @endphp
                             <x-admin.listbox
@@ -298,10 +295,10 @@
                                 required
                             />
                             @if ($jabatanList->isEmpty() && !empty($form->targetUnitKerja))
-                                <div class="mt-1.5 p-2.5 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-[11px] flex items-start gap-2">
-                                    <i class="fas fa-circle-exclamation text-warning-700 text-xs shrink-0 mt-0.5" aria-hidden="true"></i>
+                                <div class="mt-1.5 p-2.5 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-[11px] flex items-baseline gap-2">
+                                    <i class="fas fa-circle-exclamation text-warning-700 text-xs shrink-0" aria-hidden="true"></i>
                                     <span>
-                                        Tidak ditemukan formasi yang memenuhi kualifikasi tingkat eselon (<strong>{{ $employeeDetails['rm_level'] ?? 'RM' }}</strong>) untuk jenis <strong>{{ \App\Models\JobHistory::labelFor($form->jenisMutasi) }}</strong> di unit <strong>{{ $form->targetUnitKerja }}</strong>. Silakan ubah jenis mutasi atau pilih unit kerja lain.
+                                        Tidak ditemukan formasi yang memenuhi kualifikasi RM Band (<strong>{{ $employeeDetails['rm_level'] ?? 'RM' }}</strong>) untuk jenis <strong>{{ \App\Models\JobHistory::labelFor($form->jenisMutasi) }}</strong> di unit <strong>{{ $form->targetUnitKerja }}</strong>. Silakan ubah jenis mutasi atau pilih unit kerja lain.
                                     </span>
                                 </div>
                             @endif

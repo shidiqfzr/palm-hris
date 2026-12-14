@@ -33,7 +33,7 @@ class DatabaseSeederTest extends TestCase
 
         $units = count(json_decode((string) file_get_contents(database_path('data/master_formasi.json')), true));
 
-        $this->assertSame(3, User::count());
+        $this->assertSame(5, User::count());
         $this->assertSame($units, Unit::count());
         $this->assertSame(1, StructureDecree::count());
     }
@@ -60,11 +60,11 @@ class DatabaseSeederTest extends TestCase
     public function test_the_accounts_are_still_topped_up_on_a_re_run(): void
     {
         $this->seed(DatabaseSeeder::class);
-        User::where('username', 'admin2')->delete();
+        User::where('username', '99000002')->delete();
 
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertSame('admin', User::where('username', 'admin2')->value('role'));
-        $this->assertSame(3, User::count());
+        $this->assertSame('kasubbag_sdm', User::where('username', '99000002')->value('role'));
+        $this->assertSame(5, User::count());
     }
 }

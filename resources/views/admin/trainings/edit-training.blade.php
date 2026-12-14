@@ -2,18 +2,15 @@
 
 @section('content')
 <div class="space-y-6 max-w-5xl mx-auto">
-    <x-admin.page-header
+    <x-admin.module-header
         title="Edit Data Pelatihan"
         subtitle="Perbarui detail pelatihan {{ $training->judul }}"
-        icon="fas fa-chalkboard-teacher"
         :breadcrumbs="[
-            ['label' => 'Core HR'],
+            'Core HR',
             ['label' => 'Pelatihan', 'url' => route('admin.trainings.index')],
             ['label' => $training->judul, 'url' => route('admin.trainings.show', $training)],
-            ['label' => 'Edit Pelatihan']
+            'Edit Pelatihan',
         ]"
-        back-url="{{ route('admin.trainings.show', $training) }}"
-        back-label="Kembali ke Detail Pelatihan"
     />
 
     <x-admin.training-form

@@ -8,6 +8,7 @@ use App\Models\Position;
 use App\Models\Unit;
 use App\Services\JobVacancyService;
 use App\Support\DataTable\Filter;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
@@ -84,6 +85,11 @@ class FormasiDistribution extends Component
 
     /** @var ?array<string, string> */
     private ?array $unitOptions = null;
+
+    public function boot(): void
+    {
+        $this->authorizeAdmin();
+    }
 
     public function mount(): void
     {
@@ -335,6 +341,6 @@ class FormasiDistribution extends Component
 
     private function authorizeAdmin(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 }

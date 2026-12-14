@@ -32,7 +32,7 @@ class JobHistoryControllerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         // Master Formasi the form picks from: two positions in Kebun Parindu's formasi, one Regional Office position that
         // is not. 'Asisten Kepala' is left out on purpose (an old name rows may hold).
         $kebun = Unit::factory()->create(['nama' => 'Kebun Parindu']);

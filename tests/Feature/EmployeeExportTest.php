@@ -5,17 +5,24 @@ namespace Tests\Feature;
 use App\Exports\EmployeesExport;
 use App\Models\Employee;
 use App\Models\JobHistory;
+use App\Models\MasterAuditLog;
 use App\Models\User;
 use App\Services\EmployeeExportService;
+use App\Services\Import\EmployeeImportColumns;
+use App\Support\HrisPermission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Events\AfterSheet;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Sheet;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use Tests\TestCase;
+use ZipArchive;
 
 class EmployeeExportTest extends TestCase
 {
@@ -26,7 +33,7 @@ class EmployeeExportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->adminUser = User::first() ?? User::factory()->create(['role' => 'admin']);
+        $this->adminUser = User::first() ?? User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     public function test_unauthenticated_user_cannot_export_employees(): void
@@ -128,7 +135,7 @@ class EmployeeExportTest extends TestCase
         $export = new EmployeesExport;
 
         $headings = $export->headings();
-        $this->assertCount(26, $headings, 'Export harus memiliki tepat 26 kolom terstandarisasi (termasuk tugas rangkap)');
+        $this->assertCount(26, $headings, 'Export harus memiliki tepat 26 kolom terstandarisasi (termasuk tugas rangkap & jurusan)');
 
         $this->assertSame('NIK', $headings[0]);
         $this->assertSame('NAMA', $headings[1]);
@@ -154,14 +161,13 @@ class EmployeeExportTest extends TestCase
         $this->assertSame('PERSON GRADE', $headings[21]);
         $this->assertSame('PENDIDIKAN TERAKHIR', $headings[22]);
         $this->assertSame('SEKOLAH', $headings[23]);
-        $this->assertSame('TANGGAL MBT', $headings[24]);
+        $this->assertSame('JURUSAN', $headings[24]);
         $this->assertSame('TANGGAL PENSIUN', $headings[25]);
 
         $formats = $export->columnFormats();
         $this->assertSame(NumberFormat::FORMAT_TEXT, $formats['A'], 'Kolom A (NIK) wajib bertipe TEXT agar nol di depan tidak hilang');
         $this->assertSame(NumberFormat::FORMAT_DATE_YYYYMMDD, $formats['E']);
         $this->assertSame(NumberFormat::FORMAT_DATE_YYYYMMDD, $formats['P']);
-        $this->assertSame(NumberFormat::FORMAT_DATE_YYYYMMDD, $formats['Y']);
         $this->assertSame(NumberFormat::FORMAT_DATE_YYYYMMDD, $formats['Z']);
 
         $events = $export->registerEvents();
@@ -290,16 +296,16 @@ class EmployeeExportTest extends TestCase
 
         $afterSheetCallback($eventMock);
 
-        // Verify Header Styling: Uniform PTPN IV Corporate Green (#1B5330) across columns
+        // Verify Header Styling: Uniform PTPN IV Corporate Green (#2F8250) across columns
         $a1Fill = $activeSheet->getStyle('A1')->getFill()->getStartColor()->getRGB();
         $m1Fill = $activeSheet->getStyle('M1')->getFill()->getStartColor()->getRGB();
         $o1Fill = $activeSheet->getStyle('O1')->getFill()->getStartColor()->getRGB();
         $z1Fill = $activeSheet->getStyle('Z1')->getFill()->getStartColor()->getRGB();
 
-        $this->assertSame('1B5330', strtoupper($a1Fill), 'Header A1 harus berwarna Hijau Korporat PTPN IV (1B5330)');
-        $this->assertSame('1B5330', strtoupper($m1Fill), 'Header M1 harus berwarna Hijau Korporat PTPN IV (1B5330)');
-        $this->assertSame('1B5330', strtoupper($o1Fill), 'Header O1 harus berwarna Hijau Korporat PTPN IV (1B5330)');
-        $this->assertSame('1B5330', strtoupper($z1Fill), 'Header Z1 harus berwarna Hijau Korporat PTPN IV (1B5330)');
+        $this->assertSame('2F8250', strtoupper($a1Fill), 'Header A1 harus berwarna Hijau Korporat PTPN IV (2F8250)');
+        $this->assertSame('2F8250', strtoupper($m1Fill), 'Header M1 harus berwarna Hijau Korporat PTPN IV (2F8250)');
+        $this->assertSame('2F8250', strtoupper($o1Fill), 'Header O1 harus berwarna Hijau Korporat PTPN IV (2F8250)');
+        $this->assertSame('2F8250', strtoupper($z1Fill), 'Header Z1 harus berwarna Hijau Korporat PTPN IV (2F8250)');
 
         // Verify Font: Bold & White
         $this->assertTrue($activeSheet->getStyle('A1')->getFont()->getBold());
@@ -357,13 +363,17 @@ class EmployeeExportTest extends TestCase
         $this->assertStringContainsString('UU PDP No. 27/2022', $properties['description']);
     }
 
-    public function test_export_embeds_confidential_print_footer_in_sheet(): void
+    public function test_export_embeds_confidential_print_footer_and_text_nik_binder_in_sheet(): void
     {
-        $export = new EmployeesExport([], $this->adminUser);
+        $userWithAmp = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Kepala SDM & TI']);
+        $export = new EmployeesExport([], $userWithAmp);
         $sheet = new Spreadsheet;
         $activeSheet = $sheet->getActiveSheet();
 
         $activeSheet->fromArray($export->headings(), null, 'A1');
+        $export->bindValue($activeSheet->getCell('A2'), '00123456');
+        $this->assertSame(DataType::TYPE_STRING, $activeSheet->getCell('A2')->getDataType());
+        $this->assertSame('00123456', $activeSheet->getCell('A2')->getValue());
 
         $events = $export->registerEvents();
         $afterSheetCallback = $events[AfterSheet::class];
@@ -376,8 +386,10 @@ class EmployeeExportTest extends TestCase
         $afterSheetCallback($eventMock);
 
         $oddFooter = $activeSheet->getHeaderFooter()->getOddFooter();
-        $this->assertStringContainsString('Dokumen Rahasia PT Perkebunan Nusantara IV Regional V - UU PDP No. 27/2022', $oddFooter);
-        $this->assertStringContainsString($this->adminUser->name, $oddFooter);
+        $this->assertStringContainsString('Dokumen Sangat Rahasia PT Perkebunan Nusantara IV Regional V - UU PDP No. 27/2022', $oddFooter);
+        $this->assertStringContainsString('Kepala SDM && TI', $oddFooter);
+        $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $activeSheet->getPageSetup()->getOrientation());
+        $this->assertSame(PageSetup::PAPERSIZE_A4, $activeSheet->getPageSetup()->getPaperSize());
     }
 
     public function test_export_handles_empty_dataset_gracefully_with_headings_only(): void
@@ -419,6 +431,7 @@ class EmployeeExportTest extends TestCase
             'person_grade' => null,
             'pendidikan_terakhir' => null,
             'sekolah' => null,
+            'jurusan' => null,
         ]);
 
         $export = new EmployeesExport;
@@ -489,9 +502,63 @@ class EmployeeExportTest extends TestCase
         $sheet = $spreadsheet->getActiveSheet();
 
         $this->assertSame('Data Karyawan', $sheet->getTitle());
-        $this->assertSame('NIK', $sheet->getCell('A1')->getValue());
-        $this->assertSame('NAMA', $sheet->getCell('B1')->getValue());
+        $expectedHeadings = EmployeeImportColumns::headings(EmployeeImportColumns::LAYOUT_TABULAR);
+        foreach (EmployeeImportColumns::letters(EmployeeImportColumns::LAYOUT_TABULAR) as $index => $col) {
+            $this->assertSame(
+                $expectedHeadings[$index],
+                $sheet->getCell("{$col}1")->getValue(),
+                "Header kolom {$col}1 harus terisi dan sesuai urutan kolom tabular."
+            );
+            $this->assertGreaterThan(
+                0.0,
+                $sheet->getColumnDimension($col)->getWidth(),
+                "Kolom {$col} harus memiliki lebar eksplisit agar tidak terpotong oleh tombol filter Excel."
+            );
+        }
+        $this->assertSame('A2', $sheet->getFreezePane());
+        $this->assertSame('A2', $sheet->getSelectedCells());
+        $this->assertSame('A1:Z2', $sheet->getAutoFilter()->getRange());
         $this->assertSame('13005555', (string) $sheet->getCell('A2')->getValue());
         $this->assertSame('TEST REAL BINARY EXCEL', $sheet->getCell('B2')->getValue());
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($filePath) === true);
+        $sheetXml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        $this->assertStringContainsString('<selection pane="bottomLeft" activeCell="A2" sqref="A2"/>', $sheetXml);
+        $this->assertStringNotContainsString('activeCell="O1"', $sheetXml);
+
+        $audit = MasterAuditLog::where('action', 'employee.exported')->sole();
+        $this->assertSame(1, $audit->new_values['jumlah_baris']);
+        $this->assertStringNotContainsString('13005555', json_encode($audit->toArray()));
+        $this->assertStringNotContainsString('TEST REAL BINARY EXCEL', json_encode($audit->toArray()));
+    }
+
+    public function test_employee_export_service_sanitize_filters_retains_supported_query_keys(): void
+    {
+        $service = new EmployeeExportService;
+        $sanitized = $service->sanitizeFilters([
+            'bidang' => 'TAN',
+            'golongan' => 'IIIB/01',
+            'sort' => 'jabatan',
+            'direction' => 'desc',
+            'unknown_key' => 'ignored',
+        ]);
+
+        $this->assertSame([
+            'bidang' => 'TAN',
+            'golongan' => 'IIIB/01',
+            'sort' => 'jabatan',
+            'direction' => 'desc',
+        ], $sanitized);
+    }
+
+    public function test_employee_export_enforces_karyawan_export_permission(): void
+    {
+        Gate::before(fn ($user, string $ability) => $ability === HrisPermission::KARYAWAN_EXPORT ? false : null);
+
+        $this->actingAs($this->adminUser)
+            ->get(route('admin.employees.export'))
+            ->assertForbidden();
     }
 }

@@ -13,10 +13,12 @@
 @elseif ($seat->free_slots <= 0)
     {{-- Layar Mutasi hanya menempatkan ke formasi yang masih punya kursi kosong (kuota dikurangi seluruh pemegang); jangan menawarkan jalan buntu. --}}
     <span class="text-[11px] text-surface-500" title="Seluruh kuota terisi pemegang aktif, termasuk Pj/Plt. Pindahkan salah satu pemegang lebih dulu.">Ada pemegang aktif</span>
-@else
+@elseif (\App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
     <a href="{{ route('admin.mutasi.create', ['jabatan' => $seat->jabatan, 'unit' => $seat->unit_kerja]) }}"
         class="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold transition shadow-2xs focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
         title="Isi formasi ini melalui mutasi atau promosi karyawan">
         <i class="fas fa-exchange-alt text-[10px]" aria-hidden="true"></i><span>Isi lewat Mutasi</span>
     </a>
+@else
+    <span class="text-surface-400" aria-hidden="true">—</span>
 @endif

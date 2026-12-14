@@ -1,14 +1,14 @@
 {{-- Status usulan mutasi berantai (draf & persetujuan empat mata, DOMAIN.md §5.2.6). Variabel: $proposal, $locked. --}}
 @if (session('mutasi_success'))
-    <div role="status" class="flex items-start gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
-        <i class="fas fa-circle-check mt-0.5" aria-hidden="true"></i>
+    <div role="status" class="flex items-baseline gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
+        <i class="fas fa-circle-check shrink-0" aria-hidden="true"></i>
         <span>{{ session('mutasi_success') }}</span>
     </div>
 @endif
 
 @if ($notice !== '')
-    <div role="status" wire:key="draft-notice" class="flex items-start gap-2.5 p-3.5 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl text-xs font-medium">
-        <i class="fas fa-floppy-disk mt-0.5" aria-hidden="true"></i>
+    <div role="status" wire:key="draft-notice" class="flex items-baseline gap-2.5 p-3.5 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl text-xs font-medium">
+        <i class="fas fa-floppy-disk shrink-0" aria-hidden="true"></i>
         <span>{{ $notice }}</span>
     </div>
 @endif
@@ -60,7 +60,7 @@
             @switch ($proposal->status)
                 @case (\App\Models\MutasiChainProposal::STATUS_PENDING)
                     @if ($isMine)
-                        Menunggu persetujuan admin lain. Isian dikunci; tarik usulan bila perlu mengubahnya.
+                        Menunggu persetujuan Pejabat Penyetuju SDM. Isian dikunci; tarik usulan bila perlu mengubahnya.
                     @elseif (! $locked || $this->reviewMode === 'approve')
                         Tinjau seluruh mata rantai di bawah, lalu setujui untuk menerbitkan SK atau kembalikan kepada penyusun dengan alasan.
                     @else
@@ -80,7 +80,7 @@
                     @if ($isMine)
                         Draf tersimpan. Data kepegawaian diperiksa ulang setiap kali draf dibuka, sehingga hasil analisis selalu mengikuti kondisi terkini.
                     @else
-                        Draf ini milik admin lain dan hanya dapat dilihat.
+                        Draf ini milik pengelola SDM lain dan hanya dapat dilihat.
                     @endif
             @endswitch
         </p>

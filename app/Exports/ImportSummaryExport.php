@@ -2,28 +2,60 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
+use App\Models\User;
+use App\Support\SpreadsheetCell;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+use Maatwebsite\Excel\Concerns\WithProperties;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class ImportSummaryExport implements Export, WithMultipleSheets
+class ImportSummaryExport implements Export, WithMultipleSheets, WithProperties
 {
-    public function __construct(protected array $reportData) {}
+    use BuildsConfidentialWorkbook;
+
+    public function __construct(
+        protected array $reportData,
+        protected ?User $user = null,
+    ) {}
+
+    /** @return array<string, string> */
+    public function properties(): array
+    {
+        return $this->confidentialPropertiesArray(
+            title: 'Berita Acara & Rekapitulasi Impor Data Karyawan',
+            subject: 'Laporan Rekapitulasi Impor Karyawan',
+            user: $this->user,
+            description: 'Dokumen Sangat Rahasia Rekapitulasi Impor Data Karyawan diekspor sesuai UU PDP No. 27/2022',
+            keywords: 'ptpn4, hris, karyawan, impor, berita acara, confidential',
+        );
+    }
 
     public function sheets(): array
     {
+        $user = $this->user;
+
         return [
-            new class($this->reportData) implements FromArray, ShouldAutoSize, WithEvents, WithTitle
+            new class($this->reportData, $user) implements FromArray, ShouldAutoSize, WithEvents, WithTitle
             {
-                public function __construct(protected array $data) {}
+                use BuildsConfidentialWorkbook;
+
+                public function __construct(
+                    protected array $data,
+                    protected ?User $user,
+                ) {}
 
                 public function title(): string
                 {
@@ -43,11 +75,11 @@ class ImportSummaryExport implements Export, WithMultipleSheets
                         ['DOKUMEN BERITA ACARA & REKAPITULASI IMPOR DATA KARYAWAN'],
                         ['Sistem Informasi Manajemen Talenta & Formasi Karyawan - PTPN IV Regional V'],
                         ['PARAMETER SISTEM', 'NILAI / KETERANGAN'],
-                        ['Waktu Eksekusi (WIB)', $this->data['timestamp'] ?? now()->toIso8601String()],
-                        ['Administrator Pelaksana', $this->data['user_name'] ?? 'System Administrator'],
-                        ['Email Administrator', $this->data['user_email'] ?? '-'],
-                        ['Alamat IP Pelaksana', $this->data['ip_address'] ?? '127.0.0.1'],
-                        ['Nama Berkas Excel Asal', $this->data['file_name'] ?? '-'],
+                        ['Waktu Eksekusi (WIB)', SpreadsheetCell::neutralise((string) ($this->data['timestamp'] ?? now()->toIso8601String()))],
+                        ['Pengelola SDM Pelaksana', SpreadsheetCell::neutralise((string) ($this->data['user_name'] ?? 'Pengelola SDM'))],
+                        ['Email Pengelola SDM', SpreadsheetCell::neutralise((string) ($this->data['user_email'] ?? '-'))],
+                        ['Alamat IP Pelaksana', SpreadsheetCell::neutralise((string) ($this->data['ip_address'] ?? '127.0.0.1'))],
+                        ['Nama Berkas Excel Asal', SpreadsheetCell::neutralise((string) ($this->data['file_name'] ?? '-'))],
                         ['Ukuran Berkas Asal', isset($this->data['file_size']) ? number_format($this->data['file_size'] / 1024, 1).' KB' : '-'],
                         ['Kebijakan Komit', 'Simpan Data Valid (Terisolasi)'],
                         [''],
@@ -59,7 +91,7 @@ class ImportSummaryExport implements Export, WithMultipleSheets
                         ['Data Ditolak / Tidak Memenuhi Validasi', $skipped, $total > 0 ? round(($skipped / $total) * 100, 1).'%' : '0%'],
                         [''],
                         ['CATATAN INTEGRITAS & TATA KELOLA HR:'],
-                        ['1. Data berhasil dikomit secara transaksional (DB::transaction) sesuai Pedoman Tata Kelola SDM & Peraturan Kepegawaian.'],
+                        ['1. Data berhasil disimpan secara atomik dan utuh sesuai Pedoman Tata Kelola SDM & Peraturan Kepegawaian.'],
                         ['2. Seluruh aktivitas terekam permanen dalam log audit trail sesuai amanat UU PDP No. 27/2022.'],
                     ];
                 }
@@ -67,45 +99,48 @@ class ImportSummaryExport implements Export, WithMultipleSheets
                 public function registerEvents(): array
                 {
                     return [
-                        AfterSheet::class => function (AfterSheet $event) {
+                        AfterSheet::class => function (AfterSheet $event): void {
                             $sheet = $event->sheet->getDelegate();
 
-                            // Title styling
                             $sheet->mergeCells('A1:C1');
                             $sheet->mergeCells('A2:C2');
-                            $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->getColor()->setARGB('FF15803D');
+                            $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->getColor()->setARGB('FF'.self::REPORT_HEADER_BG);
                             $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF475569');
 
-                            // Table 1 header (Baris 3)
-                            $sheet->getStyle('A3:B3')->applyFromArray([
-                                'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
-                                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF15803D']],
-                            ]);
+                            $this->stylePrimaryHeaderRow($sheet, 'A3:B3', false, self::REPORT_HEADER_BG, 24);
+                            $this->stylePrimaryHeaderRow($sheet, 'A12:C12', false, self::REPORT_HEADER_BG, 24);
 
-                            // Table 2 header (Baris 12)
-                            $sheet->getStyle('A12:C12')->applyFromArray([
-                                'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
-                                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF15803D']],
-                            ]);
+                            $sheet->getStyle('A3:B10')->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setARGB('FF'.self::REPORT_BORDER_COLOR);
+                            $sheet->getStyle('A12:C17')->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setARGB('FF'.self::REPORT_BORDER_COLOR);
 
-                            // Borders
-                            $sheet->getStyle('A3:B10')->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setARGB('FFCBD5E1');
-                            $sheet->getStyle('A12:C17')->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setARGB('FFCBD5E1');
-
-                            // Alignment for metric values
                             $sheet->getStyle('B12:C17')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-                            // Footer notes styling
                             $sheet->getStyle('A19')->getFont()->setBold(true)->setSize(10)->getColor()->setARGB('FF334155');
                             $sheet->getStyle('A20:A21')->getFont()->setSize(9)->getColor()->setARGB('FF64748B');
+
+                            $this->applyConfidentialFooter($sheet, $this->user, null);
                         },
                     ];
                 }
             },
 
-            new class($this->reportData) implements FromArray, ShouldAutoSize, WithEvents, WithHeadings, WithTitle
+            new class($this->reportData, $user) extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
             {
-                public function __construct(protected array $data) {}
+                use BuildsConfidentialWorkbook;
+
+                public function __construct(
+                    protected array $data,
+                    protected ?User $user,
+                ) {}
+
+                public function bindValue(Cell $cell, mixed $value): bool
+                {
+                    if ($this->bindTextColumns($cell, $value, ['C'])) {
+                        return true;
+                    }
+
+                    return parent::bindValue($cell, $value);
+                }
 
                 public function title(): string
                 {
@@ -121,11 +156,17 @@ class ImportSummaryExport implements Export, WithMultipleSheets
                         'NAMA LENGKAP',
                         'JABATAN',
                         'UNIT KERJA',
-                        'STRATA (LEVEL)',
+                        'STRATA',
                         'GOLONGAN',
-                        'RM LEVEL',
+                        'RM BAND',
                         'STATUS KARYAWAN',
                     ];
+                }
+
+                /** @return array<string, string> */
+                public function columnFormats(): array
+                {
+                    return ['C' => NumberFormat::FORMAT_TEXT];
                 }
 
                 public function array(): array
@@ -146,7 +187,7 @@ class ImportSummaryExport implements Export, WithMultipleSheets
                         $export[] = [
                             $no++,
                             $actionLabel,
-                            ' '.(string) ($row['nik'] ?? ''), // leading space keeps string
+                            SpreadsheetCell::neutralise((string) ($row['nik'] ?? '')),
                             FailedEmployeesExport::sanitizeCellValue($row['nama'] ?? ''),
                             FailedEmployeesExport::sanitizeCellValue($row['jabatan'] ?? ''),
                             FailedEmployeesExport::sanitizeCellValue($row['unit_kerja'] ?? ''),
@@ -163,23 +204,24 @@ class ImportSummaryExport implements Export, WithMultipleSheets
                 public function registerEvents(): array
                 {
                     return [
-                        AfterSheet::class => function (AfterSheet $event) {
+                        AfterSheet::class => function (AfterSheet $event): void {
                             $sheet = $event->sheet->getDelegate();
                             $lastRow = max(1, count($this->data['rows'] ?? []) + 1);
 
-                            // Header style
-                            $sheet->getStyle('A1:J1')->applyFromArray([
-                                'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
-                                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF15803D']],
-                                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
-                            ]);
+                            $this->stylePrimaryHeaderRow($sheet, 'A1:J1', true, self::REPORT_HEADER_BG, 32);
+                            $sheet->setAutoFilter("A1:J{$lastRow}");
 
                             if ($lastRow > 1) {
-                                $sheet->getStyle("A1:J{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setARGB('FFCBD5E1');
+                                $sheet->getStyle("A1:J{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setARGB('FF'.self::REPORT_BORDER_COLOR);
                                 $sheet->getStyle("A2:A{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                                 $sheet->getStyle("B2:B{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                                 $sheet->getStyle("C2:C{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                             }
+
+                            $this->autoSizeColumnsWithFilterBuffer($sheet, $this->columnRange('A', 'J'));
+
+                            $sheet->freezePane('A2', 'A2');
+                            $this->applyConfidentialFooter($sheet, $this->user, 1);
                         },
                     ];
                 }

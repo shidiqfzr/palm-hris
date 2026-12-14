@@ -206,13 +206,15 @@
                                     @else
                                         {{-- Satu tombol berlabel bernada tenang per baris; pilihan cara pengisian ada di dalam menu (DESIGN.md §7.5). --}}
                                         <x-admin.row-menu :label="$item->jabatan.' di '.$item->unit_kerja" text="Isi Jabatan" size="sm">
-                                            <x-admin.master.menu-item
-                                                :href="route('admin.mutasi.create', ['jabatan' => $item->jabatan, 'unit' => $item->unit_kerja])"
-                                                icon="fas fa-exchange-alt"
-                                                title="Isi melalui transfer / promosi staf internal">
-                                                <span class="block font-semibold">Mutasi Internal</span>
-                                                <span class="block text-[11px] font-normal text-surface-500">Isi dari karyawan yang sudah ada</span>
-                                            </x-admin.master.menu-item>
+                                            @if (\App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
+                                                <x-admin.master.menu-item
+                                                    :href="route('admin.mutasi.create', ['jabatan' => $item->jabatan, 'unit' => $item->unit_kerja])"
+                                                    icon="fas fa-exchange-alt"
+                                                    title="Isi melalui transfer / promosi staf internal">
+                                                    <span class="block font-semibold">Mutasi Internal</span>
+                                                    <span class="block text-[11px] font-normal text-surface-500">Isi dari karyawan yang sudah ada</span>
+                                                </x-admin.master.menu-item>
+                                            @endif
                                             <x-admin.master.menu-item
                                                 :href="$recruitUrl"
                                                 icon="fas fa-user-plus"

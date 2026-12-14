@@ -7,25 +7,21 @@
         $kategoriClass = \App\Models\EmployeeAssessment::kategoriBadgeClass($assessment->kategori_hasil);
     @endphp
 
-    <div class="space-y-6 max-w-5xl mx-auto">
-        <x-admin.page-header
+    <div class="space-y-6">
+        <x-admin.module-header
             title="Detail Riwayat Asesmen"
             subtitle="Rincian hasil asesmen kompetensi dan status masa berlaku"
-            icon="fas fa-certificate"
             :breadcrumbs="[
-                ['label' => 'Core HR'],
+                'Core HR',
                 ['label' => 'Penilaian', 'url' => route('admin.evaluations.index', ['tab' => 'asesmen'])],
-                ['label' => 'Detail Asesmen']
-            ]"
-            back-url="{{ route('admin.evaluations.index', ['tab' => 'asesmen']) }}"
-            back-label="Kembali ke Daftar Asesmen"
-        >
+                'Detail Asesmen',
+            ]">
             @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
                 <x-admin.button href="{{ route('admin.assessments.edit', $assessment->id) }}" variant="primary" icon="fas fa-pencil-alt">
                     Ubah Asesmen
                 </x-admin.button>
             @endcan
-        </x-admin.page-header>
+        </x-admin.module-header>
 
         <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden divide-y divide-surface-100">
             <x-admin.evaluation-employee-strip :employee="$employee" :nik="$assessment->employee_nik" />
@@ -65,7 +61,7 @@
                 <div class="p-5 sm:p-6">
                     <span class="text-xs font-medium text-surface-500 block">Tanggal Kedaluwarsa</span>
                     <p class="text-base sm:text-lg font-bold text-surface-900 mt-1.5">
-                        {{ $assessment->expired_at?->format('d M Y') ?? '-' }}
+                        {{ $assessment->expired_at?->copy()->locale('id')->translatedFormat('d M Y') ?? '-' }}
                     </p>
                     <span class="text-[11px] text-surface-500 mt-1 block">Masa berlaku {{ \App\Models\EmployeeAssessment::DEFAULT_VALIDITY_YEARS }} tahun</span>
                 </div>
@@ -77,12 +73,12 @@
                 <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-8 gap-y-5 text-sm">
                     <div>
                         <dt class="text-xs font-medium text-surface-500">Tanggal Pelaksanaan</dt>
-                        <dd class="font-semibold text-surface-900 mt-1">{{ $assessment->tanggal_pelaksanaan?->format('d M Y') ?? '-' }}</dd>
+                        <dd class="font-semibold text-surface-900 mt-1">{{ $assessment->tanggal_pelaksanaan?->copy()->locale('id')->translatedFormat('d M Y') ?? '-' }}</dd>
                     </div>
 
                     <div>
                         <dt class="text-xs font-medium text-surface-500">Tanggal Kedaluwarsa</dt>
-                        <dd class="font-semibold text-surface-900 mt-1">{{ $assessment->expired_at?->format('d M Y') ?? '-' }}</dd>
+                        <dd class="font-semibold text-surface-900 mt-1">{{ $assessment->expired_at?->copy()->locale('id')->translatedFormat('d M Y') ?? '-' }}</dd>
                     </div>
 
                     <div>
@@ -138,7 +134,7 @@
                     Data hasil asesmen kompetensi bersifat rahasia (tata kelola perlindungan data kepegawaian).
                 </span>
                 <span>
-                    Diperbarui {{ ($assessment->updated_at ?? $assessment->created_at)?->format('d M Y, H:i') ?? '-' }}
+                    Diperbarui {{ ($assessment->updated_at ?? $assessment->created_at)?->copy()->locale('id')->translatedFormat('d M Y, H:i') ?? '-' }}
                 </span>
             </div>
         </div>

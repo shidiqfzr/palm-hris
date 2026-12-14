@@ -10,19 +10,31 @@ use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithProperties;
 use Maatwebsite\Excel\Concerns\WithTitle;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
 /**
  * Ekspor Excel Daftar Riwayat Asesmen Kompetensi (UU PDP No. 27/2022 & OWASP CWE-1236).
  */
-class AssessmentsExport implements FromQuery, WithColumnFormatting, WithCustomChunkSize, WithEvents, WithHeadings, WithMapping, WithProperties, WithTitle
+class AssessmentsExport extends DefaultValueBinder implements FromQuery, WithColumnFormatting, WithCustomChunkSize, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithProperties, WithTitle
 {
     use FormatsConfidentialReport;
+
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        if ($this->bindTextColumns($cell, $value, ['B'])) {
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
 
     public function __construct(
         private readonly Builder $query,
@@ -68,12 +80,7 @@ class AssessmentsExport implements FromQuery, WithColumnFormatting, WithCustomCh
     {
         $this->rowNumber++;
 
-        $statusLabel = match ($assessment->validityStatus()) {
-            'active' => 'Masih Berlaku',
-            'expiring_soon' => 'Segera Kedaluwarsa',
-            'expired' => 'Kedaluwarsa',
-            default => 'Tanpa Masa Berlaku',
-        };
+        $statusLabel = $assessment->validityBadge()['label'];
 
         return [
             $this->rowNumber,

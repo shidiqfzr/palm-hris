@@ -185,14 +185,11 @@
                         />
                         <p class="text-[11px] text-surface-500 mt-1">Pilih karyawan pada slot ini terlebih dahulu.</p>
                     @elseif ($node['jenis_mutasi'] === 'ROTASI')
-                        <div class="p-2.5 bg-surface-50 border border-surface-300 rounded-xl flex items-center justify-between text-xs sm:text-sm">
+                        <div class="p-2.5 bg-surface-50 border border-surface-300 rounded-xl flex items-center text-xs sm:text-sm">
                             <div class="flex items-center gap-2">
                                 <i class="fas fa-lock text-surface-400 text-xs" aria-hidden="true"></i>
                                 <span class="font-bold text-surface-800">{{ $node['target_unit_kerja'] ?: $node['current_unit'] }}</span>
                             </div>
-                            <span class="text-[10px] font-bold text-primary-700 bg-primary-50 border border-primary-200 px-2 py-0.5 rounded-md">
-                                Rotasi Internal Unit
-                            </span>
                         </div>
                         <p class="text-[11px] text-surface-500 mt-1">Unit kerja terkunci otomatis untuk rotasi internal dalam kebun/unit yang sama.</p>
                     @else
@@ -229,7 +226,7 @@
                     @else
                         @php
                             $nodeJabatanOptions = empty($filteredJobs)
-                                ? [['value' => '', 'label' => '-- Tidak Ada Formasi Eselon Sesuai di Unit Ini --', 'disabled' => true]]
+                                ? [['value' => '', 'label' => '-- Tidak Ada Formasi RM Band Sesuai di Unit Ini --', 'disabled' => true]]
                                 : collect($filteredJobs)->mapWithKeys(fn ($pos) => [$pos => $pos])->all();
                         @endphp
                         <x-admin.listbox
@@ -245,10 +242,10 @@
                             required
                         />
                         @if (empty($filteredJobs) && !empty($node['target_unit_kerja']))
-                            <div class="mt-1.5 p-2.5 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-[11px] flex items-start gap-2">
-                                <i class="fas fa-circle-exclamation text-warning-700 text-xs shrink-0 mt-0.5" aria-hidden="true"></i>
+                            <div class="mt-1.5 p-2.5 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-[11px] flex items-baseline gap-2">
+                                <i class="fas fa-circle-exclamation text-warning-700 text-xs shrink-0" aria-hidden="true"></i>
                                 <span>
-                                    Tidak ditemukan formasi yang memenuhi kualifikasi tingkat eselon (<strong>{{ $node['current_rm'] ?? 'RM' }}</strong>) untuk jenis <strong>{{ \App\Models\JobHistory::labelFor($node['jenis_mutasi'] ?? 'MUTASI_UNIT') }}</strong> di unit <strong>{{ $node['target_unit_kerja'] }}</strong>. Silakan ubah jenis mutasi atau pilih unit kerja lain.
+                                    Tidak ditemukan formasi yang memenuhi kualifikasi RM Band (<strong>{{ $node['current_rm'] ?? 'RM' }}</strong>) untuk jenis <strong>{{ \App\Models\JobHistory::labelFor($node['jenis_mutasi'] ?? 'MUTASI_UNIT') }}</strong> di unit <strong>{{ $node['target_unit_kerja'] }}</strong>. Silakan ubah jenis mutasi atau pilih unit kerja lain.
                                 </span>
                             </div>
                         @endif
@@ -290,59 +287,37 @@
                 </div>
             @endif
 
-            <!-- Live Occupant Inspection Banner -->
+            <!-- Live Occupant Inspection Banner (Shared Callout, DESIGN.md §6.1) -->
             @if (!empty($node['target_jabatan']) && !empty($node['target_unit_kerja']))
-                <div class="p-4 rounded-xl text-xs {{ $node['link_type'] === 'chain' ? 'bg-primary-50 border border-primary-200 text-primary-950' : ($node['link_type'] === 'vacant' ? 'bg-info-50 border border-info-200 text-info-800' : 'bg-warning-50 border border-warning-200 text-warning-800') }}">
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div class="flex items-start gap-2.5">
-                            @if ($node['link_type'] === 'chain')
-                                <i class="fas fa-check-circle text-primary-600 text-sm h-4 w-4 inline-flex items-center justify-center shrink-0" aria-hidden="true"></i>
-                                <div>
-                                    <span class="font-bold text-primary-900 block text-xs">Formasi Terhubung dalam Rantai:</span>
-                                    <p class="text-[11px] text-primary-800 leading-relaxed mt-0.5">
-                                        Posisi ini saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> yang juga telah masuk ke dalam antrean rantai mutasi ini.
-                                    </p>
-                                </div>
-                            @elseif ($node['link_type'] === 'vacant')
-                                <i class="fas fa-door-open text-info text-sm h-4 w-4 inline-flex items-center justify-center shrink-0" aria-hidden="true"></i>
-                                <div>
-                                    <span class="font-bold text-info-800 block text-xs">Pengisian Formasi Lowong (Vacant):</span>
-                                    <p class="text-[11px] text-info-800 leading-relaxed mt-0.5">
-                                        Posisi ini sedang kosong definitif. Mutasi ini akan menutup formasi lowong secara otomatis.
-                                    </p>
-                                </div>
-                            @elseif ($node['link_type'] === 'pool')
-                                <i class="fas fa-layer-group text-earth-600 text-sm h-4 w-4 inline-flex items-center justify-center shrink-0" aria-hidden="true"></i>
-                                <div>
-                                    <span class="font-bold text-earth-900 block text-xs">Formasi Penampungan Fungsional:</span>
-                                    <p class="text-[11px] text-earth-800 leading-relaxed mt-0.5">
-                                        Posisi penampungan tanpa batas plafon tunggal.
-                                    </p>
-                                </div>
-                            @else
-                                <i class="fas fa-triangle-exclamation text-warning-700 text-sm h-4 w-4 inline-flex items-center justify-center shrink-0" aria-hidden="true"></i>
-                                <div>
-                                    <span class="font-bold text-warning-800 block text-xs">Target Masih Terisi (Occupied):</span>
-                                    <p class="text-[11px] text-warning-800 leading-relaxed mt-0.5">
-                                        Saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> (NIK: {{ $node['occupant_nik'] }}).
-                                    </p>
-                                </div>
-                            @endif
-                        </div>
-
-                        <!-- Quick Connect Button if occupied by outsider -->
+                @if ($node['link_type'] === 'chain')
+                    <x-admin.callout tone="primary" icon="fa-check-circle" title="Formasi Terhubung dalam Rantai">
+                        Posisi ini saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> yang juga telah masuk ke dalam antrean rantai mutasi ini.
+                    </x-admin.callout>
+                @elseif ($node['link_type'] === 'vacant')
+                    <x-admin.callout tone="info" icon="fa-door-open" title="Pengisian Formasi Lowong (Vacant)">
+                        Posisi ini sedang kosong definitif. Mutasi ini akan menutup formasi lowong secara otomatis.
+                    </x-admin.callout>
+                @elseif ($node['link_type'] === 'pool')
+                    <x-admin.callout tone="neutral" icon="fa-layer-group" title="Formasi Penampungan Fungsional">
+                        Posisi penampungan tanpa batas plafon tunggal.
+                    </x-admin.callout>
+                @else
+                    <x-admin.callout tone="warning" icon="fa-triangle-exclamation" title="Target Masih Terisi (Occupied)" role="alert">
+                        Saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> (NIK: {{ $node['occupant_nik'] }}).
                         @if ($node['link_type'] === 'conflict' && !empty($node['occupant_nik']))
-                            <button type="button" wire:click="connectOccupantToChain({{ $index }})"
-                                wire:loading.attr="disabled"
-                                wire:target="connectOccupantToChain({{ $index }})"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-warning-700 hover:bg-warning-700 text-white text-xs font-bold transition shadow-xs cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-not-allowed">
-                                <i wire:loading.remove wire:target="connectOccupantToChain({{ $index }})" class="fas fa-link text-[10px]" aria-hidden="true"></i>
-                                <i wire:loading wire:target="connectOccupantToChain({{ $index }})" class="fas fa-spinner fa-spin text-[10px]" aria-hidden="true"></i>
-                                <span>Sambungkan {{ explode(' ', $node['occupant_nama'])[0] }} ke Rantai</span>
-                            </button>
+                            <x-slot:action>
+                                <x-admin.button
+                                    variant="soft-warning"
+                                    size="sm"
+                                    icon="fas fa-link"
+                                    wire:click="connectOccupantToChain({{ $index }})"
+                                    target="connectOccupantToChain({{ $index }})">
+                                    Sambungkan {{ explode(' ', $node['occupant_nama'])[0] }} ke Rantai
+                                </x-admin.button>
+                            </x-slot:action>
                         @endif
-                    </div>
-                </div>
+                    </x-admin.callout>
+                @endif
             @endif
 
             <!-- Compliance & Dispensasi Guard (Unified Enterprise Component) -->

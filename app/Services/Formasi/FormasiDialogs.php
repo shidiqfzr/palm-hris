@@ -32,6 +32,14 @@ class FormasiDialogs
     /**
      * @return list<array{value: string, label: string}>
      */
+    public function operationalStatusOptions(): array
+    {
+        return collect(Unit::OPERATIONAL_STATUS_LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values()->all();
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
     public function levelOptions(): array
     {
         return collect(Position::LEVEL_LIST)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values()->all();
@@ -80,6 +88,34 @@ class FormasiDialogs
     /** @return array<string, mixed> */
     public function editUnit(Unit $unit): array
     {
+        $fields = [
+            ['name' => 'nama', 'label' => 'Nama Unit Kerja', 'type' => 'text', 'value' => $unit->nama, 'required' => true],
+            ['name' => 'kode', 'label' => 'Kode Singkatan', 'type' => 'text', 'value' => (string) $unit->kode, 'required' => false],
+            ['name' => 'wilayah', 'label' => 'Wilayah Operasional', 'type' => 'select', 'value' => $unit->wilayah, 'required' => true, 'options' => $this->wilayahOptions()],
+            ['name' => 'urutan', 'label' => 'Urutan Tampil', 'type' => 'number', 'value' => (string) $unit->urutan, 'required' => false],
+            ['name' => 'is_active', 'type' => 'hidden', 'value' => $unit->is_active ? '1' : '0'],
+        ];
+
+        if ($unit->is_active) {
+            $fields[] = [
+                'name' => 'operational_status',
+                'label' => 'Status Operasional',
+                'type' => 'select',
+                'value' => $unit->operational_status ?? Unit::OPERATIONAL_ACTIVE,
+                'required' => true,
+                'options' => $this->operationalStatusOptions(),
+            ];
+        }
+
+        $fields[] = [
+            'name' => 'reason',
+            'label' => $unit->is_active ? 'Alasan Perubahan (wajib bila mengubah nama atau status operasional)' : 'Alasan Perubahan (wajib bila mengubah nama)',
+            'type' => 'textarea',
+            'value' => '',
+            'required' => false,
+            'placeholder' => self::REASON_HINT,
+        ];
+
         return [
             'title' => 'Ubah Unit Kerja',
             'description' => $unit->nama,
@@ -87,13 +123,28 @@ class FormasiDialogs
             'method' => 'PUT',
             'submit' => 'Simpan Perubahan',
             'tone' => 'primary',
+            'fields' => $fields,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function toggleOperationalStatus(Unit $unit): array
+    {
+        $toNonOperational = ($unit->operational_status ?? Unit::OPERATIONAL_ACTIVE) === Unit::OPERATIONAL_ACTIVE;
+        $target = $toNonOperational ? Unit::OPERATIONAL_NON_OPERATIONAL : Unit::OPERATIONAL_ACTIVE;
+
+        return [
+            'title' => $toNonOperational ? 'Tetapkan Non-Operasional (Pemeliharaan Aset)' : 'Aktifkan Kembali Operasional Unit',
+            'description' => $toNonOperational
+                ? $unit->nama.' akan ditandai Non-Operasional, namun tetap aktif secara administratif agar karyawan penanggung jawab pemeliharaan aset dan mutasi tetap terkelola.'
+                : $unit->nama.' akan kembali berstatus Beroperasi penuh dalam struktur organisasi.',
+            'url' => route('admin.master.units.operational-status', $unit),
+            'method' => 'POST',
+            'submit' => $toNonOperational ? 'Tetapkan Non-Operasional' : 'Aktifkan Operasional',
+            'tone' => 'primary',
             'fields' => [
-                ['name' => 'nama', 'label' => 'Nama Unit Kerja', 'type' => 'text', 'value' => $unit->nama, 'required' => true],
-                ['name' => 'kode', 'label' => 'Kode Singkatan', 'type' => 'text', 'value' => (string) $unit->kode, 'required' => false],
-                ['name' => 'wilayah', 'label' => 'Wilayah Operasional', 'type' => 'select', 'value' => $unit->wilayah, 'required' => true, 'options' => $this->wilayahOptions()],
-                ['name' => 'urutan', 'label' => 'Urutan Tampil', 'type' => 'number', 'value' => (string) $unit->urutan, 'required' => false],
-                ['name' => 'is_active', 'type' => 'hidden', 'value' => $unit->is_active ? '1' : '0'],
-                ['name' => 'reason', 'label' => 'Alasan Perubahan (wajib bila mengubah nama)', 'type' => 'textarea', 'value' => '', 'required' => false, 'placeholder' => self::REASON_HINT],
+                ['name' => 'operational_status', 'type' => 'hidden', 'value' => $target],
+                ['name' => 'reason', 'label' => 'Alasan Perubahan Status Operasional', 'type' => 'textarea', 'value' => '', 'required' => true, 'placeholder' => self::REASON_HINT],
             ],
         ];
     }
@@ -104,7 +155,7 @@ class FormasiDialogs
         return [
             'title' => $unit->is_active ? 'Nonaktifkan Unit Kerja' : 'Aktifkan Unit Kerja',
             'description' => $unit->is_active
-                ? $unit->nama.' tidak akan muncul pada pilihan penempatan baru. Unit yang masih memiliki karyawan tidak dapat dinonaktifkan.'
+                ? $unit->nama.' tidak akan muncul pada pilihan penempatan baru. Unit yang masih memiliki karyawan tidak dapat dinonaktifkan; bila unit tidak beroperasi namun tetap memiliki karyawan pemeliharaan aset, gunakan status Non-Operasional.'
                 : $unit->nama.' akan kembali muncul pada pilihan penempatan.',
             'url' => route('admin.master.units.toggle', $unit),
             'method' => 'POST',

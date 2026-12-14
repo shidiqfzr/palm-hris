@@ -28,10 +28,10 @@ class TrainingTable extends Component
 
     public string $deleteReason = '';
 
-    /** Admin-only embedded table: Livewire updates bypass route middleware, so enforce Gate permission on every request. */
+    /** HR portal embedded table: Livewire updates bypass route middleware, so enforce portal access on every request. */
     public function boot(): void
     {
-        abort_unless(Gate::allows(HrisPermission::PELATIHAN_MANAGE), 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 
     public function mount(string $employeeId): void
@@ -47,6 +47,7 @@ class TrainingTable extends Component
 
     public function detachTraining(int $id): void
     {
+        abort_unless(Gate::allows(HrisPermission::PELATIHAN_MANAGE), 403, 'Unauthorized.');
         $validated = $this->validate(
             ['deleteReason' => ReasonRule::rules()],
             ReasonRule::messages('deleteReason', 'pelepasan peserta'),
@@ -80,7 +81,7 @@ class TrainingTable extends Component
             Column::make('jenis', 'Jenis / Metode')->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jenis', 'metode'], $term)),
             Column::make('jpl', 'JPL')->align('right'),
             Column::make('sertifikat', 'Sertifikat')->align('center'),
-            Column::make('aksi', 'Aksi')->align('center'),
+            Column::make('aksi', 'Aksi')->align('right'),
         ];
     }
 

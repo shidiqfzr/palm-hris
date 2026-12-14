@@ -69,7 +69,7 @@
         '3xl' => 'sm:max-w-6xl',
     ][$size] ?? 'sm:max-w-md';
 
-    $formKeys = ['action', ':action', '@submit', 'x-on:submit', 'wire:submit', 'wire:submit.prevent', 'enctype'];
+    $formKeys = ['action', ':action', 'x-bind:action', '@submit', 'x-on:submit', 'wire:submit', 'wire:submit.prevent', 'enctype'];
     $formAttributes = $attributes->only($formKeys);
     $rootAttributes = $attributes->except($formKeys);
     $hasBody = trim((string) $slot) !== '';
@@ -113,7 +113,7 @@
                     @endif
             @endif
 
-            <div class="px-6 pt-5 {{ $hasContent ? 'pb-0' : 'pb-5' }}">
+            <div class="px-6 pt-5 {{ $hasContent ? ($scroll ? 'pb-4 border-b border-surface-200' : 'pb-0') : 'pb-5' }}">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-lg {{ $toneClasses }} flex items-center justify-center text-base shrink-0 border"
                         @if($toneExpression)
@@ -135,7 +135,7 @@
             </div>
 
             @if($hasContent)
-                <div class="px-6 pt-4 pb-6 space-y-4 {{ $scroll ? 'max-h-[60vh] overflow-y-auto' : '' }}">
+                <div class="px-6 {{ $scroll ? 'pt-5 max-h-[60vh] overflow-y-auto' : 'pt-4' }} pb-6 space-y-4">
                     @if($hasIntro)
                         {{-- Penjelasan tindakan: lebar penuh di badan, bukan di sisi ikon, agar tepi kanan rata dengan isian --}}
                         <p id="{{ $descriptionId }}" class="text-sm text-surface-600 leading-relaxed">{{ $subheading ?? $description }}</p>

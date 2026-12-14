@@ -6,6 +6,7 @@ use App\Exceptions\MutasiRuleViolationException;
 use App\Models\Employee;
 use App\Models\JobHistory;
 use App\Models\Position;
+use App\Support\NikMasker;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -117,7 +118,13 @@ class ScheduledMutationService
             // 3. Mark job history as applied
             $job->update(['is_applied' => true]);
 
-            Log::info("Auto-Runner: Mutasi NIK {$emp->nik} ({$emp->nama}) berhasil diaktifkan per TMT {$job->tmt_awal->toDateString()} ke jabatan {$job->jabatan} ({$job->unit_kerja}).");
+            Log::info('Auto-Runner: Mutasi karyawan berhasil diaktifkan.', [
+                'nik_masked' => NikMasker::mask((string) $emp->nik),
+                'job_history_id' => $job->id,
+                'tmt_awal' => $job->tmt_awal->toDateString(),
+                'jabatan' => $job->jabatan,
+                'unit_kerja' => $job->unit_kerja,
+            ]);
 
             $activated[] = [
                 'id' => $job->id,

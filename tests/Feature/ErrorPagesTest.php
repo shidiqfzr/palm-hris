@@ -30,7 +30,7 @@ class ErrorPagesTest extends TestCase
             ->assertSee('Kembali ke Beranda')
             ->assertSee('<html lang="id">', false)
             ->assertSee('<h1', false)
-            ->assertSee('Talenta Hub');
+            ->assertSee('PALM');
     }
 
     /**

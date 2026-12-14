@@ -119,7 +119,7 @@
                 <div x-show="rm">
                     <span class="block text-xs font-bold text-surface-700 mb-1.5">RM Band</span>
                     <p class="w-full px-3.5 py-2.5 bg-surface-100 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-600" x-text="rmLabels[rm] ?? rm" aria-live="polite"></p>
-                    <p class="text-[10px] text-surface-500 mt-1">Mengikuti Master Formasi; Level (Karpim/Karpel) ditentukan otomatis dari RM Band.</p>
+                    <p class="text-[10px] text-surface-500 mt-1">Mengikuti Master Formasi; Strata (Karpim/Karpel) ditentukan otomatis dari RM Band.</p>
                 </div>
                 <div x-show="!rm" x-cloak>
                     <x-admin.form.select name="level" label="Level" :options="$levelOptions" :selected="$row->level ?? ''" placeholder="-- Pilih Level --"
@@ -139,8 +139,8 @@
 
                 @if ($recordOnly)
                     {{-- Baris selain mutasi resmi bukan SK Direksi: SK tidak diisi di sini (DOMAIN.md §2.2, §5.5). --}}
-                    <div class="md:col-span-2 flex items-start gap-3 rounded-xl border border-info-200 bg-info-50 px-4 py-3 text-sm text-info-800" role="note">
-                        <i class="fas fa-database mt-1" aria-hidden="true"></i>
+                    <div class="md:col-span-2 flex items-baseline gap-3 rounded-xl border border-info-200 bg-info-50 px-4 py-3 text-sm text-info-800" role="note">
+                        <i class="fas fa-database shrink-0" aria-hidden="true"></i>
                         <p>
                             <span class="font-semibold">{{ $row->sumber_label }}: catatan data kepegawaian, bukan SK mutasi.</span>
                             Nomor dan tanggal SK tidak diisi di sini; SK dicatat lewat modul Mutasi.

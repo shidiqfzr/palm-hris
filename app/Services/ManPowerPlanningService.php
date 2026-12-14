@@ -18,6 +18,12 @@ class ManPowerPlanningService
 
     public const PLANNING_YEAR_MAX = 2031;
 
+    /** Batas atas tahun perencanaan dinamis: minimal PLANNING_YEAR_MAX atau tahun berjalan + 5. */
+    public static function maxPlanningYear(): int
+    {
+        return max(self::PLANNING_YEAR_MAX, Carbon::now()->year + 5);
+    }
+
     /** Nama bulan untuk label layar (tidak bergantung pada locale aplikasi). */
     public const MONTHS = [
         1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
@@ -157,7 +163,7 @@ class ManPowerPlanningService
      * Map an Employee instance into an RM Level (RM-1 s.d. RM-7)
      * SSOT: DOMAIN.md Bab 4.2 & Master Data Positions
      */
-    public function determineRmLevel(Employee $emp): string
+    public function determineRmLevel(Employee $emp, ?Collection $positions = null): string
     {
         // 1. Prioritaskan penetapan manual / override eksplisit dari form atau SK penugasan
         if (! empty($emp->rm_level)) {
@@ -168,6 +174,7 @@ class ManPowerPlanningService
         $gol = strtoupper((string) $emp->golongan);
         $jabatan = strtolower((string) $emp->jabatan);
         $jobGrade = (int) $emp->job_grade;
+        $positions ??= Position::getAllCached();
 
         // Karyawan Pelaksana (Karpel) per DOMAIN.md Bab 4.1 & 4.2.4: band dari master jabatan, RM-4 bila belum tercantum
         if (
@@ -176,14 +183,14 @@ class ManPowerPlanningService
             str_starts_with($gol, 'II/') || str_starts_with($gol, 'IIA') || str_starts_with($gol, 'IIB') || str_starts_with($gol, 'IIC') || str_starts_with($gol, 'IID') ||
             ($jobGrade >= 1 && $jobGrade <= 10)
         ) {
-            $masterRm = ! empty($emp->jabatan) ? Position::getAllCached()->get((string) $emp->jabatan)?->rm_level : null;
+            $masterRm = ! empty($emp->jabatan) ? $positions->get((string) $emp->jabatan)?->rm_level : null;
 
             return in_array($masterRm, Position::KARPEL_RM_LEVELS, true) ? $masterRm : 'RM-4';
         }
 
         // Cek master posisi jika ada pencocokan nama posisi aktif dengan rm_level eksplisit
         if (! empty($emp->jabatan)) {
-            $pos = Position::getAllCached()->get((string) $emp->jabatan);
+            $pos = $positions->get((string) $emp->jabatan);
             if ($pos && ! empty($pos->rm_level)) {
                 return $pos->rm_level;
             }
@@ -254,15 +261,15 @@ class ManPowerPlanningService
 
         $text = strtolower($emp->jabatan.' '.$emp->unit_kerja);
 
-        if (str_contains($text, 'keu') || str_contains($text, 'akuntan') || str_contains($text, 'anggaran') || str_contains($text, 'pajak') || str_contains($text, 'kas') || str_contains($text, 'perbendaharaan')) {
+        if (str_contains($text, 'keu') || str_contains($text, 'akuntan') || str_contains($text, 'anggaran') || str_contains($text, 'pajak') || str_contains($text, 'kas') || str_contains($text, 'perbendaharaan') || str_contains($text, 'tata usaha')) {
             return 'KEU';
         }
 
-        if (str_contains($text, 'tanaman') || str_contains($text, 'agronomi') || str_contains($text, 'afdeling') || str_contains($text, 'rayon') || str_contains($text, 'panen') || str_contains($text, 'kebun')) {
+        if (str_contains($text, 'tanaman') || str_contains($text, 'agronomi') || str_contains($text, 'afdeling') || str_contains($text, 'rayon') || str_contains($text, 'panen') || str_contains($text, 'kebun') || str_contains($text, 'pemeliharaan') || str_contains($text, 'tbs')) {
             return 'TAN';
         }
 
-        if (str_contains($text, 'teknik') || str_contains($text, 'pabrik') || str_contains($text, 'pks') || str_contains($text, 'pengolahan') || str_contains($text, 'bengkel') || str_contains($text, 'instalasi') || str_contains($text, 'mesin')) {
+        if (str_contains($text, 'teknik') || str_contains($text, 'pabrik') || str_contains($text, 'pks') || str_contains($text, 'pengolahan') || str_contains($text, 'bengkel') || str_contains($text, 'instalasi') || str_contains($text, 'mesin') || str_contains($text, 'mill') || str_contains($text, 'laboratorium')) {
             return 'TEK';
         }
 
@@ -293,16 +300,16 @@ class ManPowerPlanningService
     }
 
     /**
-     * Karyawan yang menjabat pada tanggal posisi, lengkap dengan klasifikasi RM/bidang, tanggal kursi kosong,
-     * dan sumber pasokan yang direalisasikannya. Dipakai bersama oleh agregasi matriks dan drilldown agar
-     * angka sel selalu sama dengan daftar personilnya.
+     * Karyawan yang menjabat pada tanggal posisi, lengkap dengan klasifikasi RM/bidang, tanggal pensiun,
+     * jenis jabatan penampungan, dan sumber pasokan yang direalisasikannya. Dipakai bersama oleh agregasi
+     * matriks dan drilldown agar angka sel selalu sama dengan daftar personilnya.
      *
-     * Kursi dianggap kosong sejak Masa Bebas Tugas (MBT, 6 bulan sebelum pensiun): pejabat sudah dibebaskan
-     * dari tugas sehingga formasi harus diisi pengganti (DOMAIN.md Bab 5.1 & Bab 8).
-     * Dikecualikan: karyawan yang mulai bekerja setelah tanggal posisi, yang kontraknya berakhir sebelum
-     * tanggal posisi, dan yang sudah memasuki MBT pada atau sebelum tanggal posisi.
+     * Kursi dianggap kosong sejak tanggal pensiun (Batas Usia Pensiun 56 tahun), bukan MBT: karyawan
+     * dalam masa MBT masih aktif bertugas. Dikecualikan: karyawan yang mulai bekerja setelah tanggal posisi,
+     * yang kontraknya berakhir sebelum tanggal posisi, yang sudah diberhentikan (tanggal_berhenti <= posisi),
+     * dan yang tanggal pensiun efektifnya sudah tiba (<= posisi).
      *
-     * @return list<array{employee: Employee, rm: string, bidang: string, vacancy: ?Carbon, overflow: bool, hired_source: ?string, realised_on: ?Carbon}>
+     * @return list<array{employee: Employee, rm: string, bidang: string, vacancy: ?Carbon, pool_type: ?string, hired_source: ?string, realised_on: ?Carbon}>
      */
     private function presentEmployees(Carbon $asOf): array
     {
@@ -310,11 +317,11 @@ class ManPowerPlanningService
     }
 
     /**
-     * @return list<array{employee: Employee, rm: string, bidang: string, vacancy: ?Carbon, overflow: bool, hired_source: ?string, realised_on: ?Carbon}>
+     * @return list<array{employee: Employee, rm: string, bidang: string, vacancy: ?Carbon, pool_type: ?string, hired_source: ?string, realised_on: ?Carbon}>
      */
     private function loadPresentEmployees(Carbon $asOf): array
     {
-        $overflowPositions = Position::getAllCached()->where('is_overflow', true)->pluck('nama')->all();
+        $positions = Position::getAllCached();
         $yearStart = $asOf->copy()->startOfYear();
         $employees = Employee::all();
         $firstKarpim = $this->firstKarpimPlacements($employees);
@@ -330,14 +337,26 @@ class ManPowerPlanningService
                 continue; // Kontrak telah berakhir sebelum tanggal posisi
             }
 
-            $vacancy = $emp->effective_tanggal_mbt?->copy()->startOfDay();
-            if ($vacancy !== null && $vacancy->lte($asOf)) {
-                continue; // Sudah bebas tugas pada tanggal posisi
+            $berhenti = $emp->tanggal_berhenti ? Carbon::parse($emp->tanggal_berhenti)->startOfDay() : null;
+            if ($berhenti !== null && $berhenti->lte($asOf)) {
+                continue; // Sudah berhenti/pensiun pada tanggal posisi
             }
+
+            $vacancy = $emp->effective_tanggal_pensiun?->copy()->startOfDay();
+            if ($vacancy !== null && $vacancy->lte($asOf)) {
+                continue; // Sudah mencapai tanggal pensiun pada tanggal posisi
+            }
+
+            $position = filled($emp->jabatan) ? $positions->get((string) $emp->jabatan) : null;
+            $poolType = match (true) {
+                (bool) $position?->is_diperban || $emp->status_penugasan === Employee::STATUS_DIPERBANTUKAN => 'diperban',
+                (bool) $position?->is_overflow || $emp->status_penugasan === Employee::STATUS_ADVISOR => 'advisor',
+                default => null,
+            };
 
             // Pasokan terealisasi saat karyawan jalur CKP/Talent Scouting/RBB pertama kali ditempatkan sebagai
             // Karpim (CKP = promosi dari Karpel, bukan tanggal mulai bekerja); tanpa riwayat, tanggal mulai bekerja.
-            $rm = $this->determineRmLevel($emp);
+            $rm = $this->determineRmLevel($emp, $positions);
             $channel = self::SUPPLY_CHANNELS[$emp->jalur_masuk ?? ''] ?? null;
             $realisedOn = isset($firstKarpim[$emp->nik]) ? Carbon::parse($firstKarpim[$emp->nik])->startOfDay() : $tmt;
             $realisedThisYear = $realisedOn !== null && $realisedOn->gte($yearStart) && $realisedOn->lte($asOf);
@@ -347,7 +366,7 @@ class ManPowerPlanningService
                 'rm' => $rm,
                 'bidang' => $this->determineBidang($emp),
                 'vacancy' => $vacancy,
-                'overflow' => in_array($emp->jabatan, $overflowPositions, true),
+                'pool_type' => $poolType,
                 'hired_source' => $channel !== null && $realisedThisYear && in_array($rm, MppSupplyPlan::SUPPLY_LEVELS, true) ? $channel : null,
                 'realised_on' => $channel !== null ? $realisedOn : null,
             ];
@@ -382,8 +401,8 @@ class ManPowerPlanningService
 
     /**
      * Agregasi data karyawan pada posisi akhir bulan $month tahun $year (T):
-     * Realisasi dan jabatan penampungan pada tanggal posisi, Pensiun T = kursi kosong (MBT) setelah tanggal
-     * posisi s.d. Desember T, Pensiun T+1 = sepanjang T+1, dan pasokan yang sudah direalisasikan tahun T.
+     * Realisasi dan jabatan penampungan pada tanggal posisi, Pensiun T = pejabat struktural pensiun setelah
+     * tanggal posisi s.d. Desember T, Pensiun T+1 = sepanjang T+1, dan pasokan yang sudah direalisasikan tahun T.
      */
     public function getPositionCounts(int $year, int $month): array
     {
@@ -395,27 +414,25 @@ class ManPowerPlanningService
         $hired = array_fill_keys(MppSupplyPlan::SUPPLY_SOURCES, $empty());
 
         foreach ($this->presentEmployees($asOf) as $row) {
-            ['rm' => $rm, 'bidang' => $bidang, 'vacancy' => $vacancy] = $row;
+            ['rm' => $rm, 'bidang' => $bidang, 'vacancy' => $vacancy, 'pool_type' => $poolType] = $row;
             if (! isset($realisasi[$rm][$bidang])) {
                 continue; // Hanya RM-1 s.d. RM-3 yang dihitung pada MPP
             }
 
-            // Advisor / Diperban (overflow) dipisahkan dari Realisasi struktural
-            if ($row['overflow']) {
-                if ($this->isAdvisor($row)) {
-                    $advisor[$rm][$bidang]++;
-                } else {
-                    $diperban[$rm][$bidang]++;
-                }
+            // Advisor / Diperban (jabatan penampungan) dipisahkan dari Realisasi struktural
+            if ($poolType === 'advisor') {
+                $advisor[$rm][$bidang]++;
+            } elseif ($poolType === 'diperban') {
+                $diperban[$rm][$bidang]++;
             } else {
                 $realisasi[$rm][$bidang]++;
-            }
 
-            // Karyawan overflow tetap pensiun, sehingga proyeksi pensiun berlaku untuk semuanya
-            if ($vacancy !== null && $vacancy->lte($yearEnd)) {
-                $pensiunT[$rm][$bidang]++;
-            } elseif ($vacancy !== null && $vacancy->year === $year + 1) {
-                $pensiunT1[$rm][$bidang]++;
+                // Hanya pejabat struktural yang memengaruhi proyeksi kekosongan formasi baku (Kebutuhan).
+                if ($vacancy !== null && $vacancy->lte($yearEnd)) {
+                    $pensiunT[$rm][$bidang]++;
+                } elseif ($vacancy !== null && $vacancy->year === $year + 1) {
+                    $pensiunT1[$rm][$bidang]++;
+                }
             }
 
             if ($row['hired_source'] !== null) {
@@ -437,7 +454,7 @@ class ManPowerPlanningService
      * Personil di balik satu sel matriks (RM Band x bidang) pada posisi akhir bulan $month tahun $year.
      *
      * @param  string  $scope  baris yang dirinci: 'realisasi' (struktural), 'advisor', 'diperban',
-     *                         'pensiun_t' (kursi kosong setelah posisi s.d. Desember T), 'pensiun_t1' (sepanjang T+1),
+     *                         'pensiun_t' (pensiun setelah posisi s.d. Desember T), 'pensiun_t1' (sepanjang T+1),
      *                         'supply_{sumber}' (karyawan jalur itu yang sudah ditempatkan sebagai Karpim tahun T s.d. posisi)
      * @return list<array<string, mixed>>
      */
@@ -464,7 +481,6 @@ class ManPowerPlanningService
                 'unit_kerja' => $emp->unit_kerja,
                 'golongan' => $emp->golongan,
                 'tanggal_pensiun' => $this->dateLabel($emp->effective_tanggal_pensiun),
-                'tanggal_mbt' => $this->dateLabel($emp->effective_tanggal_mbt),
                 'tanggal_penempatan' => $this->dateLabel($row['realised_on']),
                 'status_karyawan' => $emp->status_karyawan ?? 'Aktif',
             ];
@@ -478,7 +494,7 @@ class ManPowerPlanningService
      * scope drilldown yang diikuti karyawan. Memakai aturan scope yang sama dengan getDrilldownEmployees(),
      * sehingga jumlah anggota selalu sama dengan angka sel.
      *
-     * @return list<array{scope: string, rm_level: string, bidang: string, employee_nik: string, jabatan: ?string, unit_kerja: ?string, golongan: ?string, jalur_masuk: ?string, tanggal_penempatan: ?string, tanggal_mbt: ?string}>
+     * @return list<array{scope: string, rm_level: string, bidang: string, employee_nik: string, jabatan: ?string, unit_kerja: ?string, golongan: ?string, jalur_masuk: ?string, tanggal_penempatan: ?string, tanggal_pensiun: ?string, tanggal_mbt: ?string}>
      */
     public function getPositionMembers(int $year, int $month): array
     {
@@ -497,7 +513,8 @@ class ManPowerPlanningService
                     'golongan' => $emp->golongan,
                     'jalur_masuk' => $emp->jalur_masuk,
                     'tanggal_penempatan' => $row['realised_on']?->toDateString(),
-                    'tanggal_mbt' => $emp->effective_tanggal_mbt?->toDateString(),
+                    'tanggal_pensiun' => $emp->effective_tanggal_pensiun?->toDateString(),
+                    'tanggal_mbt' => null,
                 ];
             }
         }
@@ -506,10 +523,10 @@ class ManPowerPlanningService
     }
 
     /**
-     * Scope drilldown yang diikuti satu karyawan: realisasi/advisor/diperban, pensiun_t atau pensiun_t1, dan
-     * supply_{sumber}. Hanya RM-1 s.d. RM-3 yang dihitung pada MPP.
+     * Scope drilldown yang diikuti satu karyawan: realisasi/advisor/diperban, pensiun_t atau pensiun_t1 (hanya
+     * pejabat struktural), dan supply_{sumber}. Hanya RM-1 s.d. RM-3 yang dihitung pada MPP.
      *
-     * @param  array{employee: Employee, rm: string, bidang: string, vacancy: ?Carbon, overflow: bool, hired_source: ?string, realised_on: ?Carbon}  $row
+     * @param  array{employee: Employee, rm: string, bidang: string, vacancy: ?Carbon, pool_type: ?string, hired_source: ?string, realised_on: ?Carbon}  $row
      * @return list<string>
      */
     private function scopesFor(array $row, int $year): array
@@ -519,17 +536,17 @@ class ManPowerPlanningService
         }
 
         $scopes = [];
-        if (! $row['overflow']) {
+        if ($row['pool_type'] === null) {
             $scopes[] = 'realisasi';
-        } else {
-            $scopes[] = $this->isAdvisor($row) ? 'advisor' : 'diperban';
-        }
 
-        $vacancy = $row['vacancy'];
-        if ($vacancy !== null && $vacancy->lte(Carbon::create($year, 12, 31)->endOfDay())) {
-            $scopes[] = 'pensiun_t';
-        } elseif ($vacancy !== null && $vacancy->year === $year + 1) {
-            $scopes[] = 'pensiun_t1';
+            $vacancy = $row['vacancy'];
+            if ($vacancy !== null && $vacancy->lte(Carbon::create($year, 12, 31)->endOfDay())) {
+                $scopes[] = 'pensiun_t';
+            } elseif ($vacancy !== null && $vacancy->year === $year + 1) {
+                $scopes[] = 'pensiun_t1';
+            }
+        } else {
+            $scopes[] = $row['pool_type'];
         }
 
         if ($row['hired_source'] !== null) {
@@ -537,11 +554,6 @@ class ManPowerPlanningService
         }
 
         return $scopes;
-    }
-
-    private function isAdvisor(array $row): bool
-    {
-        return str_contains(strtolower((string) $row['employee']->jabatan), 'advisor');
     }
 
     public function dateLabel(?Carbon $date): string

@@ -5,6 +5,7 @@ namespace App\Services\Mutasi;
 use App\Models\Employee;
 use App\Models\JobHistory;
 use App\Models\Position;
+use App\Services\Auth\HrAccountLifecycleService;
 use App\Services\Data\MutasiRequest;
 
 /**
@@ -39,7 +40,11 @@ class PlacementWriter
             unset($payload['job_grade']);
         }
 
+        $previousUnit = $employee->unit_kerja;
+
         Employee::withoutEvents(fn () => $employee->update($payload));
+
+        app(HrAccountLifecycleService::class)->syncOnUnitChange($employee, $previousUnit, auth()->user());
     }
 
     /**

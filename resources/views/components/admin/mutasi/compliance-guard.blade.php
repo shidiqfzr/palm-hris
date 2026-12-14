@@ -34,31 +34,17 @@
 @endphp
 
 @if ($isAllCompliant)
-    <!-- ── 1. CLEAN COMPLIANT STRIP (Ringkas, Hemat Ruang, Enterprise Grade) ── -->
-    <div class="p-3 bg-primary-50/70 border border-primary-200/90 rounded-xl flex items-center justify-between gap-3 text-xs text-primary-950 animate-fade-in shadow-2xs">
-        <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-6 h-6 rounded-md bg-primary-600 text-white flex items-center justify-center text-xs shrink-0 shadow-2xs">
-                <i class="fas fa-clipboard-check" aria-hidden="true"></i>
-            </div>
-            <div class="truncate">
-                <span class="font-bold text-primary-950">Kepatuhan Regulasi Terpenuhi:</span>
-                <span class="text-primary-800 ml-1 text-xs">
-                    @if ($tenureAnalysis && ($tenureAnalysis['is_applicable'] ?? false))
-                        Masa dinas unit ({{ \App\Services\Mutasi\TalentProfileBuilder::formatMonths($tenureAnalysis['months'] ?? 0) }}) dan jenjang eselon memenuhi regulasi.
-                    @else
-                        Kualifikasi eselon dan rotasi internal unit kerja telah memenuhi standar regulasi kepegawaian.
-                    @endif
-                </span>
-            </div>
-        </div>
-        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary-100 text-primary-800 border border-primary-300 shrink-0">
-            @if ($isPromotionApplicable)
-                Promosi Memenuhi Syarat
+    <!-- ── 1. CLEAN COMPLIANT STRIP (Shared Callout, DESIGN.md §6.1) ── -->
+    <x-admin.callout tone="primary" icon="fa-clipboard-check">
+        <span class="font-bold text-primary-950">Kepatuhan Regulasi Terpenuhi:</span>
+        <span class="text-primary-800 ml-1">
+            @if ($tenureAnalysis && ($tenureAnalysis['is_applicable'] ?? false))
+                Masa dinas unit ({{ \App\Services\Mutasi\TalentProfileBuilder::formatMonths($tenureAnalysis['months'] ?? 0) }}) dan jenjang RM Band memenuhi regulasi.
             @else
-                Lateral • {{ $currentRm ?? 'RM' }}
+                Kualifikasi RM Band dan rotasi internal unit kerja telah memenuhi standar regulasi kepegawaian.
             @endif
         </span>
-    </div>
+    </x-admin.callout>
 @else
     <!-- ── 2. KARTU DISPENSASI DIREKSI (satu persetujuan untuk seluruh pengecualian regulasi) ── -->
     @php
@@ -105,14 +91,14 @@
         }
         $lastGroup = null;
     @endphp
-    <section class="rounded-xl border border-warning-200 bg-white overflow-hidden animate-fade-in" aria-labelledby="{{ $headingId }}" data-dispensasi-card @if ($locked) data-dispensasi-locked-card @endif>
-        {{-- Header: satu-satunya area beraksen amber, identik pada semua keadaan; hanya pil status yang berubah --}}
-        <header class="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 border-b bg-warning-50/70 border-warning-200">
+    <section class="rounded-xl border {{ $locked ? 'border-surface-200' : 'border-warning-200' }} bg-white overflow-hidden animate-fade-in" aria-labelledby="{{ $headingId }}" data-dispensasi-card @if ($locked) data-dispensasi-locked-card @endif>
+        {{-- Header: amber hanya saat aksi dispensasi tersedia; saat terkunci tampil netral agar tidak bersaing dengan blocker utama (DESIGN.md §1.2) --}}
+        <header class="flex items-start justify-between gap-3 px-4 sm:px-5 py-3 border-b {{ $locked ? 'bg-surface-50/80 border-surface-200' : 'bg-warning-50/70 border-warning-200' }}">
             <div class="flex items-start gap-2 min-w-0">
                 {{-- Kotak ikon setinggi baris judul (h-5 = leading text-sm) agar ikon sejajar tengah dengan judul; teks judul, subjudul, dan baris syarat berawal di tepi kiri yang sama --}}
-                <span class="flex h-5 w-4 shrink-0 items-center justify-center"><i class="fas fa-shield-halved text-warning-700 text-sm translate-y-px" aria-hidden="true"></i></span>
+                <span class="flex h-5 w-4 shrink-0 items-center justify-center"><i class="fas fa-shield-halved {{ $locked ? 'text-surface-500' : 'text-warning-700' }} text-sm translate-y-px" aria-hidden="true"></i></span>
                 <div class="min-w-0">
-                    <h4 id="{{ $headingId }}" class="text-sm font-bold text-warning-800">Dispensasi Direksi</h4>
+                    <h4 id="{{ $headingId }}" class="text-sm font-bold {{ $locked ? 'text-surface-800' : 'text-warning-800' }}">Dispensasi Direksi</h4>
                     <p class="text-xs text-surface-600">{{ $exceptionCount }} pengecualian regulasi memerlukan persetujuan Direksi</p>
                 </div>
             </div>

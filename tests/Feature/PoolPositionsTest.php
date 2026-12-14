@@ -28,7 +28,7 @@ class PoolPositionsTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->kalbar = Unit::create(['nama' => 'Group Manager Kalbar', 'kode' => 'Group', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)', 'is_active' => true, 'urutan' => 1]);
     }
 
@@ -304,5 +304,25 @@ class PoolPositionsTest extends TestCase
             $this->assertStringNotContainsString('domain.md', $html);
             $this->assertStringNotContainsString('pegawai', $html);
         }
+    }
+
+    public function test_open_dialog_only_lists_units_compatible_with_pool_position(): void
+    {
+        $bagian = Unit::create(['nama' => 'Bagian Keuangan', 'kode' => 'Bagian', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)', 'is_active' => true, 'urutan' => 2]);
+        $kebun = Unit::create(['nama' => 'Kebun Inti Gunung Meliau', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 3]);
+        $pks = Unit::create(['nama' => 'PKS Gunung Meliau', 'kode' => 'PKS', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 4]);
+
+        $maskep = $this->pool('Masinis Kepala Diperbantukan', true, 'RM-2');
+
+        $component = $this->screen()
+            ->call('startOpen', $maskep->id)
+            ->assertSet('openingPositionId', $maskep->id)
+            ->assertSee('Cakupan unit yang sesuai: Pabrik (PKS/PKR).');
+
+        $openableIds = $component->viewData('openableUnits')->pluck('id')->all();
+
+        $this->assertSame([$pks->id], $openableIds);
+        $this->assertNotContains($bagian->id, $openableIds);
+        $this->assertNotContains($kebun->id, $openableIds);
     }
 }

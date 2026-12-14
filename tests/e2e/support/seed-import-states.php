@@ -4,7 +4,8 @@
 use App\Models\EmployeeImportLog;
 use App\Models\User;
 
-$other = User::factory()->create(['role' => 'admin', 'name' => 'Rina Pengaju']);
+$actor = User::query()->where('username', '99000002')->firstOrFail();
+$other = User::factory()->create(['role' => 'kasubbag_sdm', 'name' => 'Rina Pengaju']);
 
 $make = fn (array $overrides) => EmployeeImportLog::create($overrides + [
     'user_id' => $other->id, 'user_name' => $other->name, 'file_name' => 'pengajuan.xlsx', 'file_size' => 4096,
@@ -13,10 +14,10 @@ $make = fn (array $overrides) => EmployeeImportLog::create($overrides + [
 ]);
 
 $make(['file_name' => 'pengajuan_rina.xlsx', 'status' => EmployeeImportLog::STATUS_PENDING, 'submitted_at' => now()->subHour()]);
-$make(['file_name' => 'pengajuan_admin.xlsx', 'user_id' => 1, 'user_name' => 'Admin User', 'status' => EmployeeImportLog::STATUS_PENDING, 'submitted_at' => now()->subHour()]);
+$make(['file_name' => 'pengajuan_admin.xlsx', 'user_id' => $actor->id, 'user_name' => $actor->name, 'status' => EmployeeImportLog::STATUS_PENDING, 'submitted_at' => now()->subHour()]);
 $make([
     'file_name' => 'ditolak.xlsx', 'status' => EmployeeImportLog::STATUS_REJECTED, 'submitted_at' => now()->subDay(),
-    'checker_id' => 1, 'checker_name' => 'Admin User', 'decided_at' => now()->subHours(20),
+    'checker_id' => $actor->id, 'checker_name' => $actor->name, 'decided_at' => now()->subHours(20),
     'decision_note' => 'Kolom unit kerja belum sesuai Master Formasi.',
 ]);
 $make([
@@ -25,6 +26,6 @@ $make([
 ]);
 $make([
     'file_name' => 'dibatalkan.xlsx', 'status' => EmployeeImportLog::STATUS_ROLLED_BACK, 'created_count' => 12, 'total_rows' => 12,
-    'committed_at' => now()->subDays(2), 'rolled_back_at' => now()->subDay(), 'rolled_back_by' => 1, 'rolled_back_by_name' => 'Admin User',
+    'committed_at' => now()->subDays(2), 'rolled_back_at' => now()->subDay(), 'rolled_back_by' => $actor->id, 'rolled_back_by_name' => $actor->name,
     'rollback_reason' => 'Berkas salah periode, diganti berkas terbaru.',
 ]);

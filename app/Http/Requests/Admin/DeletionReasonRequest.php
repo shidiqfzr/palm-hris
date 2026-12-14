@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\HrisPermission;
 use App\Support\ReasonRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,7 +19,7 @@ class DeletionReasonRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return HrisPermission::canAccessHrPortal($this->user());
     }
 
     /**

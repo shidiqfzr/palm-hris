@@ -15,21 +15,19 @@
             ['label' => 'Karyawan', 'url' => route('admin.employees.index')],
             ['label' => 'Riwayat & Persetujuan', 'url' => route('admin.employees.import.batches.index')],
             'Impor #'.$log->id,
-        ]">
-        <x-admin.button href="{{ route('admin.employees.import.batches.index') }}" variant="secondary" icon="fas fa-arrow-left">Kembali ke Riwayat</x-admin.button>
-    </x-admin.module-header>
+        ]" />
 
     <x-admin.flash />
 
     @error('reason')
-        <div role="alert" class="flex items-start gap-2.5 p-4 bg-danger-50 text-danger-700 border border-danger-200 rounded-xl shadow-xs text-sm font-medium">
-            <i class="fas fa-triangle-exclamation mt-0.5" aria-hidden="true"></i><span>{{ $message }}</span>
+        <div role="alert" class="flex items-baseline gap-2.5 p-4 bg-danger-50 text-danger-700 border border-danger-200 rounded-xl shadow-xs text-sm font-medium">
+            <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i><span>{{ $message }}</span>
         </div>
     @enderror
 
     @if ($log->status === 'completed' && $log->skipped_count > 0)
-        <div role="status" class="flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
-            <i class="fas fa-triangle-exclamation mt-1" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
+            <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>
             <p><span class="font-semibold">{{ $log->created_count + $log->updated_count }} karyawan tersimpan, {{ $log->skipped_count }} baris dilewati.</span> Lihat alasannya pada panel di bawah untuk memperbaiki baris tersebut.</p>
         </div>
     @endif
@@ -56,7 +54,14 @@
                 </div>
             </section>
 
-            @include('admin.employees.import-batches.partials.skipped-rows', ['groups' => $skippedGroups, 'rows' => $skippedRows, 'log' => $log, 'canDownloadFailed' => $canDownloadFailed])
+            @include('admin.employees.import-batches.partials.skipped-rows', [
+                'groups' => $skippedGroups,
+                'rows' => $skippedRows,
+                'log' => $log,
+                'canDownloadFailed' => $canDownloadFailed,
+                'correctionExpiresAt' => $correctionExpiresAt,
+                'skippedExportRoute' => route('admin.employees.import.batches.skipped-export', $log),
+            ])
 
             {{-- Peninjauan pengajuan (checker) --}}
             @if ($isPending)
@@ -69,8 +74,8 @@
                     </div>
 
                     @if ($reviewError)
-                        <div role="alert" class="m-5 flex items-start gap-2.5 p-4 bg-danger-50 text-danger-700 border border-danger-200 rounded-xl text-sm font-medium">
-                            <i class="fas fa-triangle-exclamation mt-0.5" aria-hidden="true"></i><span>{{ $reviewError }}</span>
+                        <div role="alert" class="m-5 flex items-baseline gap-2.5 p-4 bg-danger-50 text-danger-700 border border-danger-200 rounded-xl text-sm font-medium">
+                            <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i><span>{{ $reviewError }}</span>
                         </div>
                     @else
                         @php $reviewSummary = $review['summary']; @endphp
@@ -89,7 +94,7 @@
                                     <tr class="border-b border-surface-200">
                                         <x-admin.table.th>Karyawan</x-admin.table.th>
                                         <x-admin.table.th>Formasi &amp; Penempatan</x-admin.table.th>
-                                        <x-admin.table.th>Strata &amp; RM</x-admin.table.th>
+                                        <x-admin.table.th>Strata &amp; RM Band</x-admin.table.th>
                                         <x-admin.table.th>Aksi &amp; Perubahan</x-admin.table.th>
                                     </tr>
                                 </thead>
@@ -104,7 +109,7 @@
                                                 <span class="block text-surface-900">{{ $row['jabatan'] }}</span>
                                                 <span class="block text-xs text-surface-500">{{ $row['unit_kerja'] }}</span>
                                                 @foreach ($row['warnings'] ?? [] as $warning)
-                                                    <span class="mt-1 flex items-start gap-1 text-xs font-medium text-warning-800"><i class="fas fa-triangle-exclamation mt-0.5" aria-hidden="true"></i>{{ $warning }}</span>
+                                                    <span class="mt-1 flex items-baseline gap-1 text-xs font-medium text-warning-800"><i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>{{ $warning }}</span>
                                                 @endforeach
                                             </td>
                                             <td class="px-4 py-3 font-mono tabular-nums text-xs text-surface-700">{{ $row['level'] }} &bull; {{ $row['rm_level'] }}</td>
@@ -128,7 +133,7 @@
                     @if ($isMaker)
                         <p class="flex-1 min-w-[16rem] text-sm text-surface-600 leading-relaxed">
                             <i class="fas fa-user-lock mr-1 text-surface-500" aria-hidden="true"></i>
-                            Anda pengaju impor ini, sehingga tidak dapat menyetujuinya sendiri. Admin lain perlu meninjau dan menyetujui.
+                            Anda pengaju impor ini, sehingga tidak dapat menyetujuinya sendiri. Pejabat Penyetuju SDM lain perlu meninjau dan menyetujui.
                             Anda dapat menarik pengajuan bila ada kekeliruan.
                         </p>
                     @elseif ($review && ! $reviewError)
@@ -158,12 +163,12 @@
                         </ul>
 
                         @if ($canRollback)
-                            <div class="flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm {{ $readiness['ready'] ? 'border-primary-200 bg-primary-50 text-primary-900' : 'border-warning-200 bg-warning-50 text-warning-800' }}" role="status">
+                            <div class="flex items-baseline gap-2.5 rounded-xl border px-4 py-3 text-sm {{ $readiness['ready'] ? 'border-primary-200 bg-primary-50 text-primary-900' : 'border-warning-200 bg-warning-50 text-warning-800' }}" role="status">
                                 @if ($readiness['ready'])
-                                    <i class="fas fa-circle-check mt-1" aria-hidden="true"></i>
+                                    <i class="fas fa-circle-check shrink-0" aria-hidden="true"></i>
                                     <p><span class="font-semibold">Siap dibatalkan.</span> <span class="font-mono tabular-nums">{{ $readiness['total'] }}</span> dari <span class="font-mono tabular-nums">{{ $readiness['total'] }}</span> karyawan belum berubah sejak impor.</p>
                                 @else
-                                    <i class="fas fa-triangle-exclamation mt-1" aria-hidden="true"></i>
+                                    <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>
                                     <p>
                                         <span class="font-semibold">Belum dapat dibatalkan.</span>
                                         <span class="font-mono tabular-nums">{{ count($readiness['conflicts']) }}</span> dari <span class="font-mono tabular-nums">{{ $readiness['total'] }}</span> karyawan sudah berubah atau memiliki data baru setelah impor

@@ -46,7 +46,7 @@ class WithDataTableTest extends TestCase
             ]);
         }
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
     }
 
     public function test_defaults_applied_on_mount(): void
@@ -247,7 +247,7 @@ class WithDataTableTest extends TestCase
 
     private function defineManageFixture(): void
     {
-        Gate::define('manage-fixture', fn (User $u) => $u->role === 'admin');
+        Gate::define('manage-fixture', fn (User $u) => $u->role === 'kasubbag_sdm');
     }
 
     private function idOf(string $nama): string
@@ -510,7 +510,7 @@ class WithDataTableTest extends TestCase
             ->call('export')
             ->assertSet('tableNotice', ['type' => 'error', 'message' => 'Anda tidak memiliki akses untuk tindakan ini.']);
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
         Livewire::test(FixtureTableCustomExportSmallLimit::class)
             ->call('export')
             ->assertSet('tableNotice', ['type' => 'warning', 'message' => 'Data terlalu besar untuk diekspor. Persempit filter terlebih dahulu.']);

@@ -3,18 +3,14 @@
 @section('content')
 <div class="space-y-6 max-w-6xl mx-auto pb-12">
 
-    <!-- Page Header Card -->
-    <x-admin.page-header 
+    <x-admin.module-header
         title="Buat Mutasi & Penempatan Baru"
         subtitle="Penugasan karyawan ke formasi kosong, rotasi berkala, atau promosi struktural"
-        icon="fas fa-paper-plane"
         :breadcrumbs="[
-            ['label' => 'Core HR'],
+            'Core HR',
             ['label' => 'Mutasi', 'url' => route('admin.mutasi.index')],
-            ['label' => 'Buat Mutasi Baru']
+            'Buat Mutasi Baru',
         ]"
-        back-url="{{ route('admin.mutasi.index') }}"
-        back-label="Kembali ke Hub Mutasi"
     />
 
     <!-- Vacancy Closure Alert Banner (If prefilled from Monitoring Formasi Kosong) -->
@@ -37,7 +33,12 @@
     @endif
 
     <!-- Main Smart Assignment Component -->
-    @livewire('admin.mutasi-process', ['jabatan' => request('jabatan'), 'unit' => request('unit'), 'nik' => request('nik')])
+    @livewire('admin.mutasi-process', [
+        'jabatan' => request('jabatan'),
+        'unit' => request('unit'),
+        'nik' => request('nik') ?: request('employee_nik'),
+        'usulan' => request()->integer('usulan') ?: null,
+    ])
 
 </div>
 @endsection

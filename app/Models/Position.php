@@ -94,6 +94,24 @@ class Position extends Model
     public const KARPEL_RM_LEVELS = ['RM-4', 'RM-5', 'RM-6', 'RM-7'];
 
     /**
+     * Katalog baku Jabatan Penampungan (Overflow/Advisor & Diperbantukan) PTPN IV Regional V (DOMAIN.md §3.6).
+     *
+     * @var list<array{nama: string, rm_level: string, is_overflow: bool, is_diperban: bool}>
+     */
+    public const STANDARD_POOL_POSITIONS = [
+        ['nama' => 'Senior Advisor', 'rm_level' => 'RM-1', 'is_overflow' => true, 'is_diperban' => false],
+        ['nama' => 'Advisor', 'rm_level' => 'RM-2', 'is_overflow' => true, 'is_diperban' => false],
+        ['nama' => 'Junior Advisor', 'rm_level' => 'RM-3', 'is_overflow' => true, 'is_diperban' => false],
+        ['nama' => 'Kepala Bagian Diperbantukan', 'rm_level' => 'RM-1', 'is_overflow' => true, 'is_diperban' => true],
+        ['nama' => 'Manajer Diperbantukan', 'rm_level' => 'RM-1', 'is_overflow' => true, 'is_diperban' => true],
+        ['nama' => 'Group Manajer Diperbantukan', 'rm_level' => 'RM-1', 'is_overflow' => true, 'is_diperban' => true],
+        ['nama' => 'Kepala Sub Bagian Diperbantukan', 'rm_level' => 'RM-2', 'is_overflow' => true, 'is_diperban' => true],
+        ['nama' => 'Asisten Kepala Diperbantukan', 'rm_level' => 'RM-2', 'is_overflow' => true, 'is_diperban' => true],
+        ['nama' => 'Masinis Kepala Diperbantukan', 'rm_level' => 'RM-2', 'is_overflow' => true, 'is_diperban' => true],
+        ['nama' => 'Asisten Diperbantukan', 'rm_level' => 'RM-3', 'is_overflow' => true, 'is_diperban' => true],
+    ];
+
+    /**
      * Token CSS chip RM Band (DESIGN.md §5.2). Satu-satunya sumber warna RM Band di seluruh tampilan.
      */
     public static function rmTheme(?string $rmLevel): string
@@ -104,6 +122,18 @@ class Position extends Model
             'RM-3' => 'bg-purple-50 text-purple-800 border-purple-200',
             default => 'bg-surface-100 text-surface-700 border-surface-200',
         };
+    }
+
+    /** Ordinal rank (1..7) of an RM Band in canonical seniority order; unknown/blank sorts last (99). */
+    public static function rmRank(?string $rmLevel): int
+    {
+        if ($rmLevel === null || $rmLevel === '') {
+            return 99;
+        }
+
+        $index = array_search($rmLevel, array_keys(self::RM_LEVEL_LIST), true);
+
+        return $index === false ? 99 : $index + 1;
     }
 
     /**
@@ -139,7 +169,9 @@ class Position extends Model
     {
         $lower = strtolower($this->nama);
 
-        return str_contains($lower, 'manajer') || str_contains($lower, 'asisten');
+        return str_contains($lower, 'manajer')
+            || str_contains($lower, 'asisten')
+            || str_contains($lower, 'masinis kepala');
     }
 
     /**
@@ -152,5 +184,85 @@ class Position extends Model
         return str_contains($lower, 'kepala bagian') ||
                str_contains($lower, 'kepala sub bagian') ||
                $lower === 'asisten diperbantukan';
+    }
+
+    /**
+     * Determine whether this pool position is compatible with the given unit's operational type.
+     */
+    public function isCompatibleWithUnit(Unit $unit): bool
+    {
+        if (! $this->is_diperban) {
+            return true;
+        }
+
+        $kode = mb_strtolower(trim((string) $unit->kode));
+        $unitName = mb_strtolower(trim($unit->nama));
+
+        $isUnitGroup = $kode === 'unit group' || str_contains($unitName, 'group');
+        $isKebun = in_array($kode, ['kebun', 'kebun-pks'], true) || str_contains($unitName, 'kebun');
+        $isPabrik = in_array($kode, ['pks', 'pkr', 'kebun-pks'], true)
+            || str_contains($unitName, 'pks')
+            || str_contains($unitName, 'pkr')
+            || str_contains($unitName, 'pabrik');
+        $isKantor = in_array($kode, ['bagian', 'divisi', 'distrik', 'pmo', 'tim'], true)
+            || (! $isUnitGroup && ! $isKebun && ! $isPabrik);
+
+        $title = mb_strtolower(trim($this->nama));
+
+        if (str_contains($title, 'group manajer')) {
+            return $isUnitGroup;
+        }
+
+        if (str_contains($title, 'masinis kepala')) {
+            return $isPabrik;
+        }
+
+        if (str_contains($title, 'asisten kepala')) {
+            return $isKebun;
+        }
+
+        if (str_contains($title, 'manajer')) {
+            return $isKebun || $isPabrik;
+        }
+
+        if (str_contains($title, 'kepala bagian') || str_contains($title, 'kepala sub bagian')) {
+            return $isKantor;
+        }
+
+        return true;
+    }
+
+    /**
+     * Human-readable unit type scope label for pool position UI and validation messages.
+     */
+    public function unitScopeHint(): ?string
+    {
+        if (! $this->is_diperban) {
+            return null;
+        }
+
+        $title = mb_strtolower(trim($this->nama));
+
+        if (str_contains($title, 'group manajer')) {
+            return 'Unit Group';
+        }
+
+        if (str_contains($title, 'masinis kepala')) {
+            return 'Pabrik (PKS/PKR)';
+        }
+
+        if (str_contains($title, 'asisten kepala')) {
+            return 'Kebun';
+        }
+
+        if (str_contains($title, 'manajer')) {
+            return 'Kebun dan Pabrik (PKS/PKR)';
+        }
+
+        if (str_contains($title, 'kepala bagian') || str_contains($title, 'kepala sub bagian')) {
+            return 'Regional Office (Bagian/Divisi/Distrik/PMO/Tim)';
+        }
+
+        return null;
     }
 }

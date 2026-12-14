@@ -56,7 +56,7 @@ return [
     */
 
     'mutasi_chain' => [
-        'require_approval' => (bool) env('HRIS_MUTASI_CHAIN_REQUIRE_APPROVAL', false),
+        'require_approval' => (bool) env('HRIS_MUTASI_CHAIN_REQUIRE_APPROVAL', true),
         'approval_ttl_days' => (int) env('HRIS_MUTASI_CHAIN_APPROVAL_TTL_DAYS', 7),
     ],
 
@@ -66,25 +66,32 @@ return [
     |--------------------------------------------------------------------------
     |
     | Hak akses => daftar peran (kolom users.role) yang memilikinya. Didaftarkan sebagai Gate di
-    | AppServiceProvider (App\Support\HrisPermission). Peran baru cukup ditambahkan di sini, mis.
-    | 'mutasi.prepare' => ['admin', 'hr_staff'] dan 'mutasi.approve' => ['admin', 'hr_manager'].
-    |
-    | mutasi.prepare : menyusun, menyimpan draf, dan mengajukan usulan mutasi berantai.
-    | mutasi.approve : menyetujui/menolak usulan, atau langsung menerbitkan SK bila persetujuan nonaktif.
-    | karyawan.import: seluruh alur impor data karyawan (unggah, pratinjau, simpan, unduh laporan, serta persetujuan, penolakan, dan pembatalan batch).
+    | AppServiceProvider (App\Support\HrisPermission). Pemisahan tugas empat mata (maker-checker):
+    | - kasubbag_sdm (Kepala Sub Bagian SDM / Operator-Maker): operasional harian & penyusunan/pengajuan SK/mutasi/impor.
+    | - kabag_sdm    (Kepala Bagian SDM / Approver-Checker): pengawasan & persetujuan SK, mutasi berantai, serta penghapusan permanen.
     |
     */
 
+    'hr_portal_roles' => ['kabag_sdm', 'kasubbag_sdm'],
+
+    'hr_unit_names' => [
+        'Bagian Sumber Daya Manusia',
+    ],
+
     'permissions' => [
-        'mutasi.prepare' => ['admin'],
-        'mutasi.approve' => ['admin'],
-        'karyawan.import' => ['admin'],
-        'struktur.prepare' => ['admin'],
-        'struktur.approve' => ['admin'],
-        'karyawan.manage' => ['admin'],
-        'penilaian.view' => ['admin'],
-        'penilaian.manage' => ['admin'],
-        'pelatihan.manage' => ['admin'],
+        'mutasi.prepare' => ['kasubbag_sdm'],
+        'mutasi.approve' => ['kabag_sdm'],
+        'karyawan.import' => ['kabag_sdm', 'kasubbag_sdm'],
+        'struktur.prepare' => ['kasubbag_sdm'],
+        'struktur.approve' => ['kabag_sdm'],
+        'karyawan.manage' => ['kabag_sdm', 'kasubbag_sdm'],
+        'karyawan.delete' => ['kabag_sdm'],
+        'karyawan.export' => ['kabag_sdm', 'kasubbag_sdm'],
+        'penilaian.view' => ['kabag_sdm', 'kasubbag_sdm'],
+        'penilaian.manage' => ['kasubbag_sdm'],
+        'pelatihan.manage' => ['kasubbag_sdm'],
+        'mpp.manage' => ['kasubbag_sdm'],
+        'mpp.approve' => ['kabag_sdm'],
     ],
 
     /*
@@ -119,8 +126,10 @@ return [
     'bootstrap_admin' => [
         'name' => env('HRIS_ADMIN_NAME'),
         'username' => env('HRIS_ADMIN_USERNAME'),
+        'nik' => env('HRIS_ADMIN_NIK'),
         'email' => env('HRIS_ADMIN_EMAIL'),
         'password' => env('HRIS_ADMIN_PASSWORD'),
+        'role' => env('HRIS_ADMIN_ROLE', 'kabag_sdm'),
         'min_password_length' => 12,
     ],
 
@@ -153,7 +162,8 @@ return [
     */
 
     'role_labels' => [
-        'admin' => 'Administrator SDM',
+        'kabag_sdm' => 'Kepala Bagian SDM',
+        'kasubbag_sdm' => 'Kepala Sub Bagian SDM',
         'user' => 'Karyawan',
     ],
 

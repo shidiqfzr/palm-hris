@@ -4,6 +4,7 @@ namespace App\Livewire\Tables;
 
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Evaluation;
+use App\Services\EvaluationRecapService;
 use App\Services\EvaluationService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\QueryPipeline;
@@ -64,7 +65,7 @@ class EvaluationTable extends Component
 
     protected function baseQuery(): Builder
     {
-        return Evaluation::query()->where('employee_nik', $this->employeeId);
+        return Evaluation::query()->with('employee')->where('employee_nik', $this->employeeId);
     }
 
     protected function columns(): array
@@ -79,7 +80,7 @@ class EvaluationTable extends Component
             Column::make('kategori_9box', 'Kategori 9-Box')->sortable()->searchable(
                 fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['kategori_9box', 'performance_rating'], $term)
             ),
-            Column::make('bidang_tugas', 'Bidang Tugas')->sortable()->searchable(),
+            Column::make('bidang_tugas', 'Bidang')->sortable()->searchable(),
             Column::make('aksi', 'Aksi')->align('center'),
         ];
     }
@@ -111,6 +112,11 @@ class EvaluationTable extends Component
 
     public function render(): View
     {
-        return view('livewire.tables.evaluation-table');
+        $effectiveMap = app(EvaluationRecapService::class)
+            ->resolveEffectiveDisplayForEvaluations($this->rows->getCollection());
+
+        return view('livewire.tables.evaluation-table', [
+            'effectiveMap' => $effectiveMap,
+        ]);
     }
 }

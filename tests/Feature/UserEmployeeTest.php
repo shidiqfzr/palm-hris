@@ -30,11 +30,13 @@ class UserEmployeeTest extends TestCase
         $this->get(route('user.trainings.index'))->assertRedirect(route('login'));
     }
 
-    public function test_admin_role_cannot_open_the_staff_pages(): void
+    public function test_hr_portal_roles_cannot_open_the_staff_pages(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $kabag = User::factory()->create(['role' => 'kabag_sdm']);
+        $kasubbag = User::factory()->create(['role' => 'kasubbag_sdm']);
 
-        $this->actingAs($admin)->get(route('user.employees.index'))->assertForbidden();
+        $this->actingAs($kabag)->get(route('user.employees.index'))->assertForbidden();
+        $this->actingAs($kasubbag)->get(route('user.employees.index'))->assertForbidden();
     }
 
     public function test_profile_of_a_separated_employee_is_not_found(): void
@@ -81,5 +83,42 @@ class UserEmployeeTest extends TestCase
             ->assertOk()
             ->assertDontSee('foto/hilang.jpg')
             ->assertSee('SA');
+    }
+
+    public function test_confidential_personal_fields_are_hidden_from_other_employees(): void
+    {
+        $viewer = User::factory()->create(['role' => 'user', 'employee_nik' => '11110001']);
+        $target = Employee::factory()->create([
+            'nik' => '11110002',
+            'tempat_lahir' => 'Pontianak Rahasia',
+            'tanggal_lahir' => '1988-05-14',
+            'susunan_keluarga' => 'K/2',
+        ]);
+
+        // Viewing someone else's profile hides Confidential personal info (UU PDP)
+        $this->actingAs($viewer)->get(route('user.employees.show', $target->nik))
+            ->assertOk()
+            ->assertDontSee('Informasi Pribadi')
+            ->assertDontSee('Pontianak Rahasia')
+            ->assertDontSee('1988-05-14')
+            ->assertDontSee('K/2')
+            ->assertSee('Informasi Pekerjaan')
+            ->assertSee('Job Grade')
+            ->assertDontSee('Job Grader');
+
+        // Viewing own profile allows seeing own personal info
+        $self = Employee::factory()->create([
+            'nik' => '11110001',
+            'tempat_lahir' => 'Sintang Sendiri',
+            'tanggal_lahir' => '1990-01-20',
+            'susunan_keluarga' => 'K/1',
+        ]);
+
+        $this->actingAs($viewer)->get(route('user.employees.show', $self->nik))
+            ->assertOk()
+            ->assertSee('Informasi Pribadi')
+            ->assertSee('Sintang Sendiri')
+            ->assertSee('1990-01-20')
+            ->assertSee('K/1');
     }
 }

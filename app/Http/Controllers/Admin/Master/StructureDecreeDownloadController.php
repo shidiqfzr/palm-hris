@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Master;
 
 use App\Http\Controllers\Controller;
 use App\Models\StructureDecree;
+use App\Support\HrisPermission;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -16,7 +17,7 @@ class StructureDecreeDownloadController extends Controller
 {
     public function __invoke(StructureDecree $decree, string $berkas): StreamedResponse
     {
-        abort_unless(Gate::allows('struktur.prepare'), 403);
+        abort_unless(Gate::any([HrisPermission::STRUKTUR_PREPARE, HrisPermission::STRUKTUR_APPROVE]), 403);
 
         [$path, $name] = match ($berkas) {
             'lampiran' => [$decree->source_path, 'lampiran-sk.xlsx'],

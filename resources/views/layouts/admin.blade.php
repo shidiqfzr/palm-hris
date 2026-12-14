@@ -4,7 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ config('app.name', 'HRIS Talenta Hub') }} - PTPN IV</title>
+    @hasSection('title')
+        <title>@yield('title') — {{ config('app.name', 'PALM') }} | PTPN IV Regional V</title>
+    @else
+        <title>{{ config('app.name', 'PALM') }} — PTPN IV Regional V</title>
+    @endif
+    @include('partials.favicons')
 
     {{-- Apply the saved sidebar state before first paint so wire:navigate page swaps never flash the wrong state --}}
     <script>
@@ -15,15 +20,7 @@
 
     @livewireStyles
 
-    <!-- Google Fonts: Plus Jakarta Sans -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <!-- External Libraries (Font Awesome 6) -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-
-    <!-- Vite Assets -->
+    <!-- Vite Assets (includes self-hosted Plus Jakarta Sans & Font Awesome 6) -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
@@ -122,10 +119,10 @@
 
             <!-- Sidebar Header / Branding -->
             <div id="sidebar-brand" class="h-16 flex items-center justify-between px-3 border-b border-surface-200 shrink-0">
-                <a wire:navigate href="{{ route('admin.employees.index') }}" class="brand-link flex items-center gap-3 px-4 overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-primary-500" aria-label="Talenta Hub PTPN IV Regional V">
+                <a wire:navigate href="{{ route('admin.employees.index') }}" class="brand-link flex items-center gap-3 px-4 overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-primary-500" aria-label="PALM PTPN IV Regional V">
                     <img src="{{ asset('images/logo-PTPN4.png') }}" alt="" class="h-8 w-8 object-contain shrink-0">
                     <div class="flex flex-col min-w-0" x-show="!sidebarCollapsed" x-transition>
-                        <span class="text-base font-bold text-surface-900 tracking-tight leading-tight truncate">Talenta Hub</span>
+                        <span class="text-base font-bold text-surface-900 tracking-tight leading-tight truncate">PALM</span>
                         <span class="text-xs font-medium text-primary-700 leading-tight truncate">PTPN IV Regional V</span>
                     </div>
                 </a>
@@ -220,12 +217,12 @@
                         <button type="button" x-ref="trigger" @click="open = !open"
                             class="flex items-center gap-2 p-1.5 pl-2 rounded-lg border border-surface-200 hover:bg-surface-50 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-primary-500"
                             aria-haspopup="menu" :aria-expanded="open.toString()" aria-controls="user-menu"
-                            aria-label="Menu pengguna {{ $authUser?->name }}">
+                            aria-label="Menu pengguna {{ $authUser?->displayName() }}">
                             <div class="w-7 h-7 rounded-full bg-primary-700 text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-2xs" aria-hidden="true">
-                                {{ strtoupper(substr($authUser?->name ?? 'A', 0, 2)) }}
+                                {{ $authUser?->initials() ?? 'HR' }}
                             </div>
-                            <span class="hidden sm:inline-block text-sm font-semibold text-surface-800 max-w-[120px] truncate">
-                                {{ $authUser?->name }}
+                            <span class="hidden sm:inline-block text-sm font-semibold text-surface-800 max-w-[160px] truncate">
+                                {{ $authUser?->displayName() }}
                             </span>
                             <i class="fas fa-chevron-down text-[10px] text-surface-500 transition" :class="open ? 'rotate-180' : ''" aria-hidden="true"></i>
                         </button>
@@ -234,11 +231,14 @@
                             x-transition:enter="transition ease-out duration-150 transform"
                             x-transition:enter-start="opacity-0 scale-95"
                             x-transition:enter-end="opacity-100 scale-100"
-                            class="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-surface-200 py-1.5 z-50">
+                            class="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-surface-200 py-1.5 z-50">
                             <div class="px-4 py-2.5 border-b border-surface-100">
-                                <p class="text-sm font-bold text-surface-900 truncate">{{ $authUser?->name }}</p>
-                                <p class="text-xs text-surface-600 truncate">{{ $authUser?->email }}</p>
-                                <span class="inline-block mt-1 px-2 py-0.5 rounded text-[11px] font-bold bg-primary-100 text-primary-800">{{ $authUser?->roleLabel() }}</span>
+                                <p class="text-sm font-bold text-surface-900 truncate">{{ $authUser?->displayName() }}</p>
+                                @if ($authPosition = $authUser?->positionTitle())
+                                    <p class="text-xs text-surface-700 leading-snug mt-0.5">{{ $authPosition }}</p>
+                                @endif
+                                <p class="text-xs font-mono text-surface-500 truncate mt-0.5">{{ $authUser?->maskedIdentity() }}</p>
+                                <span class="inline-block mt-2 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-primary-50 text-primary-800 border border-primary-200/80">{{ $authUser?->roleLabel() }}</span>
                             </div>
                             <div class="pt-1">
                                 <button type="button" role="menuitem" @click="open = false; $dispatch('confirm-logout')"

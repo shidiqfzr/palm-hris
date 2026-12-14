@@ -16,6 +16,7 @@ use App\Services\ManPowerPlanningService;
 use App\Support\DataTable\BulkAction;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Computed;
@@ -109,7 +110,7 @@ class EmployeeTable extends Component
      */
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 
     /** Runs before the shared validation: older links may carry an unpadded month (`bulan_masuk=3`). */
@@ -250,7 +251,7 @@ class EmployeeTable extends Component
             // Bidang is derived from the master formasi (ManPowerPlanningService), not a stored column: a dedicated column and a filter, but not sortable.
             Column::make('bidang', 'Bidang')->align('center')->width('w-16'),
             Column::make('level', 'Strata')->sortable()->align('center')->width('w-24'),
-            Column::make('rm_level', 'Eselon')->sortable()->align('center')->width('w-24'),
+            Column::make('rm_level', 'RM Band')->sortable()->align('center')->width('w-24'),
             Column::make('golongan', 'Golongan')->sortable()->align('center')->width('w-28'),
             // Masa Kerja: lama bekerja sejak TMT bekerja; terlama = TMT paling awal, jadi arah urut dibalik.
             Column::make('tmt_bekerja', 'Masa Kerja')
@@ -276,9 +277,9 @@ class EmployeeTable extends Component
                 ->icon('fas fa-sitemap')
                 ->allLabel('Semua Bidang')
                 ->apply(fn (Builder $query, string $value) => $query->whereIn('nik', app(ManPowerPlanningService::class)->employeeNiksByBidang($value))),
-            Filter::select('rmLevel', 'Eselon / RM Band', Position::RM_LEVEL_LIST)
+            Filter::select('rmLevel', 'RM Band', Position::RM_LEVEL_LIST)
                 ->icon('fas fa-layer-group')
-                ->allLabel('Semua Eselon / RM Band')
+                ->allLabel('Semua RM Band')
                 ->apply(fn (Builder $query, string $value) => $query->where('rm_level', $value)),
             // Period filters (TMT Bekerja) stay reachable through links and the export; the panel shows four primary filters.
             Filter::select('tahunMasuk', 'Tahun Masuk (TMT)', $this->yearOptions)
@@ -287,7 +288,7 @@ class EmployeeTable extends Component
             Filter::select('bulanMasuk', 'Bulan Masuk (TMT)', self::MONTHS)
                 ->withoutControl()
                 ->apply(fn (Builder $query, string $value) => $query->whereMonth('tmt_bekerja', $value)),
-            // Status Kepegawaian: bawaan Aktif; "Pensiun" membuka arsip; MBT / Menjelang MBT menyaring masa bebas tugas. Kondisinya dipasang di baseQuery().
+            // Status Kepegawaian: bawaan Aktif; "Pensiun" membuka arsip; "Menjelang Pensiun" menyaring H-6 bulan sebelum BUP. Kondisinya dipasang di baseQuery().
             Filter::select('statusKepegawaian', 'Status Kepegawaian', Employee::STATUS_KEPEGAWAIAN_FILTERS)
                 ->icon('fas fa-user-clock')
                 ->allLabel('Karyawan Aktif')

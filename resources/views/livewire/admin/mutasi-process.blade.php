@@ -1,7 +1,7 @@
 <div class="space-y-6 pb-32">
 
     <!-- Ambient Loading Progress Bar -->
-    <div wire:loading.delay class="fixed top-0 left-0 right-0 z-50 h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
+    <div wire:loading.delay class="fixed top-0 left-0 right-0 z-50 h-1 bg-primary-600 motion-safe:animate-pulse"></div>
 
     {{-- Success Flash Message --}}
     @if (session()->has('mutasi_success'))
@@ -21,17 +21,28 @@
         </div>
     @endif
 
-    @include('livewire.admin.partials.mutasi-process.workspace')
+    @php
+        $proposal = $this->proposal;
+        $locked = $this->isLocked;
+    @endphp
 
-    @include('livewire.admin.partials.mutasi-process.compliance')
+    @include('livewire.admin.partials.mutasi-process.proposal-status', ['proposal' => $proposal, 'locked' => $locked])
 
-    @include('livewire.admin.partials.mutasi-process.swap-simulation')
+    <fieldset @disabled($locked) class="space-y-6 border-0 p-0 m-0 min-w-0">
+        @include('livewire.admin.partials.mutasi-process.workspace')
 
-    @include('livewire.admin.partials.mutasi-process.sk-legal')
+        @include('livewire.admin.partials.mutasi-process.compliance')
 
-    @include('livewire.admin.partials.mutasi-process.action-bar')
+        @include('livewire.admin.partials.mutasi-process.swap-simulation')
+
+        @include('livewire.admin.partials.mutasi-process.sk-legal')
+    </fieldset>
+
+    @include('livewire.admin.partials.mutasi-process.action-bar', ['proposal' => $proposal, 'locked' => $locked])
 
     @include('livewire.admin.partials.mutasi-process.review-modal')
+
+    @include('livewire.admin.partials.mutasi-process.reject-modal')
 
     <!-- ── 5. TALENT INTELLIGENCE SLIDE-OVER DRAWER (9-BOX & TENURE) ── -->
     <x-admin.mutasi.talent-drawer 

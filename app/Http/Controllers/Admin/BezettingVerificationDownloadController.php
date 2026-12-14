@@ -71,6 +71,6 @@ class BezettingVerificationDownloadController extends Controller
             "Daftar verifikasi Bezetting {$run->period_from} s.d. {$run->period_to}", null, ['jumlah_baris' => $count]);
         Log::info('Bezetting verification list downloaded', ['user_id' => auth()->id(), 'run_id' => $run->id, 'rows' => $count]);
 
-        return Excel::download(new BezettingVerificationExport($sheets), "verifikasi-bezetting-{$run->period_from}-{$run->period_to}.xlsx");
+        return Excel::download(new BezettingVerificationExport($sheets, auth()->user()), "verifikasi-bezetting-{$run->period_from}-{$run->period_to}.xlsx");
     }
 }

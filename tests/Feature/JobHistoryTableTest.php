@@ -30,7 +30,7 @@ class JobHistoryTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
 
         $this->employee = Employee::factory()->create();
         $this->other = Employee::factory()->create();

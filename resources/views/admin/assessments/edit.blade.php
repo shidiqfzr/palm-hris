@@ -2,17 +2,14 @@
 
 @section('content')
 <div class="space-y-6 max-w-5xl mx-auto">
-    <x-admin.page-header
+    <x-admin.module-header
         title="Ubah Riwayat Asesmen"
         subtitle="Perbarui hasil asesmen kompetensi karyawan"
-        icon="fas fa-certificate"
         :breadcrumbs="[
-            ['label' => 'Core HR'],
+            'Core HR',
             ['label' => 'Penilaian', 'url' => route('admin.evaluations.index', ['tab' => 'asesmen'])],
-            ['label' => 'Ubah Asesmen']
+            'Ubah Asesmen',
         ]"
-        back-url="{{ route('admin.evaluations.index', ['tab' => 'asesmen']) }}"
-        back-label="Kembali ke Daftar Asesmen"
     />
 
     <x-admin.assessment-form

@@ -49,13 +49,18 @@
                             $isSelected = in_array($key, $selected, true);
                             $empPivot = $training->employees->first();
                             $sertifikat = $empPivot?->pivot?->sertifikat;
+                            $days = $empPivot?->pivot?->jumlah_hari !== null ? (int) $empPivot->pivot->jumlah_hari : $training->effective_days;
+                            $hours = $empPivot?->pivot?->jam_belajar_per_hari !== null ? (int) $empPivot->pivot->jam_belajar_per_hari : $training->jam_belajar_per_hari;
+                            $participantJpl = ($days !== null && $hours !== null) ? max(0, (int) $days) * max(0, (int) $hours) : null;
                         @endphp
                         <tr wire:key="row-{{ $key }}" @class(['transition', 'bg-surface-50 border-l-4 border-l-primary-600' => $isSelected, 'hover:bg-surface-50/75' => ! $isSelected])>
                             @if ($selectable)
                                 <x-admin.table.select-cell :key="$key" :label="$training->judul" />
                             @endif
                             <td class="px-4 py-3 text-surface-900 font-semibold">
-                                {{ $training->judul }}
+                                <a href="{{ route('admin.trainings.show', $training->id) }}" wire:navigate class="hover:text-primary-700 hover:underline transition">
+                                    {{ $training->judul }}
+                                </a>
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap text-surface-700 tabular-nums">
                                 @if ($training->tanggal_mulai)
@@ -72,19 +77,19 @@
                             </td>
                             <td class="px-4 py-3 text-surface-600">
                                 @if ($training->jenis)
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-surface-100 text-surface-700 border border-surface-200/80">
+                                    <span class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-surface-100 text-surface-700 border border-surface-200/80">
                                         {{ $training->jenis }}
                                     </span>
                                 @else
                                     <span class="text-surface-400">–</span>
                                 @endif
                                 @if ($training->metode)
-                                    <div class="text-[11px] text-surface-500 mt-1">{{ $training->metode }}</div>
+                                    <div class="text-[11px] text-surface-500 mt-1 whitespace-nowrap">{{ $training->metode }}</div>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap font-mono tabular-nums text-surface-800">
-                                @if ($training->individual_jpl !== null)
-                                    {{ number_format($training->individual_jpl, 0, ',', '.') }}
+                                @if ($participantJpl !== null)
+                                    {{ number_format($participantJpl, 0, ',', '.') }}
                                     <span class="font-sans text-[11px] font-normal text-surface-500">jam</span>
                                 @else
                                     <span class="text-surface-400">–</span>
@@ -98,12 +103,12 @@
                                         <span>Unduh</span>
                                     </a>
                                 @else
-                                    <span class="inline-flex items-center px-2.5 py-0.5 bg-surface-100 text-surface-600 border border-surface-200 text-[11px] font-medium rounded-full">
+                                    <span class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 bg-surface-100 text-surface-600 border border-surface-200 text-[11px] font-medium rounded-full">
                                         Belum Ada
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-center whitespace-nowrap">
+                            <td class="px-4 py-3 text-right whitespace-nowrap">
                                 @include('admin.employees.partials.training-actions', ['row' => $training])
                             </td>
                         </tr>

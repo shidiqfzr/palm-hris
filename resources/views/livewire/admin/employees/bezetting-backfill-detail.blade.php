@@ -4,8 +4,8 @@
     <x-admin.flash />
 
     @if ($run->payload_purged_at && $run->status !== 'completed' && $run->status !== 'rolled_back')
-        <div role="status" class="flex items-start gap-3 rounded-xl border border-surface-200 bg-surface-50 px-4 py-3 text-sm text-surface-700">
-            <i class="fas fa-circle-info mt-1 text-surface-500" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-3 rounded-xl border border-surface-200 bg-surface-50 px-4 py-3 text-sm text-surface-700">
+            <i class="fas fa-circle-info shrink-0 text-surface-500" aria-hidden="true"></i>
             <p>Data berkas proses ini sudah dihapus sesuai batas penyimpanan. Unggah ulang berkas Bezetting untuk memulai proses baru.</p>
         </div>
     @endif
@@ -244,11 +244,11 @@
 
     {{-- The decision comes after the review (DESIGN.md §8.6a): what the bar cannot say in a line is explained just above it. --}}
     @if ($submitHint || $blockedByFourEyes || $run->status === 'completed')
-        <div role="status" class="flex items-start gap-3 rounded-xl border border-surface-200 bg-white px-4 py-3 text-sm text-surface-700 leading-relaxed" data-testid="bezetting-submit-hint">
-            <i class="fas {{ $blockedByFourEyes ? 'fa-user-lock' : 'fa-circle-info' }} mt-1 text-surface-500" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-3 rounded-xl border border-surface-200 bg-white px-4 py-3 text-sm text-surface-700 leading-relaxed" data-testid="bezetting-submit-hint">
+            <i class="fas {{ $blockedByFourEyes ? 'fa-user-lock' : 'fa-circle-info' }} shrink-0 text-surface-500" aria-hidden="true"></i>
             <p>
                 @if ($blockedByFourEyes)
-                    Anda adalah pengaju proses ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Admin lain perlu meninjau dan menyetujui.
+                    Anda adalah pengaju proses ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Pejabat Penyetuju SDM lain perlu meninjau dan menyetujui.
                 @elseif ($run->status === 'completed')
                     Riwayat tersimpan sebagai catatan data kepegawaian (bukan SK mutasi) dan tampil pada Riwayat Karir dengan lencana Bezetting Historis.
                 @else
@@ -289,7 +289,7 @@
                     @elseif ($canApprove)
                         menunggu persetujuan Anda, {{ $barRows }} baris riwayat untuk {{ $barPeople }} karyawan.
                     @elseif ($blockedByFourEyes)
-                        menunggu persetujuan admin lain.
+                        menunggu persetujuan Pejabat Penyetuju SDM.
                     @elseif ($undecidedCount > 0)
                         {{ number_format($undecidedCount, 0, ',', '.') }} nama belum diputuskan.
                     @else
@@ -321,7 +321,7 @@
 
     {{-- Dialog konfirmasi (DESIGN.md §7.6) --}}
     @if ($canSubmit)
-        <x-admin.modal open="submitOpen" title="Ajukan rekonstruksi ini?" description="Setelah diajukan, keputusan nama dikunci dan admin lain perlu menyetujui sebelum riwayat tersimpan.">
+        <x-admin.modal open="submitOpen" title="Ajukan rekonstruksi ini?" description="Setelah diajukan, keputusan nama dikunci dan Pejabat Penyetuju SDM perlu menyetujui sebelum riwayat tersimpan.">
             <x-slot:footer>
                 <x-admin.button icon="fas fa-paper-plane" wire:click="submit" target="submit">Ajukan</x-admin.button>
             </x-slot:footer>

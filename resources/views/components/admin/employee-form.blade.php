@@ -14,7 +14,6 @@
     $levels = ['Karpim' => 'Karyawan Pimpinan', 'Karpel' => 'Karyawan Pelaksana'];
     $entryChannels = \App\Models\Employee::ENTRY_CHANNELS;
     $bupTahun = \App\Services\KepegawaianPolicy::BATAS_USIA_PENSIUN;
-    $mbtBulan = \App\Services\KepegawaianPolicy::MBT_BULAN_SEBELUM_PENSIUN;
     $bidangLabels = \App\Models\Position::BIDANG_LIST;
     $activeUnits = \App\Models\Unit::where('is_active', true)->orderBy('urutan')->orderBy('nama')->get();
     if ($activeUnits->isNotEmpty()) {
@@ -61,7 +60,6 @@
         classifyUrl: '{{ route('admin.api.classify-position') }}',
         unitPositionsUrl: '{{ route('admin.api.unit-positions') }}',
         bupTahun: @js($bupTahun),
-        mbtBulan: @js($mbtBulan),
         bidangLabels: @js($bidangLabels)
     })"
     @unit-selected.window="unitKerja = $event.detail.unit">
@@ -107,7 +105,7 @@
 
             <!-- Inline Modern Avatar Upload Bar -->
             <div class="p-4 sm:p-5 rounded-2xl bg-surface-50 border border-surface-200/80 flex flex-col sm:flex-row items-center gap-5">
-                <div class="relative group cursor-pointer shrink-0" @click="$refs.photoInput.click()">
+                <label for="photoTrigger" class="relative group cursor-pointer shrink-0 block">
                     <div class="w-24 h-24 rounded-2xl border-2 border-primary-500/30 shadow-sm overflow-hidden bg-white flex items-center justify-center transition group-hover:border-primary-500">
                         <template x-if="photoPreview">
                             <img :src="photoPreview" alt="Preview Foto" class="w-full h-full object-cover">
@@ -122,40 +120,31 @@
                     <div class="absolute -bottom-1 -right-1 w-7 h-7 rounded-xl bg-primary-600 text-white flex items-center justify-center text-xs shadow-md border-2 border-white group-hover:scale-110 transition">
                         <i class="fas fa-camera text-[10px]" aria-hidden="true"></i>
                     </div>
-                </div>
+                </label>
 
-                <div class="space-y-1.5 text-center sm:text-left flex-1 min-w-0">
-                    <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                        <h4 class="text-xs font-bold text-surface-800">Foto Profil Karyawan</h4>
-                    </div>
-                    <p class="text-xs text-surface-500 leading-relaxed max-w-xl">
-                        Unggah foto resmi berlatar belakang polos. Format <span class="font-semibold text-surface-700">JPG, PNG, atau WebP</span> (maks. 2 MB).
-                    </p>
-                    <div class="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                        <button type="button" id="photoTrigger"
-                                @click="$refs.photoInput.click()"
-                                class="px-3.5 py-1.5 rounded-xl border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 text-xs font-semibold transition cursor-pointer shadow-2xs inline-flex items-center gap-1.5">
-                            <i class="fas fa-upload text-[11px] text-primary-600" aria-hidden="true"></i>
-                            <span x-text="photoPreview ? 'Ganti Foto' : 'Pilih Foto'"></span>
-                        </button>
-                        <button type="button" 
-                                x-show="photoPreview" 
-                                x-cloak
+                <div class="space-y-2 flex-1 min-w-0 w-full">
+                    <x-admin.file-upload
+                        name="foto"
+                        id="photoTrigger"
+                        accept="image/jpeg,image/png,image/jpg,image/webp"
+                        error-key="foto"
+                        label="Foto Profil Karyawan"
+                        helper="(Opsional, latar belakang polos, JPG/PNG/WebP maks. 2 MB)"
+                        empty-text="Belum ada foto dipilih"
+                        button-text="Pilih Foto"
+                        icon="fas fa-camera"
+                        icon-active="text-primary-600"
+                        on-change="handlePhotoChange($event)"
+                    />
+                    <div x-show="photoPreview" x-cloak class="flex justify-center sm:justify-start">
+                        <button type="button"
                                 @click="removePhoto()"
                                 class="px-3 py-1.5 rounded-xl border border-danger-200 bg-white text-danger hover:bg-danger-50 text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5">
                             <i class="fas fa-trash-can text-[11px]" aria-hidden="true"></i>
-                            <span>Hapus</span>
+                            <span>Hapus Foto</span>
                         </button>
                     </div>
-                    @error('foto') <p class="text-danger-700 text-sm mt-1">{{ $message }}</p> @enderror
                 </div>
-
-                <input type="file" 
-                       name="foto" 
-                       x-ref="photoInput" 
-                       accept="image/jpeg,image/png,image/jpg,image/webp" 
-                       @change="handlePhotoChange($event)"
-                       class="hidden">
             </div>
 
             <!-- Form Fields Grid: 3-Columns Layout on Desktop -->
@@ -279,12 +268,8 @@
                         </x-slot>
                     </x-admin.form.input>
                     
-                    <!-- Contextual Live Pill Badges for MBT & BUP -->
+                    <!-- Contextual Live Pill Badge for BUP -->
                     <div x-show="tanggalLahir" x-cloak class="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning-50 text-warning-800 border border-warning-200 text-[10px] font-medium">
-                            <abbr title="Masa Bebas Tugas: {{ $mbtBulan }} bulan sebelum pensiun" class="font-bold no-underline cursor-help">MBT (H-{{ $mbtBulan }} bln):</abbr>
-                            <span class="font-mono" x-text="calculateMbt()"></span>
-                        </span>
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-50 text-primary-800 border border-primary-200 text-[10px] font-medium">
                             <abbr title="Batas Usia Pensiun: {{ $bupTahun }} tahun" class="font-bold no-underline cursor-help">BUP ({{ $bupTahun }}):</abbr>
                             <span class="font-mono" x-text="calculatePensiun()"></span>
@@ -302,12 +287,20 @@
                     />
                 </div>
 
-                <!-- Nama Universitas / Sekolah (Full width 3 cols) -->
-                <div class="sm:col-span-2 lg:col-span-3">
+                <!-- Nama Universitas / Sekolah & Jurusan -->
+                <div class="sm:col-span-2 lg:col-span-2">
                     <x-admin.form.input 
                         name="sekolah" 
                         label="Nama Universitas / Institusi Pendidikan" 
-                        placeholder="Contoh: Institut Pertanian Stiper (INSTIPER), Universitas Gadjah Mada, IPB"
+                        placeholder="Contoh: Universitas Tanjungpura, Institut Pertanian Stiper (INSTIPER), UGM"
+                    />
+                </div>
+
+                <div>
+                    <x-admin.form.input 
+                        name="jurusan" 
+                        label="Jurusan / Program Studi" 
+                        placeholder="Contoh: Teknik Informatika, Agronomi, Akuntansi"
                     />
                 </div>
             </div>
@@ -329,7 +322,7 @@
                     <!-- Level Karyawan -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
-                            <label id="levelLabel" class="block text-xs font-bold text-surface-700">Level Strata Karyawan <span class="text-danger">*</span></label>
+                            <label id="levelLabel" class="block text-xs font-bold text-surface-700">Strata Karyawan <span class="text-danger">*</span></label>
                             @if($employee)
                             <span class="text-[10px] text-surface-500"><i class="fas fa-lock text-[10px] mr-1" aria-hidden="true"></i>Terkunci</span>
                             @endif
@@ -635,10 +628,10 @@
                         </p>
                     </div>
 
-                    <!-- Eselon / RM Band (Auto-filled Dropdown) -->
+                    <!-- RM Band (Auto-filled Dropdown) -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
-                            <label for="rmLevelInput" class="block text-xs font-bold text-surface-700">Eselon / <abbr title="Rentang Manajemen: tingkat band jabatan RM-1 sampai RM-7" class="no-underline cursor-help">RM</abbr> Band <span class="text-danger">*</span></label>
+                            <label for="rmLevelInput" class="block text-xs font-bold text-surface-700"><abbr title="Resource Management Band: klasifikasi jenjang jabatan RM-1 sampai RM-7" class="no-underline cursor-help">RM Band</abbr> <span class="text-danger">*</span></label>
                             <span x-show="computedRmBand && rmFromFormasi" x-transition class="text-[10px] font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-md flex items-center gap-1 border border-primary-100">
                                 <i class="fas fa-check-circle text-[10px]" aria-hidden="true"></i> Master Formasi
                             </span>
@@ -683,7 +676,7 @@
                 <div>
                     <x-admin.form.input 
                         name="golongan" 
-                        label="Golongan &amp; Berkala"
+                        label="Golongan & Berkala"
                         x-model="golongan"
                         ::placeholder="level === 'Karpim' ? 'Contoh: IIIA/00, IIID/02' : 'Contoh: IA/00, IID/00'"
                         ::class="isGolonganWarning ? 'bg-warning-50/50 border-warning text-warning-800 focus-visible:ring-warning/30 focus-visible:border-warning' : ''"
@@ -850,7 +843,6 @@
                 classifyUrl: initialData.classifyUrl,
                 unitPositionsUrl: initialData.unitPositionsUrl,
                 bupTahun: initialData.bupTahun,
-                mbtBulan: initialData.mbtBulan,
                 bidangLabels: initialData.bidangLabels || {},
                 nikStatus: 'idle',
                 nikShowUrl: '#',
@@ -892,9 +884,11 @@
 
                 removePhoto() {
                     this.photoPreview = null;
-                    if (this.$refs.photoInput) {
-                        this.$refs.photoInput.value = '';
+                    const input = document.getElementById('photoTrigger');
+                    if (input) {
+                        input.value = '';
                     }
+                    this.$dispatch('clear-file-upload', 'photoTrigger');
                 },
 
                 serverBidang: '',
@@ -1031,17 +1025,6 @@
                     let year = parseInt(parts[0]) + this.bupTahun;
                     let month = parts[1];
                     return `01-${month}-${year}`;
-                },
-
-                calculateMbt() {
-                    if (!this.tanggalLahir) return null;
-                    let parts = this.tanggalLahir.split('-');
-                    if (parts.length !== 3) return null;
-                    // Pensiun = awal bulan lahir + BUP; MBT = MBT_BULAN_SEBELUM_PENSIUN bulan sebelumnya (nilai dari KepegawaianPolicy).
-                    let year = parseInt(parts[0]) + this.bupTahun;
-                    let month = parseInt(parts[1]) - this.mbtBulan;
-                    if (month < 1) { month += 12; year -= 1; }
-                    return `01-${String(month).padStart(2, '0')}-${year}`;
                 },
 
                 get isJobGradeWarning() {

@@ -41,22 +41,14 @@
     }
 }" class="max-w-6xl mx-auto space-y-6">
 
-    <!-- Top Breadcrumbs & Back Navigation -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <nav class="flex items-center gap-2 text-xs font-medium text-surface-500" aria-label="Breadcrumb">
-            <a href="{{ route('admin.employees.index') }}" class="hover:text-primary-700 transition">Core HR</a>
-            <i class="fas fa-chevron-right text-[10px] text-surface-400" aria-hidden="true"></i>
-            <a href="{{ route('admin.employees.index') }}" class="hover:text-primary-700 transition">Karyawan</a>
-            <i class="fas fa-chevron-right text-[10px] text-surface-400" aria-hidden="true"></i>
-            <span class="text-surface-900 font-semibold truncate max-w-xs">{{ $employee->nama }}</span>
-        </nav>
-
-        <a href="{{ route('admin.employees.index') }}"
-            class="inline-flex items-center gap-2 text-xs font-semibold text-surface-600 hover:text-surface-900 hover:underline transition self-start sm:self-auto">
-            <i class="fas fa-arrow-left text-[11px]" aria-hidden="true"></i>
-            <span>Kembali ke Direktori</span>
-        </a>
-    </div>
+    <!-- Top Breadcrumbs -->
+    <nav class="flex flex-wrap items-center gap-2 text-xs font-medium text-surface-500" aria-label="Breadcrumb">
+        <span>Core HR</span>
+        <i class="fas fa-chevron-right text-[10px] text-surface-400" aria-hidden="true"></i>
+        <a href="{{ route('admin.employees.index') }}" wire:navigate class="hover:text-primary-700 hover:underline transition">Karyawan</a>
+        <i class="fas fa-chevron-right text-[10px] text-surface-400" aria-hidden="true"></i>
+        <span class="text-primary-700 font-semibold truncate max-w-xs" aria-current="page">{{ $employee->nama }}</span>
+    </nav>
 
     <x-admin.flash />
 
@@ -117,21 +109,20 @@
                                         <i class="fas fa-user-clock text-[10px]" aria-hidden="true"></i>
                                         <span>Pensiun BUP</span>
                                     </span>
-                                @elseif ($employee->isMbtActive())
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-warning-100 text-warning-800 border border-warning-200">
-                                        <i class="fas fa-hourglass-half text-[10px]" aria-hidden="true"></i>
-                                        <span>MBT</span>
-                                    </span>
-                                @elseif ($employee->isApproachingMbt())
+                                @elseif ($employee->isApproachingPension())
                                     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-warning-50 text-warning-800 border border-warning-200">
-                                        <i class="fas fa-hourglass-start text-[10px]" aria-hidden="true"></i>
-                                        <span>Menjelang MBT</span>
+                                        <i class="fas fa-hourglass-half text-[10px]" aria-hidden="true"></i>
+                                        <span>Menjelang Pensiun</span>
                                     </span>
                                 @endif
 
                                 @if (isset($concurrentJobs) && $concurrentJobs->isNotEmpty())
                                     @php
-                                        $concurrentLabel = $concurrentJobs->pluck('status_penugasan')->filter()->unique()->implode(' · ') ?: 'Tugas Rangkap';
+                                        $concurrentLabel = $concurrentJobs->pluck('status_penugasan')
+                                            ->filter()
+                                            ->map(fn ($s) => \App\Models\Employee::assignmentStatusBadge($s))
+                                            ->unique()
+                                            ->implode(' · ') ?: 'Tugas Rangkap';
                                         $concurrentTitle = $concurrentJobs
                                             ->map(fn ($job) => trim(($job->status_penugasan ?? 'Tugas Rangkap').' '.$job->jabatan.' ('.$job->unit_kerja.')'))
                                             ->implode('; ');
@@ -189,7 +180,7 @@
                 @if (! $employee->isSeparated() && \Illuminate\Support\Facades\Gate::allows('separate-employee'))
                     {{-- Pemberhentian non-otomatis: tindakan destruktif ditempatkan di menu Aksi Profil agar hero bersih dan aman dari salah klik (DESIGN.md §7.2, §7.6). --}}
                     <div x-data="{
-                            open: {{ $errors->hasAny(['alasan', 'tanggal_berhenti', 'nomor_sk', 'tanggal_sk']) ? 'true' : 'false' }},
+                            separateOpen: {{ $errors->hasAny(['alasan', 'tanggal_berhenti', 'nomor_sk', 'tanggal_sk']) ? 'true' : 'false' }},
                             alasan: @js(old('alasan', 'Pensiun')),
                             tanggal: @js(old('tanggal_berhenti', $separationImpact['pensiun'] ?? $separationImpact['today'])),
                             pensiun: @js($separationImpact['pensiun']),
@@ -197,21 +188,21 @@
                         }" class="flex flex-wrap items-center gap-2.5 shrink-0 self-stretch sm:self-auto justify-center">
                         <x-admin.row-menu :label="$employee->nama" text="Aksi Profil">
                             <x-admin.master.menu-item icon="fas fa-pen-to-square" :href="route('admin.employees.edit', $employee)">Edit Profil</x-admin.master.menu-item>
-                            <x-admin.master.menu-item icon="fas fa-user-slash" tone="danger" separated @click="open = true">Berhentikan Karyawan</x-admin.master.menu-item>
+                            <x-admin.master.menu-item icon="fas fa-user-slash" tone="danger" separated @click="separateOpen = true">Berhentikan Karyawan</x-admin.master.menu-item>
                         </x-admin.row-menu>
 
-                        @if(Route::has('admin.mutasi.create'))
+                        @if(Route::has('admin.mutasi.create') && \App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
                             <x-admin.button :href="route('admin.mutasi.create', ['employee_nik' => $employee->nik])" variant="primary" icon="fas fa-arrow-right-arrow-left">Ajukan Mutasi</x-admin.button>
                         @endif
 
-                        <x-admin.modal tone="danger" icon="fas fa-user-slash" form :action="route('admin.employees.separate', $employee)"
+                        <x-admin.modal open="separateOpen" tone="danger" icon="fas fa-user-slash" form :action="route('admin.employees.separate', $employee)"
                             :title="'Berhentikan '.$employee->nama.'?'"
-                            description="Karyawan dilepas dari jabatan dan kursi formasinya menjadi kosong. Tindakan ini tercatat pada Riwayat Perubahan.">
+                            description="Karyawan dilepas dari jabatan dan formasi jabatannya menjadi kosong. Tindakan ini tercatat pada Riwayat Perubahan.">
                             {{-- Dampak sebelum eksekusi --}}
                             <div class="rounded-xl border border-warning-200 bg-warning-50 p-3 text-xs text-warning-800 space-y-1" role="note">
                                 <p class="font-semibold">Dampak pemberhentian</p>
                                 <ul class="list-disc pl-4 space-y-0.5">
-                                    <li>Kursi {{ $employee->jabatan }} di {{ $employee->unit_kerja }} menjadi kosong.</li>
+                                    <li>Formasi {{ $employee->jabatan }} di {{ $employee->unit_kerja }} menjadi kosong.</li>
                                     <li>{{ $separationImpact['active_jobs'] }} riwayat jabatan aktif ditutup pada tanggal berhenti.</li>
                                     <li>{{ $separationImpact['scheduled'] }} mutasi terjadwal dibatalkan.</li>
                                 </ul>
@@ -236,7 +227,7 @@
                     <div class="flex flex-wrap items-center gap-2.5 shrink-0 self-stretch sm:self-auto justify-center">
                         <x-admin.button :href="route('admin.employees.edit', $employee)" variant="secondary" icon="fas fa-pen-to-square">Edit Profil</x-admin.button>
 
-                        @if(! $employee->isSeparated() && Route::has('admin.mutasi.create'))
+                        @if(! $employee->isSeparated() && Route::has('admin.mutasi.create') && \App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
                             <x-admin.button :href="route('admin.mutasi.create', ['employee_nik' => $employee->nik])" variant="primary" icon="fas fa-arrow-right-arrow-left">Ajukan Mutasi</x-admin.button>
                         @endif
                     </div>
@@ -248,8 +239,8 @@
                     {{-- SK boleh menyusul setelah pemberhentian otomatis, tetapi tidak boleh terlewat: pemberitahuan penuh lebar, isian di dialog (DESIGN.md §7.6). --}}
                     <div x-data="{ open: {{ $errors->hasAny(['nomor_sk', 'tanggal_sk']) ? 'true' : 'false' }} }"
                         class="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3" role="note">
-                        <div class="flex items-start gap-3 text-sm text-warning-900">
-                            <i class="fas fa-file-circle-exclamation mt-0.5 text-warning-700" aria-hidden="true"></i>
+                        <div class="flex items-baseline gap-3 text-sm text-warning-900">
+                            <i class="fas fa-file-circle-exclamation shrink-0 text-warning-700" aria-hidden="true"></i>
                             <p><span class="font-semibold">SK Pemberhentian belum dicatat.</span> Karyawan sudah diberhentikan per {{ $employee->tanggal_berhenti->copy()->locale('id')->translatedFormat('d M Y') }} ({{ $employee->alasan_berhenti }}). Catat nomor dan tanggal SK agar arsip pemberhentian lengkap.</p>
                         </div>
                         <x-admin.button variant="secondary" size="sm" icon="fas fa-file-signature" class="shrink-0" @click="open = true">Catat SK Pemberhentian</x-admin.button>
@@ -345,7 +336,7 @@
             <div class="pb-4 mb-6 border-b border-surface-100 flex items-center justify-between">
                 <div>
                     <h3 class="text-base font-bold text-surface-900">Informasi Pribadi &amp; Kependudukan</h3>
-                    <p class="text-xs text-surface-500 mt-0.5">Data identitas kependudukan, latar belakang keluarga, dan pendidikan formal</p>
+                    <p class="text-xs text-surface-500 mt-0.5">Data identitas kependudukan dan latar belakang keluarga</p>
                 </div>
             </div>
 
@@ -398,17 +389,207 @@
                     <dt class="text-xs font-medium text-surface-500">Susunan Keluarga (PTKP)</dt>
                     <dd class="mt-1 text-sm font-semibold text-surface-900">{{ $employee->susunan_keluarga ?? '–' }}</dd>
                 </div>
-
-                <div class="border-b border-surface-100 pb-4">
-                    <dt class="text-xs font-medium text-surface-500">Jenjang Pendidikan Terakhir</dt>
-                    <dd class="mt-1 text-sm font-semibold text-surface-900">{{ $employee->pendidikan_terakhir ?? '–' }}</dd>
-                </div>
-
-                <div class="border-b border-surface-100 pb-4">
-                    <dt class="text-xs font-medium text-surface-500">Institusi / Universitas / Sekolah</dt>
-                    <dd class="mt-1 text-sm font-semibold text-surface-900">{{ $employee->sekolah ?? '–' }}</dd>
-                </div>
             </dl>
+
+            @php
+                $hasEducationErrors = $errors->hasAny(['jenjang', 'institusi', 'jurusan', 'tahun_lulus', 'gelar', 'nomor_ijazah']);
+                $defaultEducationStoreUrl = route('admin.employees.educations.store', $employee);
+                $educationItems = $educations->mapWithKeys(fn ($education) => [
+                    $education->id => [
+                        'jenjang' => $education->jenjang,
+                        'institusi' => $education->institusi ?? '',
+                        'jurusan' => $education->jurusan ?? '',
+                        'tahun_lulus' => $education->tahun_lulus !== null ? (string) $education->tahun_lulus : '',
+                        'gelar' => $education->gelar ?? '',
+                        'nomor_ijazah' => $education->nomor_ijazah ?? '',
+                        'update_url' => route('admin.employees.educations.update', [$employee, $education]),
+                        'destroy_url' => route('admin.employees.educations.destroy', [$employee, $education]),
+                        'summary' => trim($education->jenjang.' — '.($education->institusi ?? 'Institusi belum diisi')),
+                    ],
+                ])->all();
+            @endphp
+            <div x-data="{
+                    eduFormOpen: {{ $hasEducationErrors ? 'true' : 'false' }},
+                    eduDeleteOpen: false,
+                    eduMode: @js(old('_education_mode', 'create')),
+                    eduActionUrl: @js(old('_education_action', $defaultEducationStoreUrl)),
+                    eduDeleteUrl: '',
+                    eduDeleteSummary: '',
+                    educationMap: @js($educationItems),
+                    eduForm: {
+                        jenjang: @js(old('jenjang', 'D4 / S1')),
+                        institusi: @js(old('institusi', '')),
+                        jurusan: @js(old('jurusan', '')),
+                        tahun_lulus: @js(old('tahun_lulus', '')),
+                        gelar: @js(old('gelar', '')),
+                        nomor_ijazah: @js(old('nomor_ijazah', '')),
+                    },
+                    syncEduSelect(val) {
+                        this.$nextTick(() => {
+                            const sel = document.getElementById('jenjang-native');
+                            if (sel) {
+                                sel.value = val;
+                                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                            }
+                        });
+                    },
+                    openEduCreate() {
+                        this.eduMode = 'create';
+                        this.eduActionUrl = @js($defaultEducationStoreUrl);
+                        this.eduForm = { jenjang: 'D4 / S1', institusi: '', jurusan: '', tahun_lulus: '', gelar: '', nomor_ijazah: '' };
+                        this.syncEduSelect(this.eduForm.jenjang);
+                        this.eduFormOpen = true;
+                    },
+                    openEduEdit(id) {
+                        const entry = this.educationMap[id];
+                        if (!entry) return;
+                        this.eduMode = 'edit';
+                        this.eduActionUrl = entry.update_url;
+                        this.eduForm = {
+                            jenjang: entry.jenjang || 'D4 / S1',
+                            institusi: entry.institusi || '',
+                            jurusan: entry.jurusan || '',
+                            tahun_lulus: entry.tahun_lulus || '',
+                            gelar: entry.gelar || '',
+                            nomor_ijazah: entry.nomor_ijazah || '',
+                        };
+                        this.syncEduSelect(this.eduForm.jenjang);
+                        this.eduFormOpen = true;
+                    },
+                    openEduDelete(id) {
+                        const entry = this.educationMap[id];
+                        if (!entry) return;
+                        this.eduDeleteSummary = entry.summary;
+                        this.eduDeleteUrl = entry.destroy_url;
+                        this.eduDeleteOpen = true;
+                    }
+                }" class="pt-5 mt-5 border-t border-surface-100">
+                <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h4 class="text-sm font-bold text-surface-900">Pendidikan Formal</h4>
+                        <p class="text-xs text-surface-500 mt-0.5">Riwayat pendidikan formal dari jenjang tertinggi hingga terdahulu</p>
+                    </div>
+
+                    @can(\App\Support\HrisPermission::KARYAWAN_MANAGE)
+                        <x-admin.button type="button" variant="soft" size="sm" icon="fas fa-plus" class="shrink-0" @click="openEduCreate()">Tambah Pendidikan</x-admin.button>
+                    @endcan
+                </div>
+
+                @if ($educations->isEmpty())
+                    <p class="text-xs text-surface-500 py-2">Belum ada riwayat pendidikan formal tercatat.</p>
+                @else
+                    <div class="overflow-x-auto rounded-xl border border-surface-200/80">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-surface-50 border-b border-surface-200">
+                                <tr>
+                                    <x-admin.table.th>Jenjang</x-admin.table.th>
+                                    <x-admin.table.th>Institusi / Universitas</x-admin.table.th>
+                                    <x-admin.table.th>Jurusan / Program Studi</x-admin.table.th>
+                                    <x-admin.table.th align="center">Tahun Lulus</x-admin.table.th>
+                                    <x-admin.table.th>Gelar &amp; No. Ijazah</x-admin.table.th>
+                                    @can(\App\Support\HrisPermission::KARYAWAN_MANAGE)
+                                        <x-admin.table.th align="right">Aksi</x-admin.table.th>
+                                    @endcan
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-surface-100 bg-white text-xs">
+                                @foreach ($educations as $education)
+                                    @php
+                                        $summaryText = $educationItems[$education->id]['summary'];
+                                    @endphp
+                                    <tr class="hover:bg-surface-50/70 transition">
+                                        <td class="px-4 py-3 whitespace-nowrap align-middle">
+                                            <div class="flex flex-col items-start gap-0.5">
+                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border {{ $loop->first ? 'bg-primary-50 text-primary-800 border-primary-200' : 'bg-surface-100 text-surface-700 border-surface-200' }}">
+                                                    {{ $education->jenjang }}
+                                                </span>
+                                                @if ($loop->first)
+                                                    <span class="text-[10px] font-medium text-primary-700 pl-0.5">Pendidikan Terakhir</span>
+                                                @endif
+                                            </div>
+                                        </td>
+                                        <td class="px-4 py-3 font-semibold text-surface-900 align-middle">
+                                            {{ $education->institusi ?? '–' }}
+                                        </td>
+                                        <td class="px-4 py-3 text-surface-700 align-middle">
+                                            {{ $education->jurusan ?? '–' }}
+                                        </td>
+                                        <td class="px-4 py-3 text-center font-mono tabular-nums text-surface-700 whitespace-nowrap align-middle">
+                                            {{ $education->tahun_lulus ?? '–' }}
+                                        </td>
+                                        <td class="px-4 py-3 text-surface-600 align-middle">
+                                            @if ($education->gelar || $education->nomor_ijazah)
+                                                <div class="space-y-0.5">
+                                                    @if ($education->gelar)
+                                                        <div class="font-medium text-surface-800">{{ $education->gelar }}</div>
+                                                    @endif
+                                                    @if ($education->nomor_ijazah)
+                                                        <div class="font-mono tabular-nums text-surface-500">No. {{ $education->nomor_ijazah }}</div>
+                                                    @endif
+                                                </div>
+                                            @else
+                                                <span class="text-surface-400">–</span>
+                                            @endif
+                                        </td>
+                                        @can(\App\Support\HrisPermission::KARYAWAN_MANAGE)
+                                            <td class="px-4 py-3 text-right whitespace-nowrap align-middle">
+                                                <x-admin.row-menu :label="$summaryText">
+                                                    <x-admin.master.menu-item icon="fas fa-pen-to-square" @click="openEduEdit({{ $education->id }})">Ubah</x-admin.master.menu-item>
+                                                    <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated @click="openEduDelete({{ $education->id }})">Hapus</x-admin.master.menu-item>
+                                                </x-admin.row-menu>
+                                            </td>
+                                        @endcan
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                @can(\App\Support\HrisPermission::KARYAWAN_MANAGE)
+                    <x-admin.modal open="eduFormOpen" icon="fas fa-graduation-cap" form x-bind:action="eduActionUrl" size="lg">
+                        <x-slot:heading>
+                            <span x-text="eduMode === 'edit' ? 'Ubah Riwayat Pendidikan Formal' : 'Tambah Riwayat Pendidikan Formal'"></span>
+                        </x-slot:heading>
+                        <x-slot:subtitle>{{ $employee->nama }} ({{ $employee->nik }})</x-slot:subtitle>
+                        <x-slot:subheading>Catat setiap jenjang pendidikan yang ditempuh karyawan (misalnya D4 / S1 dan S2). Pendidikan tertinggi otomatis disinkronkan ke profil utama.</x-slot:subheading>
+
+                        <input type="hidden" name="_method" :value="eduMode === 'edit' ? 'PUT' : 'POST'">
+                        <input type="hidden" name="_education_mode" :value="eduMode">
+                        <input type="hidden" name="_education_action" :value="eduActionUrl">
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <x-admin.form.select name="jenjang" label="Jenjang Pendidikan" :options="$educationLevels" :selected="old('jenjang', 'D4 / S1')" :placeholder="null" required x-model="eduForm.jenjang" />
+                            <x-admin.form.input name="tahun_lulus" type="number" label="Tahun Lulus" min="1950" max="{{ (int) date('Y') + 1 }}" placeholder="Contoh: 2012" x-model="eduForm.tahun_lulus" />
+                        </div>
+
+                        <x-admin.form.input name="institusi" label="Institusi / Universitas / Sekolah" required maxlength="255" placeholder="Contoh: Universitas Gadjah Mada" x-model="eduForm.institusi" />
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <x-admin.form.input name="jurusan" label="Jurusan / Program Studi" maxlength="255" placeholder="Contoh: Akuntansi / Agroteknologi" x-model="eduForm.jurusan" />
+                            <x-admin.form.input name="gelar" label="Gelar (opsional)" maxlength="50" placeholder="Contoh: S.E., M.Kn." x-model="eduForm.gelar" />
+                        </div>
+
+                        <x-admin.form.input name="nomor_ijazah" label="Nomor Ijazah (opsional)" maxlength="100" placeholder="Nomor seri ijazah resmi" x-model="eduForm.nomor_ijazah" />
+
+                        <x-slot:footer>
+                            <x-admin.button type="submit" icon="fas fa-check" once>
+                                <span x-text="eduMode === 'edit' ? 'Simpan Perubahan' : 'Simpan Pendidikan'"></span>
+                            </x-admin.button>
+                        </x-slot:footer>
+                    </x-admin.modal>
+
+                    <x-admin.modal open="eduDeleteOpen" tone="danger" icon="fas fa-trash-can" form method="DELETE" x-bind:action="eduDeleteUrl"
+                        title="Hapus Riwayat Pendidikan?"
+                        description="Data riwayat pendidikan formal yang dipilih akan dihapus. Jenjang pendidikan tertinggi karyawan akan disesuaikan otomatis dari sisa riwayat yang tercatat.">
+                        <div class="rounded-xl border border-surface-200 bg-surface-50 px-4 py-3 text-sm font-semibold text-surface-800" x-text="eduDeleteSummary"></div>
+
+                        <x-slot:footer>
+                            <x-admin.button variant="danger" type="submit" icon="fas fa-trash-can" once>Ya, Hapus</x-admin.button>
+                        </x-slot:footer>
+                    </x-admin.modal>
+                @endcan
+            </div>
         </div>
 
         <div class="px-2 flex items-center gap-2 text-xs text-surface-500">
@@ -495,8 +676,8 @@
 
             <div class="pt-6 mt-6 border-t border-surface-200/80">
                 <div class="mb-5">
-                    <h4 class="text-sm font-bold text-surface-900">Ketetapan Masa Kerja, MBT &amp; Pensiun</h4>
-                    <p class="text-xs text-surface-500 mt-0.5">Riwayat TMT, akumulasi masa dinas, serta proyeksi Masa Bebas Tugas dan Batas Usia Pensiun</p>
+                    <h4 class="text-sm font-bold text-surface-900">Ketetapan Masa Kerja &amp; Pensiun</h4>
+                    <p class="text-xs text-surface-500 mt-0.5">Riwayat TMT, akumulasi masa dinas, serta proyeksi Batas Usia Pensiun</p>
                 </div>
 
                 <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
@@ -535,31 +716,19 @@
                     </div>
 
                     <div class="border-b border-surface-100 pb-4">
-                        <dt class="text-xs font-medium text-surface-500">Masa Bebas Tugas (MBT)</dt>
-                        <dd class="mt-1 text-sm font-semibold {{ $employee->mbt_date_text_class }} font-mono tabular-nums flex flex-wrap items-center gap-2">
-                            <span>{{ $employee->effective_tanggal_mbt?->copy()->locale('id')->translatedFormat('d F Y') ?? '–' }}</span>
+                        <dt class="text-xs font-medium text-surface-500">Perkiraan Tanggal Pensiun (BUP)</dt>
+                        <dd class="mt-1 text-sm font-semibold {{ $employee->pension_date_text_class }} font-mono tabular-nums flex flex-wrap items-center gap-2">
+                            <span>{{ $employee->effective_tanggal_pensiun?->copy()->locale('id')->translatedFormat('d F Y') ?? '–' }}</span>
                             @if (! $employee->isSeparated())
-                                @if ($employee->isMbtActive())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold font-sans bg-warning-50 text-warning-800 border border-warning-200">
-                                        Sedang MBT
+                                @if ($employee->isPensionReached())
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold font-sans bg-danger-50 text-danger-800 border border-danger-200">
+                                        Mencapai BUP
                                     </span>
-                                @elseif ($employee->isApproachingMbt())
+                                @elseif ($employee->isApproachingPension())
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold font-sans bg-warning-50 text-warning-800 border border-warning-200 tabular-nums">
-                                        Menjelang MBT ({{ $employee->mbt_countdown }})
+                                        Menjelang Pensiun ({{ $employee->pension_countdown }})
                                     </span>
                                 @endif
-                            @endif
-                        </dd>
-                    </div>
-
-                    <div class="border-b border-surface-100 pb-4">
-                        <dt class="text-xs font-medium text-surface-500">Perkiraan Tanggal Pensiun (BUP)</dt>
-                        <dd class="mt-1 text-sm font-semibold {{ ! $employee->isSeparated() && $employee->isPensionReached() ? 'text-danger-700' : 'text-surface-900' }} font-mono tabular-nums flex flex-wrap items-center gap-2">
-                            <span>{{ $employee->effective_tanggal_pensiun?->copy()->locale('id')->translatedFormat('d F Y') ?? '–' }}</span>
-                            @if (! $employee->isSeparated() && $employee->isPensionReached())
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold font-sans bg-danger-50 text-danger-800 border border-danger-200">
-                                    Mencapai BUP
-                                </span>
                             @endif
                         </dd>
                     </div>
@@ -668,12 +837,31 @@
             @if ($latestEvaluation || $latestAssessment)
                 @php
                     $talentEval = $latestTalentEvaluation ?? $latestEvaluation;
+                    $talentEff = $latestTalentEffective ?? null;
+                    $talentCli = $talentEval?->skor_cli_9box ?? ($talentEff['cli_score'] ?? null);
+                    $talentCategory = $talentEval?->kategori_9box ?: ($talentEff['category'] ?? null);
+                    $talentRoman = $talentEff['roman'] ?? null;
+                    $talentIsCarryCli = $talentEval
+                        && $talentEval->skor_cli_9box === null
+                        && ($talentEff['cli_is_carry_forward'] ?? false);
                     $hasUncalibratedNewerYear = $latestEvaluation && $talentEval && $latestEvaluation->tahun > $talentEval->tahun;
-                    $talentSubtitle = $talentEval
-                        ? ($hasUncalibratedNewerYear
-                            ? 'Periode '.$latestEvaluation->tahun.' belum dikategorikan'
-                            : (\App\Models\Evaluation::boxMeaning($talentEval->kategori_9box) ?? 'Pemetaan potensi & matriks talenta'))
-                        : 'Pemetaan potensi & matriks talenta';
+
+                    if ($hasUncalibratedNewerYear) {
+                        $talentSubtitle = 'Periode '.$latestEvaluation->tahun.' belum dikategorikan';
+                    } elseif ($talentEval) {
+                        $subtitleParts = array_filter([
+                            $talentRoman && ! $talentEval->kategori_9box ? 'Kotak '.$talentRoman : null,
+                            \App\Models\Evaluation::boxMeaning($talentCategory),
+                            $talentIsCarryCli && ($talentEff['cli_source_year'] ?? null) !== null
+                                ? 'Ref. CLI '.$talentEff['cli_source_year']
+                                : null,
+                        ]);
+                        $talentSubtitle = $subtitleParts !== []
+                            ? implode(' · ', $subtitleParts)
+                            : 'Pemetaan potensi & matriks talenta';
+                    } else {
+                        $talentSubtitle = 'Pemetaan potensi & matriks talenta';
+                    }
 
                     $assessmentSubtitle = 'Belum ada riwayat asesmen';
                     if ($latestAssessment) {
@@ -707,9 +895,9 @@
                     @if ($talentEval)
                         <x-admin.kpi-card
                             :title="'Skor CLI & 9-Box ('.$talentEval->tahun.')'"
-                            :value="is_null($talentEval->skor_cli_9box) ? '–' : number_format($talentEval->skor_cli_9box, 2, ',', '.')"
-                            :badge="$talentEval->kategori_9box ?? 'Belum Dikategorikan'"
-                            :theme="$talentEval->boxKpiTheme()"
+                            :value="is_null($talentCli) ? '–' : number_format((float) $talentCli, 2, ',', '.')"
+                            :badge="$talentCategory ?? 'Belum Dikategorikan'"
+                            :theme="\App\Models\Evaluation::boxKpiThemeFor($talentCategory)"
                             icon="fas fa-table-cells-large"
                             :subtitle="$talentSubtitle" />
                     @else
@@ -779,45 +967,50 @@
     @endif
 
     <!-- TAB 5: PELATIHAN & SERTIFIKASI (L&D) -->
-    <div x-show="activeTab === 'pelatihan'" role="tabpanel" id="panel-pelatihan" aria-labelledby="tab-pelatihan" tabindex="0" x-cloak class="space-y-6">
-        <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden">
-            <div class="p-6 border-b border-surface-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <h3 class="text-base font-bold text-surface-900">Riwayat Pelatihan &amp; Sertifikasi</h3>
-                    <p class="text-xs text-surface-500 mt-0.5">Daftar kursus, workshop, akumulasi jam pembelajaran, dan sertifikasi teknis karyawan</p>
-                </div>
-
-                @can(\App\Support\HrisPermission::PELATIHAN_MANAGE)
-                    <x-admin.button href="{{ route('admin.trainings.index') }}" variant="secondary" size="sm" icon="fas fa-graduation-cap" class="shrink-0">Modul Pelatihan</x-admin.button>
-                @endcan
+    <div x-show="activeTab === 'pelatihan'" role="tabpanel" id="panel-pelatihan" aria-labelledby="tab-pelatihan" tabindex="0" x-cloak class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-surface-900">Riwayat Pelatihan &amp; Sertifikasi</h3>
+                <p class="text-xs text-surface-500 mt-0.5">Daftar kursus, workshop, akumulasi jam pembelajaran, dan sertifikasi teknis karyawan</p>
             </div>
 
-            <dl role="group" aria-label="Ringkasan pembelajaran karyawan"
-                class="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-3 px-6 py-4 bg-surface-50 border-b border-surface-200">
-                <div>
-                    <dt class="text-[11px] font-medium text-surface-500">Total Pelatihan</dt>
-                    <dd class="font-mono tabular-nums text-sm font-bold text-surface-900 mt-0.5">{{ number_format($learningSummary['total_trainings'], 0, ',', '.') }}</dd>
-                </div>
-                <div>
-                    <dt class="text-[11px] font-medium text-surface-500">Total Jam Pembelajaran (JPL)</dt>
-                    <dd class="font-mono tabular-nums text-sm font-bold text-surface-900 mt-0.5">
-                        {{ number_format($learningSummary['total_man_hours'], 0, ',', '.') }}
-                        <span class="font-sans text-[11px] font-normal text-surface-500">jam</span>
-                    </dd>
-                </div>
-                <div>
-                    <dt class="text-[11px] font-medium text-surface-500">Sertifikat Terunggah</dt>
-                    <dd class="font-mono tabular-nums text-sm font-bold text-surface-900 mt-0.5">
-                        {{ number_format($learningSummary['certificates_count'], 0, ',', '.') }}
-                        <span class="font-sans text-[11px] font-normal text-surface-500">dari {{ number_format($learningSummary['total_trainings'], 0, ',', '.') }}</span>
-                    </dd>
-                </div>
-            </dl>
-
-            <div class="p-6">
-                @livewire('tables.training-table', ['employeeId' => $employee->nik], key('riwayat-pelatihan-' . $employee->nik))
-            </div>
+            @can(\App\Support\HrisPermission::PELATIHAN_MANAGE)
+                <x-admin.button href="{{ route('admin.trainings.index') }}" variant="secondary" size="sm" icon="fas fa-graduation-cap" class="shrink-0">Modul Pelatihan</x-admin.button>
+            @endcan
         </div>
+
+        <div role="group" aria-label="Ringkasan pembelajaran karyawan" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <x-admin.kpi-card
+                title="Total Pelatihan"
+                :value="$learningSummary['total_trainings']"
+                subtitle="Program diikuti"
+                icon="fas fa-graduation-cap"
+                theme="primary"
+            />
+            <x-admin.kpi-card
+                title="Total Jam Pembelajaran (JPL)"
+                :value="number_format($learningSummary['total_man_hours'], 0, ',', '.').' jam'"
+                subtitle="Akumulasi keseluruhan"
+                icon="fas fa-clock"
+                theme="teal"
+            />
+            <x-admin.kpi-card
+                :title="'JPL Tahun '.now()->year"
+                :value="number_format($learningSummary['year_man_hours'] ?? 0, 0, ',', '.').' jam'"
+                subtitle="Realisasi tahun berjalan"
+                icon="fas fa-calendar-check"
+                :theme="($learningSummary['year_man_hours'] ?? 0) > 0 ? 'info' : 'neutral'"
+            />
+            <x-admin.kpi-card
+                title="Sertifikat Terunggah"
+                :value="(int) $learningSummary['certificates_count']"
+                :subtitle="'dari '.number_format($learningSummary['total_trainings'], 0, ',', '.')"
+                icon="fas fa-award"
+                :theme="($learningSummary['certificates_count'] ?? 0) > 0 ? 'earth' : 'neutral'"
+            />
+        </div>
+
+        @livewire('tables.training-table', ['employeeId' => $employee->nik], key('riwayat-pelatihan-' . $employee->nik))
     </div>
 
 </div>

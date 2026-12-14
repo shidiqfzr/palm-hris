@@ -81,13 +81,12 @@ class EmployeeTemplateFormasiSheet implements FromArray, WithEvents, WithHeading
                 $sheet = $event->sheet->getDelegate();
                 $lastRow = $this->lastSeatRow();
 
-                $sheet->freezePane('A2');
                 $sheet->setAutoFilter("A1:H{$lastRow}");
                 $sheet->getRowDimension(1)->setRowHeight(26);
 
                 $sheet->getStyle('A1:H1')->applyFromArray([
                     'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1B5330']],
+                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '2F8250']],
                     'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
                 ]);
 
@@ -95,6 +94,9 @@ class EmployeeTemplateFormasiSheet implements FromArray, WithEvents, WithHeading
                     $sheet->getColumnDimension($col)->setWidth($width);
                 }
                 $sheet->getStyle("C2:H{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+                $sheet->freezePane('A2', 'A2');
+                $sheet->setSelectedCell('A2');
 
                 // Katalog bersifat acuan: dikunci tanpa kata sandi. Penyaringan boleh, pengurutan tidak (merusak
                 // pengelompokan per unit yang dipakai dropdown Jabatan).

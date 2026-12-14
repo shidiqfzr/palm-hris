@@ -34,8 +34,8 @@ $row = function (string $nik, string $nama, object $seat, array $override = []):
         'agama' => 'Islam', 'susunan_keluarga' => 'K/2', 'status_karyawan' => 'Tetap (PKWTT)', 'unit_kerja' => $seat->unit, 'jabatan' => $seat->jabatan,
         'golongan' => $karpim ? 'IIIA/00' : 'IIA/00', 'status_penugasan' => 'Definitif', 'tugas_rangkap_penugasan_sementara' => '',
         'tmt_bekerja' => '2015-01-01', 'tanggal_diangkat_staf' => '2017-01-01', 'tanggal_dalam_jabatan' => '2020-01-01', 'tmt_unit_kerja' => '2020-01-01',
-        'jalur_masuk' => 'Reguler', 'job_grade' => $karpim ? 11 : 5, 'person_grade' => $karpim ? 11 : 5, 'pendidikan_terakhir' => 'S1', 'sekolah' => 'Universitas Uji',
-        'tanggal_mbt' => '', 'tanggal_pensiun' => '',
+        'jalur_masuk' => 'Reguler', 'job_grade' => $karpim ? 11 : 5, 'person_grade' => $karpim ? 11 : 5, 'pendidikan_terakhir' => 'S1', 'sekolah' => 'Universitas Uji', 'jurusan' => 'Agronomi',
+        'tanggal_pensiun' => '',
     ];
 
     return array_map(fn (string $field) => $values[$field], EmployeeImportColumns::fields(EmployeeImportColumns::LAYOUT_TEMPLATE));

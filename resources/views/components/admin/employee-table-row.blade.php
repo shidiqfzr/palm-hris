@@ -48,12 +48,12 @@
                             <span aria-hidden="true">BUP</span>
                             <span class="sr-only">Masa Pensiun (BUP)</span>
                         </span>
-                    @elseif($employee->isMbtActive())
-                        <span class="inline-flex shrink-0 items-center gap-1 rounded border border-warning-200 bg-warning-100 px-1.5 py-0.5 text-[10px] font-bold text-warning-800"
-                            title="Karyawan dalam Masa Bebas Tugas (MBT, {{ \App\Services\KepegawaianPolicy::MBT_BULAN_SEBELUM_PENSIUN }} bulan sebelum pensiun) sejak {{ $employee->effective_tanggal_mbt?->format('d M Y') }} s/d {{ $employee->effective_tanggal_pensiun?->format('d M Y') }}">
+                    @elseif($employee->isApproachingPension())
+                        <span class="inline-flex shrink-0 items-center gap-1 rounded border border-warning-200 bg-warning-50 px-1.5 py-0.5 text-[10px] font-bold text-warning-800"
+                            title="Karyawan menjelang Batas Usia Pensiun (BUP {{ \App\Services\KepegawaianPolicy::BATAS_USIA_PENSIUN }} Tahun) pada {{ $employee->effective_tanggal_pensiun?->format('d M Y') }} ({{ $employee->pension_countdown }})">
                             <i class="fas fa-hourglass-half text-[10px]" aria-hidden="true"></i>
-                            <span aria-hidden="true">MBT</span>
-                            <span class="sr-only">Masa Bebas Tugas (MBT)</span>
+                            <span aria-hidden="true">Menjelang Pensiun</span>
+                            <span class="sr-only">Menjelang Pensiun ({{ $employee->pension_countdown }})</span>
                         </span>
                     @endif
                 </div>
@@ -90,7 +90,7 @@
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-surface-100 text-surface-700 border border-surface-200 shadow-2xs"
                     title="Formasi penampungan fungsional non-struktural (Advisor/Overflow Pool)">
                     <i class="fas fa-layer-group text-[10px] text-surface-500" aria-hidden="true"></i>
-                    Fungsional Pool
+                    Jabatan Penampungan
                 </span>
             @endif
         </div>
@@ -107,7 +107,7 @@
                     <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold border shadow-2xs {{ $badgeStyle }}"
                         title="Tugas Tambahan Aktif: {{ $cj->jabatan }} di {{ $cj->unit_kerja }} (sejak {{ $cj->tmt_awal?->format('d M Y') }})">
                         <i class="fas fa-briefcase text-[10px] opacity-75 shrink-0" aria-hidden="true"></i>
-                        <span>{{ $cj->status_penugasan }}: {{ $cj->jabatan }} <span class="font-normal opacity-85">— {{ $cj->unit_kerja }}</span></span>
+                        <span>{{ \App\Models\Employee::assignmentStatusBadge($cj->status_penugasan) }}: {{ $cj->jabatan }} <span class="font-normal opacity-85">— {{ $cj->unit_kerja }}</span></span>
                     </span>
                 @endforeach
             </div>
@@ -182,7 +182,9 @@
         <x-admin.row-menu :label="$employee->nama">
             <x-admin.master.menu-item icon="fas fa-id-card" :href="route('admin.employees.show', $employee->nik)">Profil Lengkap</x-admin.master.menu-item>
             <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.employees.edit', $employee->nik)">Ubah Data Karyawan</x-admin.master.menu-item>
-            <x-admin.master.menu-item icon="fas fa-exchange-alt" :href="route('admin.mutasi.create', ['nik' => $employee->nik])">Ajukan Mutasi</x-admin.master.menu-item>
+            @if (\App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
+                <x-admin.master.menu-item icon="fas fa-exchange-alt" :href="route('admin.mutasi.create', ['nik' => $employee->nik])">Ajukan Mutasi</x-admin.master.menu-item>
+            @endif
             <x-admin.master.menu-item icon="fas fa-trash-alt" tone="danger" separated
                 @click="confirmDelete('{{ $employee->nik }}', '{{ addslashes($employee->nama) }}', '{{ route('admin.employees.destroy', $employee->nik) }}')">Hapus Karyawan</x-admin.master.menu-item>
         </x-admin.row-menu>

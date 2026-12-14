@@ -8,8 +8,8 @@
     ]" />
 
     @if ($step === 1)
-        <div class="flex items-start gap-3 rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm leading-relaxed text-primary-900" role="status">
-            <i class="fas fa-circle-info mt-1" aria-hidden="true"></i>
+        <div class="flex items-baseline gap-3 rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm leading-relaxed text-primary-900" role="status">
+            <i class="fas fa-circle-info shrink-0" aria-hidden="true"></i>
             <p>
                 <span class="font-semibold">SK struktur diterbitkan Holding.</span>
                 Regional V mencatat SK yang sudah diterima dan menerapkan perubahannya pada struktur organisasi di aplikasi. Isi formulir ini sesuai SK dari Holding.
@@ -140,6 +140,26 @@
                             <x-admin.form.select name="positionPairs.{{ $i }}.old" label="Adalah penggantian nama dari" wire:model="positionPairs.{{ $i }}.old" :options="array_combine($options, $options) ?: []" placeholder="Jabatan baru (bukan pengganti nama)" />
                         </div>
                     @endforeach
+                </x-admin.form.section>
+            @endif
+
+            @if ($operationalUnits !== [])
+                @php($opChangedCount = collect($operationalUnits)->filter(fn ($row) => $row['target'] !== $row['current'])->count())
+                <x-admin.form.section :number="++$sectionNumber" title="Status Operasional Unit (Opsional)" description="Tetapkan unit yang berhenti beroperasi menjadi Non-Operasional (Pemeliharaan Aset) tanpa menutup unit secara administratif">
+                    <details wire:key="operational-status-units" class="rounded-xl border border-surface-200 px-4 py-3" @if ($opChangedCount > 0) open @endif>
+                        <summary class="cursor-pointer text-sm font-semibold text-surface-800 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                            Atur status operasional unit
+                            <span class="font-normal text-surface-500">· {{ $opChangedCount > 0 ? $opChangedCount.' unit diubah' : 'Opsional — unit Non-Operasional tetap aktif untuk 1 penanggung jawab pemeliharaan aset' }}</span>
+                        </summary>
+                        <div class="mt-3 space-y-3">
+                            @foreach ($operationalUnits as $i => $row)
+                                <div wire:key="op-unit-{{ $i }}" class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                                    <p class="text-sm font-medium text-surface-800">{{ $row['unit'] }}</p>
+                                    <x-admin.form.select name="operationalUnits.{{ $i }}.target" label="Status Operasional" wire:model="operationalUnits.{{ $i }}.target" :options="$operationalStatusOptions" />
+                                </div>
+                            @endforeach
+                        </div>
+                    </details>
                 </x-admin.form.section>
             @endif
 

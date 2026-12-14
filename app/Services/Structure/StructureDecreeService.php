@@ -10,6 +10,7 @@ use App\Models\Position;
 use App\Models\StructureDecree;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Bezetting\BezettingRecapService;
 use App\Services\Formasi\FormasiCatalog;
 use App\Services\Formasi\FormasiExcelParser;
 use App\Services\Formasi\MasterFormasiService;
@@ -108,7 +109,7 @@ class StructureDecreeService
                     'source_sha256' => (string) hash_file('sha256', $workbook->getRealPath()),
                     'target' => $target,
                     'diff' => $diff->toArray(),
-                    'unit_mapping' => ['mapping' => [], 'closed' => [], 'new_units' => [], 'positions' => []],
+                    'unit_mapping' => ['mapping' => [], 'closed' => [], 'new_units' => [], 'positions' => [], 'operational_status' => []],
                 ]);
 
                 $storedDirectory = "structure-decrees/{$decree->id}";
@@ -137,8 +138,9 @@ class StructureDecreeService
      * @param  list<string>  $closedUnits
      * @param  array<string, array{kode?: ?string, wilayah?: ?string, urutan?: ?int}>  $newUnitAttributes
      * @param  array<string, string>  $positionMapping  [namaJabatanLama => namaJabatanBaru]
+     * @param  array<string, string>  $operationalStatus  [namaUnitSaatIni => 'aktif'|'non_operasional']
      */
-    public function updateReview(StructureDecree $decree, array $unitMapping, array $closedUnits, array $newUnitAttributes, array $positionMapping, User $user): StructureDecree
+    public function updateReview(StructureDecree $decree, array $unitMapping, array $closedUnits, array $newUnitAttributes, array $positionMapping, User $user, array $operationalStatus = []): StructureDecree
     {
         $this->authorize($user, 'struktur.prepare');
 
@@ -151,6 +153,7 @@ class StructureDecreeService
             'closed' => array_values($closedUnits),
             'new_units' => $newUnitAttributes,
             'positions' => array_filter($positionMapping, fn ($new, $old) => $new !== '' && $new !== $old, ARRAY_FILTER_USE_BOTH),
+            'operational_status' => array_filter($operationalStatus, fn ($status) => array_key_exists($status, Unit::OPERATIONAL_STATUS_LABELS)),
         ];
         $decree->diff = $this->preview($decree)->toArray();
         $decree->status = StructureDecree::STATUS_DRAFT;
@@ -170,6 +173,7 @@ class StructureDecreeService
             $mapping['mapping'] ?? [],
             $mapping['closed'] ?? [],
             $mapping['positions'] ?? [],
+            $mapping['operational_status'] ?? [],
         );
     }
 
@@ -321,7 +325,7 @@ class StructureDecreeService
             $this->assertStatus($decree, [StructureDecree::STATUS_SUBMITTED], 'disetujui');
 
             if (config('hris.structure.require_approval') && $decree->submitted_by === $checker->id) {
-                throw new StructureDecreeException('SK tidak dapat disetujui oleh pengajunya sendiri. Persetujuan harus dilakukan admin lain (prinsip empat mata).');
+                throw new StructureDecreeException('SK tidak dapat disetujui oleh pengajunya sendiri. Persetujuan harus dilakukan Pejabat Penyetuju SDM lain (prinsip empat mata).');
             }
 
             if ($this->isStale($decree)) {
@@ -375,8 +379,9 @@ class StructureDecreeService
                 throw new StructureDecreeException('Admin yang menyetujui SK tidak ditemukan.');
             }
 
-            // Bekukan periode MPP bulan sebelumnya dengan struktur lama sebelum struktur berubah.
+            // Bekukan periode MPP dan draf rekap Bezetting bulan sebelumnya dengan struktur lama sebelum struktur berubah.
             app(MppPeriodService::class)->freezeBefore($decree->effective_date, null);
+            app(BezettingRecapService::class)->freezeBefore($decree->effective_date, null);
 
             DB::transaction(function () use ($decree, $actor, $previousStatus): void {
                 MasterAuditLog::forDecree($decree->id, function () use ($decree, $actor, $previousStatus): void {
@@ -471,6 +476,10 @@ class StructureDecreeService
 
         foreach ($diff->ofType('unit.reactivate') as $change) {
             $service->setUnitActive(Unit::where('nama', $change['unit'])->firstOrFail(), true, $reason, $actor);
+        }
+
+        foreach ($diff->ofType('unit.operational_status') as $change) {
+            $service->setUnitOperationalStatus(Unit::where('nama', $change['unit'])->firstOrFail(), $change['to'], $reason, $actor);
         }
 
         foreach ($diff->ofType('position.rename') as $change) {

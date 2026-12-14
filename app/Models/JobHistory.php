@@ -114,6 +114,20 @@ class JobHistory extends Model
         return $this->sumber !== self::SUMBER_MUTASI;
     }
 
+    /** Whether this career row represents a concurrent assignment (Plt, Pj, imported duty, or Tugas Rangkap). */
+    public function isConcurrent(): bool
+    {
+        if ($this->jenis_perubahan_terdeteksi === 'TUGAS_RANGKAP') {
+            return true;
+        }
+
+        if ($this->sumber === self::SUMBER_IMPOR) {
+            return true;
+        }
+
+        return in_array($this->status_penugasan, [Employee::STATUS_PLT, Employee::STATUS_PJ], true);
+    }
+
     /**
      * Bulan berkas Bezetting tempat riwayat ini pertama kali terbaca, mis. "Bez Feb 2026".
      * Diambil dari catatan yang ditulis proses rekonstruksi; null untuk sumber lain.

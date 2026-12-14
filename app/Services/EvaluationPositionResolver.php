@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\Employee;
 use App\Models\JobHistory;
+use App\Models\Position;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -14,6 +16,12 @@ use Illuminate\Support\Collection;
  */
 class EvaluationPositionResolver
 {
+    /** @var Collection<string, Position>|null */
+    private ?Collection $positionsCache = null;
+
+    /** @var array<string, string> */
+    private array $rmLevelCache = [];
+
     public function __construct(
         private ?ManPowerPlanningService $planning = null,
     ) {
@@ -34,28 +42,33 @@ class EvaluationPositionResolver
             return collect();
         }
 
-        return JobHistory::query()
-            ->applied()
-            ->whereIn('employee_nik', $uniqueNiks)
-            ->orderBy('tmt_awal')
-            ->orderBy('id')
-            ->get([
-                'id',
-                'employee_nik',
-                'jabatan',
-                'unit_kerja',
-                'status_penugasan',
-                'level',
-                'golongan',
-                'job_grade',
-                'tmt_awal',
-                'tmt_akhir',
-                'sumber',
-                'jenis_perubahan_terdeteksi',
-                'is_applied',
-                'deleted_at',
-            ])
-            ->groupBy('employee_nik');
+        $rows = collect();
+        foreach (array_chunk($uniqueNiks, 500) as $nikChunk) {
+            $chunkRows = JobHistory::query()
+                ->applied()
+                ->whereIn('employee_nik', $nikChunk)
+                ->orderBy('tmt_awal')
+                ->orderBy('id')
+                ->get([
+                    'id',
+                    'employee_nik',
+                    'jabatan',
+                    'unit_kerja',
+                    'status_penugasan',
+                    'level',
+                    'golongan',
+                    'job_grade',
+                    'tmt_awal',
+                    'tmt_akhir',
+                    'sumber',
+                    'jenis_perubahan_terdeteksi',
+                    'is_applied',
+                    'deleted_at',
+                ]);
+            $rows = $rows->concat($chunkRows);
+        }
+
+        return $rows->groupBy('employee_nik');
     }
 
     /**
@@ -130,10 +143,11 @@ class EvaluationPositionResolver
      */
     public function resolveForAssessmentDate(
         string $nik,
-        Carbon|string|null $tanggalPelaksanaan,
+        CarbonInterface|string|null $tanggalPelaksanaan,
         ?Collection $preloadedHistories = null,
     ): array {
-        if (blank($tanggalPelaksanaan)) {
+        $dateStr = $this->dateString($tanggalPelaksanaan);
+        if ($dateStr === null) {
             return [
                 'jabatan' => null,
                 'unit_kerja' => null,
@@ -141,21 +155,20 @@ class EvaluationPositionResolver
             ];
         }
 
-        $date = $tanggalPelaksanaan instanceof Carbon
-            ? $tanggalPelaksanaan->copy()->startOfDay()
-            : Carbon::parse((string) $tanggalPelaksanaan)->startOfDay();
-
         $histories = $this->eligibleHistories($nik, $preloadedHistories);
 
-        $covering = $histories->filter(function (JobHistory $row) use ($date): bool {
-            $rowStart = $this->startOf($row);
-            $rowEnd = $row->tmt_akhir ? Carbon::parse($row->tmt_akhir)->startOfDay() : null;
+        $covering = $histories->filter(function (JobHistory $row) use ($dateStr): bool {
+            $rowStart = $this->dateString($row->tmt_awal);
+            if ($rowStart === null) {
+                return false;
+            }
 
-            if ($rowEnd !== null && $rowEnd->lt($rowStart)) {
+            $rowEnd = $this->dateString($row->tmt_akhir);
+            if ($rowEnd !== null && $rowEnd < $rowStart) {
                 $rowEnd = $rowStart;
             }
 
-            return $rowStart->lte($date) && ($rowEnd === null || $rowEnd->gte($date));
+            return $rowStart <= $dateStr && ($rowEnd === null || $rowEnd >= $dateStr);
         });
 
         if ($covering->isEmpty()) {
@@ -171,8 +184,8 @@ class EvaluationPositionResolver
         /** @var JobHistory $winner */
         $winner = $candidates
             ->sort(function (JobHistory $a, JobHistory $b): int {
-                $startA = $this->startOf($a)->getTimestamp();
-                $startB = $this->startOf($b)->getTimestamp();
+                $startA = $this->dateString($a->tmt_awal) ?? '';
+                $startB = $this->dateString($b->tmt_awal) ?? '';
 
                 if ($startA !== $startB) {
                     return $startB <=> $startA;
@@ -182,12 +195,10 @@ class EvaluationPositionResolver
             })
             ->first();
 
-        $derived = $this->deriveClassification($winner);
-
         return [
             'jabatan' => filled($winner->jabatan) ? (string) $winner->jabatan : null,
             'unit_kerja' => filled($winner->unit_kerja) ? (string) $winner->unit_kerja : null,
-            'rm_level' => $derived['rm_level'],
+            'rm_level' => $this->deriveRmLevel($winner),
         ];
     }
 
@@ -228,22 +239,9 @@ class EvaluationPositionResolver
      */
     private function prioritizePrimary(Collection $rows): Collection
     {
-        $primary = $rows->filter(fn (JobHistory $row): bool => ! $this->isConcurrent($row));
+        $primary = $rows->filter(fn (JobHistory $row): bool => ! $row->isConcurrent());
 
         return $primary->isNotEmpty() ? $primary : $rows;
-    }
-
-    private function isConcurrent(JobHistory $row): bool
-    {
-        if ($row->jenis_perubahan_terdeteksi === 'TUGAS_RANGKAP') {
-            return true;
-        }
-
-        if ($row->sumber === JobHistory::SUMBER_IMPOR) {
-            return true;
-        }
-
-        return in_array($row->status_penugasan, [Employee::STATUS_PLT, Employee::STATUS_PJ], true);
     }
 
     private function startOf(JobHistory $row): Carbon
@@ -275,6 +273,16 @@ class EvaluationPositionResolver
     }
 
     /**
+     * Resolves RM Band and Bidang Fungsional for a historical JobHistory row via ManPowerPlanningService.
+     *
+     * @return array{rm_level: ?string, bidang_tugas: ?string}
+     */
+    public function classifyHistoryRow(JobHistory $row): array
+    {
+        return $this->deriveClassification($row);
+    }
+
+    /**
      * Delegates RM Band and Bidang Fungsional calculation to ManPowerPlanningService (AGENTS.md / DOMAIN.md §9.1).
      *
      * @return array{rm_level: ?string, bidang_tugas: ?string}
@@ -298,8 +306,61 @@ class EvaluationPositionResolver
         ]);
 
         return [
-            'rm_level' => $this->planning->determineRmLevel($synthetic),
+            'rm_level' => $this->deriveRmLevel($row),
             'bidang_tugas' => $this->planning->determineBidang($synthetic),
         ];
+    }
+
+    private function deriveRmLevel(JobHistory $row): ?string
+    {
+        if (blank($row->jabatan)) {
+            return null;
+        }
+
+        $cacheKey = "{$row->jabatan}|{$row->level}|{$row->golongan}|{$row->job_grade}";
+        if (isset($this->rmLevelCache[$cacheKey])) {
+            return $this->rmLevelCache[$cacheKey];
+        }
+
+        $synthetic = new Employee([
+            'jabatan' => (string) $row->jabatan,
+            'unit_kerja' => (string) ($row->unit_kerja ?? ''),
+            'level' => $row->level,
+            'golongan' => $row->golongan,
+            'job_grade' => $row->job_grade,
+            'rm_level' => null,
+        ]);
+
+        return $this->rmLevelCache[$cacheKey] = $this->planning->determineRmLevel($synthetic, $this->positions());
+    }
+
+    /**
+     * @return Collection<string, Position>
+     */
+    private function positions(): Collection
+    {
+        return $this->positionsCache ??= Position::getAllCached();
+    }
+
+    private function dateString(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof CarbonInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        $str = trim((string) $value);
+        if ($str === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $str) === 1) {
+            return substr($str, 0, 10);
+        }
+
+        return Carbon::parse($str)->format('Y-m-d');
     }
 }

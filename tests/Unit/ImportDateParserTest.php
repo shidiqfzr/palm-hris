@@ -33,7 +33,7 @@ class ImportDateParserTest extends TestCase
 
     public function test_the_date_field_list_covers_the_tanggal_columns_of_the_import_row(): void
     {
-        foreach (['tanggal_lahir', 'tmt_bekerja', 'tanggal_diangkat_staf', 'tanggal_dalam_jabatan', 'tmt_unit_kerja', 'tanggal_mbt', 'tanggal_pensiun'] as $field) {
+        foreach (['tanggal_lahir', 'tmt_bekerja', 'tanggal_diangkat_staf', 'tanggal_dalam_jabatan', 'tmt_unit_kerja', 'tanggal_pensiun'] as $field) {
             $this->assertContains($field, ImportDateParser::FIELDS);
         }
     }

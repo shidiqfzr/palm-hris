@@ -16,8 +16,9 @@
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pl-2">
                         <div class="space-y-1">
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-info-50 text-info-800 border border-info-200">
-                                    {{ $penugasan->status_penugasan }}
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-info-50 text-info-800 border border-info-200"
+                                    title="{{ $penugasan->status_penugasan }}">
+                                    {{ \App\Models\Employee::assignmentStatusBadge($penugasan->status_penugasan) }}
                                 </span>
                                 <span class="text-xs text-surface-500 tabular-nums">Sejak {{ \Carbon\Carbon::parse($penugasan->tmt_awal)->locale('id')->translatedFormat('d M Y') }}</span>
                             </div>

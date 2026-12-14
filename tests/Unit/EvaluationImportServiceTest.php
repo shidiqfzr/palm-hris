@@ -36,7 +36,7 @@ class EvaluationImportServiceTest extends TestCase
 
     public function test_imports_template_baku_and_records_audit_without_scores(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $employee = Employee::factory()->create([
             'nik' => '13004521',
             'jabatan' => 'Asisten Afdeling I',
@@ -90,7 +90,7 @@ class EvaluationImportServiceTest extends TestCase
 
     public function test_imports_rekap_multi_tahun_normalizes_typos_and_skips_unknown_nik(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $employee = Employee::factory()->create([
             'nik' => '13005471',
             'jabatan' => 'Asisten SDM',
@@ -176,8 +176,8 @@ class EvaluationImportServiceTest extends TestCase
 
     public function test_detects_update_diffs_skips_unchanged_and_supports_rollback(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $other = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $other = User::factory()->create(['role' => 'kasubbag_sdm']);
         $empUpdate = Employee::factory()->create(['nik' => '13004521', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Parindu', 'tanggal_dalam_jabatan' => '2024-01-01']);
         $empUnchanged = Employee::factory()->create(['nik' => '13004522', 'jabatan' => 'Asisten Pengolahan', 'unit_kerja' => 'PKS Parindu', 'tanggal_dalam_jabatan' => '2024-01-01']);
         $empNew = Employee::factory()->create(['nik' => '13004523', 'jabatan' => 'Asisten Akuntansi', 'unit_kerja' => 'Bagian Akuntansi & Keuangan', 'tanggal_dalam_jabatan' => '2024-01-01']);
@@ -253,7 +253,7 @@ class EvaluationImportServiceTest extends TestCase
 
     public function test_rollback_is_blocked_if_any_imported_record_was_modified_manually(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $empA = Employee::factory()->create(['nik' => '13004521', 'tanggal_dalam_jabatan' => '2024-01-01']);
         $empB = Employee::factory()->create(['nik' => '13004522', 'tanggal_dalam_jabatan' => '2024-01-01']);
 
@@ -288,7 +288,7 @@ class EvaluationImportServiceTest extends TestCase
     public function test_purge_expired_files_and_snapshots_respects_retention_window(): void
     {
         Storage::fake('local');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $emp = Employee::factory()->create(['nik' => '13004521', 'tanggal_dalam_jabatan' => '2024-01-01']);
         Evaluation::create([
             'employee_nik' => $emp->nik,
@@ -326,7 +326,7 @@ class EvaluationImportServiceTest extends TestCase
 
     public function test_multi_year_import_aligns_each_year_and_assessment_with_historical_job_history_and_rollback_restores_snapshots(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $employee = Employee::factory()->create([
             'nik' => '13004853',
             'jabatan' => 'Kepala Sub Bagian Pengembangan SDM & Talenta',
@@ -439,5 +439,70 @@ class EvaluationImportServiceTest extends TestCase
         $this->assertSame('RM-1', $restored2023->rm_level);
         $this->assertSame('KEU', $restored2023->bidang_tugas);
         $this->assertDatabaseMissing('evaluations', ['employee_nik' => $employee->nik, 'tahun' => 2025]);
+    }
+
+    public function test_unauthorized_commit_preserves_owner_preview_session_and_validates_template_strictly(): void
+    {
+        $owner = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $attacker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        Employee::factory()->create([
+            'nik' => '13004521',
+            'jabatan' => 'Asisten Afdeling I',
+            'unit_kerja' => 'Kebun Parindu',
+            'tanggal_dalam_jabatan' => '2024-01-01',
+        ]);
+
+        $longInstitution = str_repeat('Lembaga Asesmen Nasional ', 6); // > 100 chars
+        $longNote = str_repeat('Catatan evaluasi mendalam untuk pengembangan karir. ', 4); // > 100 chars
+
+        $ss = new Spreadsheet;
+        $eval = $ss->getActiveSheet()->setTitle('Evaluasi Tahunan');
+        $eval->fromArray(['NIK', 'Tahun', 'Sistem Kinerja', 'Skor Kinerja', 'Performance Rating', 'Skor CLI', 'Kategori 9-Box', 'Keterangan'], null, 'A1');
+        // Row 2: valid with long note
+        $eval->fromArray(['13004521', 2025, 'APMS', 102.5, 'Outstanding', 88, 'High Potential', $longNote], null, 'A2');
+        // Row 3: duplicate (NIK, Tahun) inside same file -> skipped
+        $eval->fromArray(['13004521', 2025, 'APMS', 99.0, 'Outstanding', 85, 'High Potential', 'Duplikat'], null, 'A3');
+        // Row 4: invalid score > 150 and unrecognized 9-box category -> skipped
+        $eval->fromArray(['13004521', 2024, 'SMKBK', 200.0, 'On Target', 80, 'Kategori Salah', ''], null, 'A4');
+
+        $assess = $ss->createSheet()->setTitle('Asesmen');
+        $assess->fromArray(['NIK', 'Tanggal Pelaksanaan', 'Masa Berlaku', 'Skor Asesmen', 'Kategori Hasil', 'Keterangan Kompetensi', 'Lembaga Asesmen', 'Keterangan'], null, 'A1');
+        // Row 2: valid assessment with >100-char institution and note
+        $assess->fromArray(['13004521', '2025-06-18', '', 4.2, 'Disarankan', '14 Kompetensi', $longInstitution, $longNote], null, 'A2');
+        // Row 3: expired earlier than execution -> skipped
+        $assess->fromArray(['13004521', '2025-06-18', '2025-01-01', 4.0, 'Disarankan', 'Psikotes', 'Holding', ''], null, 'A3');
+
+        $service = new EvaluationImportService;
+        $preview = $service->preview($this->makeUploadedWorkbook($ss, 'strict_validation.xlsx'), $owner);
+
+        $this->assertSame(2, $preview['summary']['created']);
+        $this->assertSame(3, $preview['summary']['skipped']);
+
+        // Unauthorized commit fails without consuming owner's token
+        try {
+            $service->commit($preview['token'], $attacker);
+            $this->fail('Expected RuntimeException for unauthorized user commit.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('bukan milik akun Anda', $e->getMessage());
+        }
+
+        // Owner can still commit cleanly afterwards
+        $result = $service->commit($preview['token'], $owner);
+        $this->assertSame(1, $result['evaluations_saved']);
+        $this->assertSame(1, $result['assessments_saved']);
+
+        $savedEval = Evaluation::where('employee_nik', '13004521')->where('tahun', 2025)->firstOrFail();
+        $this->assertGreaterThan(100, mb_strlen((string) $savedEval->keterangan));
+
+        $savedAssess = EmployeeAssessment::where('employee_nik', '13004521')->firstOrFail();
+        $this->assertGreaterThan(100, mb_strlen((string) $savedAssess->lembaga_asesmen));
+        $this->assertGreaterThan(100, mb_strlen((string) $savedAssess->keterangan));
+
+        $this->assertDatabaseCount('evaluation_import_changes', 2);
+        $log = EvaluationImportLog::firstOrFail();
+        $rolled = $service->rollback($log, $owner, 'Verifikasi bulk insert perubahan & rollback evaluasi');
+        $this->assertSame(2, $rolled['deleted']);
+        $this->assertDatabaseCount('evaluations', 0);
+        $this->assertDatabaseCount('employee_assessments', 0);
     }
 }

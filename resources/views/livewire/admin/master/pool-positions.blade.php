@@ -10,8 +10,8 @@
 @endphp
 <div class="space-y-6">
     @if ($notice)
-        <div role="status" class="flex items-start gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
-            <i class="fas fa-circle-check mt-0.5" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
+            <i class="fas fa-circle-check shrink-0" aria-hidden="true"></i>
             <span>{{ $notice }}</span>
         </div>
     @endif
@@ -23,7 +23,7 @@
     </div>
 
     <x-admin.table.card>
-        <div wire:loading.delay wire:target="{{ $loadingTargets }}" class="w-full h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
+        <div wire:loading.delay wire:target="{{ $loadingTargets }}" class="w-full h-1 bg-primary-600 motion-safe:animate-pulse"></div>
         <x-admin.table.toolbar
             :table-id="$this->getId()"
             :filters="[]"
@@ -159,7 +159,7 @@
                 <x-slot:subheading>Jabatan baru tanpa kuota dan belum dibuka pada unit mana pun.</x-slot:subheading>
                 <div>
                     <label for="pool-new-nama" class="block text-xs font-bold text-surface-700 mb-1.5">Nama Jabatan <span class="text-danger-700" aria-hidden="true">*</span></label>
-                    <input id="pool-new-nama" type="text" wire:model="newNama" maxlength="255" autocomplete="off" aria-required="true" placeholder="Mis. Asisten Diperbantukan" class="{{ $fieldClass }}">
+                    <input id="pool-new-nama" type="text" wire:model="newNama" maxlength="255" autocomplete="off" aria-required="true" placeholder="Mis. Senior Advisor atau Asisten Diperbantukan" class="{{ $fieldClass }}">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -218,6 +218,9 @@
                         required
                     />
                     <p class="mt-1.5 text-[11px] text-surface-500">Setelah dibuka, karyawan dapat ditambahkan atau diimpor pada jabatan ini di unit tersebut tanpa menghabiskan kuota formasi.</p>
+                    @if ($openingPosition->unitScopeHint())
+                        <p class="mt-1 text-[11px] font-medium text-primary-700">Cakupan unit yang sesuai: {{ $openingPosition->unitScopeHint() }}.</p>
+                    @endif
                 </div>
                 @error('open')
                     <div role="alert" class="p-3 bg-danger-50 border border-danger-200 rounded-xl text-xs text-danger-700 font-semibold">{{ $message }}</div>

@@ -28,7 +28,7 @@ class FormasiSeatGuard
             ->first();
 
         if (! $seat) {
-            return 'Jabatan Formasi tidak valid untuk Unit Kerja dan Level Strata Karyawan yang dipilih.';
+            return 'Jabatan Formasi tidak valid untuk Unit Kerja dan Strata Karyawan yang dipilih.';
         }
 
         if ($statusPenugasan !== 'Definitif' || $seat->is_overflow || $seat->is_diperban) {

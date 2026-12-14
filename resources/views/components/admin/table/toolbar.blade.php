@@ -110,6 +110,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 @foreach ($selectFilters as $filter)
                     <x-admin.filter-select
+                        wire:key="{{ $tableId }}-select-{{ $filter->property }}"
                         :id="$tableId.'-filter-'.$filter->property"
                         :model="$filter->property"
                         :label="$filter->label"

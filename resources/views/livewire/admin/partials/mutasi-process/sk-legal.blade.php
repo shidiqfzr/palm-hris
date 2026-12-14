@@ -136,15 +136,23 @@
         <!-- Baris 2: 2 Kolom -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-1">
             <!-- Berkas Lampiran SK Digital -->
-            <x-admin.file-upload 
-                wire-model="form.fileSk"
-                :file="$form->fileSk"
-                label="Berkas Lampiran SK Digital"
-                helper="(PDF, Maks. 5MB)"
-                button-text="Pilih Berkas"
-                change-button-text="Ganti Berkas"
-                error-key="fileSk"
-            />
+            <div class="space-y-2">
+                <x-admin.file-upload 
+                    wire-model="form.fileSk"
+                    :file="$form->fileSk"
+                    label="Berkas Lampiran SK Digital"
+                    helper="(PDF, Maks. 5MB)"
+                    button-text="Pilih Berkas"
+                    change-button-text="Ganti Berkas"
+                    error-key="fileSk"
+                />
+                @if ($this->proposal?->file_sk && ! $form->fileSk)
+                    <p class="text-[11px] text-primary-800 font-medium flex items-center gap-1.5">
+                        <i class="fas fa-file-pdf text-danger" aria-hidden="true"></i>
+                        <span>Lampiran SK tersimpan pada draf ({{ basename($this->proposal->file_sk) }}).</span>
+                    </p>
+                @endif
+            </div>
 
             <!-- Catatan Pokok / Perihal Mutasi -->
             <div>

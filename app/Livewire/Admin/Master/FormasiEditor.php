@@ -15,6 +15,7 @@ use App\Services\Formasi\MasterFormasiService;
 use App\Services\JobVacancyService;
 use App\Services\ManPowerPlanningService;
 use App\Support\DataTable\Filter;
+use App\Support\HrisPermission;
 use App\Support\SearchTerms;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -100,6 +101,11 @@ class FormasiEditor extends Component
     /** Dialog Tambah Formasi Jabatan (pilih jabatan yang sudah ada) sedang terbuka. */
     public bool $addingSeat = false;
 
+    public function boot(): void
+    {
+        $this->authorizeAdmin();
+    }
+
     /** Halaman detail unit membuka komponen ini dengan unit terpilih; daftar unit membukanya tanpa unit. */
     public function mount(?int $unitId = null): void
     {
@@ -144,7 +150,7 @@ class FormasiEditor extends Component
                 $i + 1,
                 $row->nama,
                 $row->wilayah,
-                $row->is_active ? 'Aktif' : 'Nonaktif',
+                $row->status_label,
                 $row->seats,
                 $row->kuota,
                 $row->filled,
@@ -217,7 +223,12 @@ class FormasiEditor extends Component
     {
         return [
             Filter::select('wilayahFilter', 'Wilayah', array_combine(Unit::WILAYAH_LIST, Unit::WILAYAH_LIST))->icon('fas fa-location-dot'),
-            Filter::select('statusFilter', 'Status', ['active' => 'Aktif', 'inactive' => 'Nonaktif', 'vacant' => 'Ada formasi kosong'])->icon('fas fa-toggle-on'),
+            Filter::select('statusFilter', 'Status', [
+                'active' => 'Aktif (Beroperasi)',
+                'non_operational' => 'Non-Operasional (Pemeliharaan Aset)',
+                'inactive' => 'Nonaktif (Ditutup)',
+                'vacant' => 'Ada formasi kosong',
+            ])->icon('fas fa-toggle-on'),
         ];
     }
 
@@ -278,7 +289,7 @@ class FormasiEditor extends Component
 
     /**
      * Catat pembukaan daftar pemegang jabatan pada master_audit_logs (UU PDP) karena daftar memuat nama dan tanggal
-     * MBT/pensiun. Yang tercatat hanya unit, jabatan, RM Band, bidang, dan jumlah baris; tidak ada nama atau NIK.
+     * pensiun. Yang tercatat hanya unit, jabatan, RM Band, bidang, dan jumlah baris; tidak ada nama atau NIK.
      */
     private function auditOccupantAccess(): void
     {
@@ -664,7 +675,8 @@ class FormasiEditor extends Component
         $rows = $this->unitOverview
             ->when(SearchTerms::tokens($this->unitQuery) !== [], fn ($rows) => $rows->filter(fn ($row) => SearchTerms::matchesAll($this->unitQuery, [$row->nama])))
             ->when($this->wilayahFilter !== '', fn ($rows) => $rows->where('wilayah', $this->wilayahFilter))
-            ->when($this->statusFilter === 'active', fn ($rows) => $rows->where('is_active', true))
+            ->when($this->statusFilter === 'active', fn ($rows) => $rows->where('is_active', true)->where('operational_status', Unit::OPERATIONAL_ACTIVE))
+            ->when($this->statusFilter === 'non_operational', fn ($rows) => $rows->where('is_active', true)->where('operational_status', Unit::OPERATIONAL_NON_OPERATIONAL))
             ->when($this->statusFilter === 'inactive', fn ($rows) => $rows->where('is_active', false))
             ->when($this->statusFilter === 'vacant', fn ($rows) => $rows->where('vacant', '>', 0));
 
@@ -705,6 +717,8 @@ class FormasiEditor extends Component
                 'nama' => $unit->nama,
                 'wilayah' => $unit->wilayah,
                 'is_active' => $unit->is_active,
+                'operational_status' => $unit->operational_status ?? Unit::OPERATIONAL_ACTIVE,
+                'status_label' => $unit->statusLabel(),
                 'seats' => $rows->count(),
                 'kuota' => (int) $rows->sum('kuota'),
                 'filled' => (int) $rows->sum('filled'),
@@ -738,7 +752,7 @@ class FormasiEditor extends Component
     /**
      * Total lintas unit untuk KPI layar awal.
      *
-     * @return array{units: int, seats: int, kuota: int, filled: int, over: int, vacant: int, vacant_formasi: int}
+     * @return array{units: int, non_operational: int, seats: int, kuota: int, filled: int, over: int, vacant: int, vacant_formasi: int}
      */
     #[Computed]
     public function overviewStats(): array
@@ -747,6 +761,7 @@ class FormasiEditor extends Component
 
         return [
             'units' => $rows->count(),
+            'non_operational' => $rows->where('is_active', true)->where('operational_status', Unit::OPERATIONAL_NON_OPERATIONAL)->count(),
             'seats' => (int) $rows->sum('seats'),
             'kuota' => (int) $rows->sum('kuota'),
             'filled' => (int) $rows->sum('filled'),
@@ -770,10 +785,10 @@ class FormasiEditor extends Component
 
     /**
      * Karyawan yang menempati formasi jabatan terbuka, dalam bentuk baris untuk `x-admin.personnel-drawer`.
-     * Hanya nama, status, golongan, tanggal MBT/pensiun, dan NIK (khusus untuk tautan profil) yang dimuat; NIK tidak
+     * Hanya nama, status, golongan, tanggal pensiun, dan NIK (khusus untuk tautan profil) yang dimuat; NIK tidak
      * tampil sebagai teks. Tanggal dihitung model Employee (efektif) dan diformat oleh ManPowerPlanningService.
      *
-     * @return list<array{nik: string, nama: string, golongan: ?string, status_karyawan: ?string, tanggal_mbt: string, tanggal_pensiun: string}>
+     * @return list<array{nik: string, nama: string, golongan: ?string, status_karyawan: ?string, tanggal_pensiun: string}>
      */
     #[Computed]
     public function occupants(): array
@@ -789,13 +804,12 @@ class FormasiEditor extends Component
             ->where('jabatan', $seat->jabatan)
             ->orderBy('nama')
             ->limit(self::OCCUPANT_LIMIT)
-            ->get(['nik', 'nama', 'golongan', 'status_karyawan', 'tanggal_lahir', 'tanggal_pensiun', 'tanggal_mbt'])
+            ->get(['nik', 'nama', 'golongan', 'status_karyawan', 'tanggal_lahir', 'tanggal_pensiun'])
             ->map(fn (Employee $employee) => [
                 'nik' => $employee->nik,
                 'nama' => $employee->nama,
                 'golongan' => $employee->golongan ?: null,
                 'status_karyawan' => $employee->status_karyawan,
-                'tanggal_mbt' => $mpp->dateLabel($employee->effective_tanggal_mbt),
                 'tanggal_pensiun' => $mpp->dateLabel($employee->effective_tanggal_pensiun),
             ])
             ->all();
@@ -855,6 +869,6 @@ class FormasiEditor extends Component
 
     private function authorizeAdmin(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 }

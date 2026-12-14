@@ -6,6 +6,7 @@ use App\Services\Mutasi\MutasiPolicy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class Evaluation extends Model
 {
@@ -48,48 +49,73 @@ class Evaluation extends Model
 
     /**
      * Taksonomi Matriks Talenta 9-Box Holding Perkebunan (DOMAIN.md §6),
-     * terurut dari prioritas tertinggi ke terendah beserta pemetaan kuadran 1–9 dan kelompok KPI.
+     * memetakan 5 kategori baku ke kuadran Romawi I–IX dan kelompok KPI.
      */
     public const BOX_CATEGORIES = [
         'High Potential' => [
-            'box' => 9,
+            'boxes' => ['I'],
+            'box' => 'I',
             'meaning' => 'Potensi Tinggi, Kinerja Tinggi',
             'group' => 'high_potential',
         ],
-        'Promotable 1' => [
-            'box' => 8,
-            'meaning' => 'Siap Promosi Prioritas 1',
-            'group' => 'promotable',
-        ],
-        'Promotable 2' => [
-            'box' => 6,
-            'meaning' => 'Siap Promosi Prioritas 2',
-            'group' => 'promotable',
-        ],
-        'Promotable 3' => [
-            'box' => 5,
-            'meaning' => 'Siap Promosi / Pengembangan 3',
-            'group' => 'promotable',
-        ],
-        'Promotable 4' => [
-            'box' => 4,
-            'meaning' => 'Pengembangan Terarah 4',
+        'Promotable' => [
+            'boxes' => ['II', 'III', 'IV'],
+            'box' => 'II–IV',
+            'meaning' => 'Siap Promosi / Pengembangan Terarah',
             'group' => 'promotable',
         ],
         'Solid Contributor' => [
-            'box' => 3,
+            'boxes' => ['VII', 'VIII'],
+            'box' => 'VII–VIII',
             'meaning' => 'Kinerja Baik, Kontributor Andal',
             'group' => 'solid',
         ],
         'Sleeping Tiger' => [
-            'box' => 7,
-            'meaning' => 'Potensi Tinggi, Kinerja Perlu Dorongan',
+            'boxes' => ['V', 'VI'],
+            'box' => 'V–VI',
+            'meaning' => 'Potensi Tinggi/Sedang, Kinerja Perlu Dorongan',
             'group' => 'pembinaan',
         ],
         'Unfit' => [
-            'box' => 1,
-            'meaning' => 'Perlu Pembinaan Khusus',
+            'boxes' => ['IX'],
+            'box' => 'IX',
+            'meaning' => 'Potensi Rendah, Kinerja Rendah — Perlu Pembinaan Khusus',
             'group' => 'pembinaan',
+        ],
+    ];
+
+    /**
+     * Label kategori 9-Box historis dari data lama / impor Holding agar tetap kompatibel
+     * di skrining suksesor, mutasi, dan penyuntingan catatan lama.
+     */
+    public const LEGACY_BOX_CATEGORIES = [
+        'Promotable 1' => [
+            'boxes' => ['II'],
+            'box' => 'II',
+            'meaning' => 'Siap Promosi Prioritas 1',
+            'group' => 'promotable',
+            'canonical' => 'Promotable',
+        ],
+        'Promotable 2' => [
+            'boxes' => ['III'],
+            'box' => 'III',
+            'meaning' => 'Siap Promosi Prioritas 2',
+            'group' => 'promotable',
+            'canonical' => 'Promotable',
+        ],
+        'Promotable 3' => [
+            'boxes' => ['IV'],
+            'box' => 'IV',
+            'meaning' => 'Siap Promosi / Pengembangan 3',
+            'group' => 'promotable',
+            'canonical' => 'Promotable',
+        ],
+        'Promotable 4' => [
+            'boxes' => ['IV'],
+            'box' => 'IV',
+            'meaning' => 'Pengembangan Terarah 4',
+            'group' => 'promotable',
+            'canonical' => 'Promotable',
         ],
     ];
 
@@ -123,6 +149,16 @@ class Evaluation extends Model
     }
 
     /**
+     * Seluruh kategori 9-Box yang dikenali (5 kategori baku Holding + 4 label historis Promotable 1–4).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function allKnownBoxCategories(): array
+    {
+        return self::BOX_CATEGORIES + self::LEGACY_BOX_CATEGORIES;
+    }
+
+    /**
      * Pilihan Kategori 9-Box untuk formulir [value => label].
      *
      * @return array<string, string>
@@ -136,7 +172,8 @@ class Evaluation extends Model
         }
 
         if ($current !== null && $current !== '' && ! array_key_exists($current, $options)) {
-            $options[$current] = $current;
+            $legacyMeaning = self::LEGACY_BOX_CATEGORIES[$current]['meaning'] ?? null;
+            $options[$current] = $legacyMeaning !== null ? $current.' ('.$legacyMeaning.')' : $current;
         }
 
         return $options;
@@ -172,7 +209,27 @@ class Evaluation extends Model
             return 'other';
         }
 
-        return self::BOX_CATEGORIES[$kategori]['group'] ?? 'other';
+        return self::allKnownBoxCategories()[$kategori]['group'] ?? 'other';
+    }
+
+    /**
+     * Daftar nama kategori 9-Box (baku maupun historis) yang termasuk ke dalam kelompok KPI tertentu.
+     *
+     * @param  list<string>  $groups
+     * @return list<string>
+     */
+    public static function categoriesForGroups(array $groups): array
+    {
+        return array_keys(array_filter(
+            self::allKnownBoxCategories(),
+            fn (array $meta): bool => in_array($meta['group'], $groups, true),
+        ));
+    }
+
+    public function isGoodTalentBox(): bool
+    {
+        return filled($this->kategori_9box)
+            && Str::contains((string) $this->kategori_9box, MutasiPolicy::GOOD_EVALUATION_BOXES);
     }
 
     /**
@@ -190,6 +247,7 @@ class Evaluation extends Model
             'unift' => 'Unfit',
             'unfit' => 'Unfit',
             'high potential' => 'High Potential',
+            'promotable' => 'Promotable',
             'solid contributor' => 'Solid Contributor',
             'sleeping tiger' => 'Sleeping Tiger',
             'promotable 1' => 'Promotable 1',
@@ -252,6 +310,7 @@ class Evaluation extends Model
     {
         return match ($category) {
             'High Potential' => 'bg-primary-100 text-primary-800 border-primary-200',
+            'Promotable' => 'bg-info-100 text-info-800 border-info-200',
             'Promotable 1' => 'bg-primary-50 text-primary-800 border-primary-200',
             'Promotable 2' => 'bg-info-100 text-info-800 border-info-200',
             'Promotable 3' => 'bg-info-50 text-info-800 border-info-200',
@@ -265,7 +324,7 @@ class Evaluation extends Model
 
     public static function boxMeaning(?string $category): ?string
     {
-        return $category !== null ? (self::BOX_CATEGORIES[$category]['meaning'] ?? null) : null;
+        return $category !== null ? (self::allKnownBoxCategories()[$category]['meaning'] ?? null) : null;
     }
 
     /**
@@ -305,11 +364,16 @@ class Evaluation extends Model
      */
     public function boxKpiTheme(): string
     {
-        if ($this->kategori_9box === 'Unfit') {
+        return self::boxKpiThemeFor($this->kategori_9box);
+    }
+
+    public static function boxKpiThemeFor(?string $category): string
+    {
+        if ($category === 'Unfit') {
             return 'danger';
         }
 
-        return match (self::boxGroup($this->kategori_9box)) {
+        return match (self::boxGroup($category)) {
             'high_potential', 'promotable' => 'primary',
             'solid' => 'info',
             'pembinaan' => 'warning',

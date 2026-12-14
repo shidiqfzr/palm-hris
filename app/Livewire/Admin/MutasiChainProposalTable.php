@@ -107,7 +107,7 @@ class MutasiChainProposalTable extends Component
 
     protected function tableLabel(): string
     {
-        return 'Usulan Mutasi Berantai';
+        return 'Usulan Mutasi';
     }
 
     /** The hub hosts several tables: keep this one out of the shared URL. */
@@ -119,6 +119,11 @@ class MutasiChainProposalTable extends Component
     protected function paginationName(): string
     {
         return 'usulanPage';
+    }
+
+    public function placeholder(): View
+    {
+        return view('components.admin.tab-skeleton');
     }
 
     public function render(): View

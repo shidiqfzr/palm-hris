@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Employee;
 use App\Models\EmployeeImportLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,7 +18,12 @@ class AdminLayoutTest extends TestCase
 
     private function page(): TestResponse
     {
-        $this->actingAs(User::factory()->create(['name' => 'Siti Aminah', 'role' => 'admin']));
+        $this->actingAs(User::factory()->create([
+            'name' => 'Siti Aminah',
+            'username' => 'siti.aminah',
+            'email' => 'siti@example.com',
+            'role' => 'kabag_sdm',
+        ]));
 
         return $this->get(route('admin.employees.index'));
     }
@@ -27,8 +33,41 @@ class AdminLayoutTest extends TestCase
         $this->page()
             ->assertOk()
             ->assertSee('Siti Aminah')
-            ->assertSee('Administrator SDM')
+            ->assertSee('SA')
+            ->assertSee('@siti.aminah')
+            ->assertSee('Kepala Bagian SDM')
+            ->assertDontSee('siti@example.com')
             ->assertDontSee('HR Administrator');
+
+        $this->assertSame('RW', User::factory()->make(['name' => 'Rina Wijaya'])->initials());
+        $this->assertSame('SI', User::factory()->make(['name' => 'Siti'])->initials());
+        $this->assertSame('HR', User::factory()->make(['name' => '   '])->initials());
+
+        // Employee-linked user renders real name, actual HR job title, and masked NIK (UU PDP).
+        Employee::factory()->create([
+            'nik' => '88001234',
+            'nama' => 'Dewi Lestari',
+            'jabatan' => 'Kepala Sub Bagian Pengembangan SDM & Talenta',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+        ]);
+        $linked = User::factory()->create([
+            'name' => 'Old Alias',
+            'username' => '88001234',
+            'employee_nik' => '88001234',
+            'role' => 'kasubbag_sdm',
+        ]);
+
+        $response = $this->actingAs($linked)->get(route('admin.employees.index'))
+            ->assertOk()
+            ->assertSee('Dewi Lestari')
+            ->assertSee('DL')
+            ->assertSee('Kepala Sub Bagian Pengembangan SDM &amp; Talenta', false)
+            ->assertSee('NIK *****234')
+            ->assertSee('Kepala Sub Bagian SDM');
+
+        preg_match('/<header\b.*?<\/header>/s', $response->getContent(), $header);
+        $this->assertStringContainsString('NIK *****234', $header[0] ?? '');
+        $this->assertStringNotContainsString('88001234', $header[0] ?? '');
     }
 
     public function test_notification_bell_has_no_invented_data_and_says_so_when_empty(): void
@@ -82,7 +121,7 @@ class AdminLayoutTest extends TestCase
 
     public function test_breadcrumb_leaf_uses_the_same_word_as_the_sidebar_entry(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kabag_sdm']));
 
         foreach ([
             'admin.employees.index' => 'Karyawan',
@@ -102,6 +141,7 @@ class AdminLayoutTest extends TestCase
     {
         $html = $this->page()->getContent();
 
+        $this->assertSame(1, substr_count($html, 'PALM</span>'));
         $this->assertSame(1, substr_count($html, 'PTPN IV Regional V</span>'));
         $this->assertStringNotContainsString('<span class="text-surface-600">Regional V</span>', $html);
         $this->assertStringContainsString('id="sidebar-brand"', $html);
@@ -123,5 +163,60 @@ class AdminLayoutTest extends TestCase
         // shrink-0: the topbar sits in a fixed-height flex column and must not be squeezed below h-16 by tall page content
         $this->assertMatchesRegularExpression('/<header class="[^"]* shrink-0 [^"]* h-16 /', $html);
         $this->assertMatchesRegularExpression('/id="sidebar-brand" class="h-16 /', $html);
+    }
+
+    public function test_functional_sdm_roles_display_their_titles_and_enforce_maker_checker_route_boundaries(): void
+    {
+        $kabag = User::factory()->create(['name' => 'Budi Santoso', 'role' => 'kabag_sdm']);
+        $kasubbag = User::factory()->create(['name' => 'Rina Wijaya', 'role' => 'kasubbag_sdm']);
+
+        $this->actingAs($kabag)->get(route('admin.employees.index'))
+            ->assertOk()
+            ->assertSee('Budi Santoso')
+            ->assertSee('Kepala Bagian SDM');
+
+        $this->actingAs($kabag)->get(route('admin.master.sk.index'))->assertOk();
+        $this->actingAs($kabag)->get(route('admin.evaluations.index'))->assertOk();
+        $this->actingAs($kabag)->get(route('admin.evaluations.create'))->assertForbidden();
+        $this->actingAs($kabag)->get(route('admin.master.sk.create'))->assertForbidden();
+
+        $this->actingAs($kasubbag)->get(route('admin.employees.index'))
+            ->assertOk()
+            ->assertSee('Rina Wijaya')
+            ->assertSee('Kepala Sub Bagian SDM');
+
+        $this->actingAs($kasubbag)->get(route('admin.evaluations.create'))->assertOk();
+        $this->actingAs($kasubbag)->get(route('admin.master.sk.create'))->assertOk();
+        $this->actingAs($kasubbag)->delete(route('admin.employees.destroy', '00000001'))->assertForbidden();
+
+        $legacyAdmin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($legacyAdmin)->get(route('admin.employees.index'))->assertForbidden();
+    }
+
+    public function test_browser_tab_title_and_official_ptpn4_favicons_are_rendered(): void
+    {
+        $response = $this->page();
+
+        $response->assertSee('<title>PALM — PTPN IV Regional V</title>', false)
+            ->assertDontSee('Laravel — PTPN IV Regional V', false)
+            ->assertSee('favicon.ico', false)
+            ->assertSee('favicon-32x32.png', false)
+            ->assertSee('favicon-16x16.png', false)
+            ->assertSee('apple-touch-icon.png', false)
+            ->assertSee('<meta name="theme-color" content="#2F8250">', false);
+
+        $this->assertGreaterThan(0, filesize(public_path('favicon.ico')));
+        $this->assertGreaterThan(0, filesize(public_path('favicon-32x32.png')));
+        $this->assertGreaterThan(0, filesize(public_path('favicon-16x16.png')));
+        $this->assertGreaterThan(0, filesize(public_path('apple-touch-icon.png')));
+    }
+
+    public function test_admin_layout_has_no_render_blocking_external_cdn_links(): void
+    {
+        $html = $this->page()->getContent();
+
+        $this->assertStringNotContainsString('fonts.googleapis.com', $html);
+        $this->assertStringNotContainsString('fonts.gstatic.com', $html);
+        $this->assertStringNotContainsString('cdnjs.cloudflare.com', $html);
     }
 }

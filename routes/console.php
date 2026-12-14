@@ -1,8 +1,11 @@
 <?php
 
+use App\Exceptions\BezettingPeriodRuleViolationException;
 use App\Exceptions\MppPeriodRuleViolationException;
+use App\Models\BezettingPeriod;
 use App\Models\MppPeriod;
 use App\Services\Bezetting\BezettingBackfillService;
+use App\Services\Bezetting\BezettingRecapService;
 use App\Services\EmployeeImportGovernanceService;
 use App\Services\EmployeeImportService;
 use App\Services\EvaluationImportService;
@@ -10,6 +13,7 @@ use App\Services\EvaluationSnapshotSyncService;
 use App\Services\ManPowerPlanningService;
 use App\Services\Mpp\MppPeriodService;
 use App\Services\Mutasi\ChainProposalService;
+use App\Services\TrainingImportService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -18,16 +22,17 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('hris:purge-import-files {--hours=2 : Batas jam kedaluwarsa berkas}', function (EmployeeImportService $importService, EvaluationImportService $evaluationImportService) {
+Artisan::command('hris:purge-import-files {--hours=2 : Batas jam kedaluwarsa berkas}', function (EmployeeImportService $importService, EvaluationImportService $evaluationImportService, TrainingImportService $trainingImportService) {
     $hours = (int) $this->option('hours');
-    $deleted = $importService->purgeExpiredFiles($hours) + $evaluationImportService->purgeExpiredFiles($hours);
+    $deleted = $importService->purgeExpiredFiles($hours) + $evaluationImportService->purgeExpiredFiles($hours) + $trainingImportService->purgeExpiredFiles($hours);
     $this->info("Berhasil membersihkan {$deleted} berkas spreadsheet impor sementara yang kedaluwarsa (> {$hours} jam).");
-})->purpose('Membersihkan berkas sementara impor karyawan dan penilaian yang terbengkalai (UU PDP Compliance)');
+})->purpose('Membersihkan berkas sementara impor karyawan, penilaian, dan pelatihan yang terbengkalai (UU PDP Compliance)');
 
-Artisan::command('hris:purge-import-governance', function (EmployeeImportGovernanceService $governance, EvaluationImportService $evaluationImportService) {
+Artisan::command('hris:purge-import-governance', function (EmployeeImportGovernanceService $governance, EvaluationImportService $evaluationImportService, TrainingImportService $trainingImportService) {
     $result = $governance->purgeExpired();
     $evalSnapshots = $evaluationImportService->purgeExpiredSnapshots();
-    $this->info("Pengajuan impor kedaluwarsa: {$result['expired']}; rekaman pembatalan dihapus: {$result['snapshots']} karyawan, {$evalSnapshots} penilaian.");
+    $trainingSnapshots = $trainingImportService->purgeExpiredSnapshots();
+    $this->info("Pengajuan impor kedaluwarsa: {$result['expired']}; rekaman pembatalan dihapus: {$result['snapshots']} karyawan, {$evalSnapshots} penilaian, {$trainingSnapshots} pelatihan.");
 })->purpose('Menandai pengajuan impor kedaluwarsa dan menghapus rekaman data sebelum impor yang melewati masa pembatalan (UU PDP Compliance)');
 
 Artisan::command('hris:purge-bezetting-backfill', function (BezettingBackfillService $backfill) {
@@ -94,6 +99,46 @@ Artisan::command('hris:sync-evaluation-snapshots {--only-missing : Hanya mengisi
     );
 })->purpose('Menyelaraskan snapshot jabatan, unit kerja, RM Band, dan bidang penilaian serta asesmen dari Riwayat Karir');
 
+Artisan::command('hris:bezetting-capture-period {--year= : Tahun periode (default: bulan sebelumnya)} {--month= : Bulan periode 1-12 (default: bulan sebelumnya)}', function (BezettingRecapService $recapService) {
+    $default = now()->startOfMonth()->subMonth();
+    $year = $this->option('year') !== null ? (int) $this->option('year') : (int) $default->year;
+    $month = $this->option('month') !== null ? (int) $this->option('month') : (int) $default->month;
+
+    if ($month < 1 || $month > 12) {
+        $this->error('Bulan harus antara 1 dan 12.');
+
+        return 1;
+    }
+
+    $label = $recapService->shortPeriodLabel($year, $month);
+
+    try {
+        $existing = $recapService->find($year, $month);
+
+        if ($existing?->status === BezettingPeriod::STATUS_CLOSED) {
+            $this->info("Periode Bezetting {$label} sudah ditutup; dilewati.");
+
+            return 0;
+        }
+
+        if ($existing?->captured_at?->isToday()) {
+            $this->info("Periode Bezetting {$label} sudah direkam hari ini; dilewati.");
+
+            return 0;
+        }
+
+        $recapService->capture($year, $month, null);
+    } catch (BezettingPeriodRuleViolationException $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+
+    $this->info("Draf rekap Bezetting {$label} direkam.");
+
+    return 0;
+})->purpose('Merekam draf rekap Bezetting bulanan bulan sebelumnya (dijadwalkan tanggal 1 setiap bulan)');
+
 Schedule::command('hris:purge-import-files')->hourly();
 Schedule::command('hris:purge-import-governance')->daily();
 Schedule::command('hris:purge-bezetting-backfill')->daily();
@@ -102,4 +147,5 @@ Schedule::command('hr:apply-structure-decrees')->dailyAt('00:00');
 Schedule::command('hr:apply-effective-mutations')->dailyAt('00:01');
 Schedule::command('hr:process-retirements')->dailyAt('00:05');
 Schedule::command('hris:mpp-capture-period')->monthlyOn(1, '01:00');
+Schedule::command('hris:bezetting-capture-period')->monthlyOn(1, '01:15');
 Schedule::command('hris:expire-mutasi-proposals')->daily();

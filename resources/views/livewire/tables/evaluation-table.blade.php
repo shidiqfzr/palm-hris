@@ -33,7 +33,14 @@
 
                 <tbody class="divide-y divide-surface-100 text-surface-800" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
                     @forelse ($rows as $evaluation)
-                        @php $key = (string) $evaluation->getAttribute($rowKey); @endphp
+                        @php
+                            $key = (string) $evaluation->getAttribute($rowKey);
+                            $eff = $effectiveMap[$evaluation->id] ?? null;
+                            $displayCli = $evaluation->skor_cli_9box ?? ($eff['cli_score'] ?? null);
+                            $isCarryCli = $evaluation->skor_cli_9box === null && ($eff['cli_is_carry_forward'] ?? false);
+                            $displayCategory = $evaluation->kategori_9box ?: ($eff['category'] ?? null);
+                            $displayRoman = $eff['roman'] ?? null;
+                        @endphp
                         <tr wire:key="emp-eval-{{ $key }}" class="hover:bg-surface-50/75 transition">
                             <td class="px-4 py-3 whitespace-nowrap">
                                 <div class="font-bold font-mono tabular-nums text-surface-900">{{ $evaluation->tahun }}</div>
@@ -56,14 +63,24 @@
                                     <div class="text-[11px] text-surface-500">{{ $evaluation->performance_rating }}</div>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">
-                                {{ is_null($evaluation->skor_cli_9box) ? '–' : number_format($evaluation->skor_cli_9box, 2, ',', '.') }}
+                            <td class="px-4 py-3 whitespace-nowrap">
+                                @if ($displayCli !== null)
+                                    <div class="font-mono tabular-nums font-semibold text-surface-900">{{ number_format((float) $displayCli, 2, ',', '.') }}</div>
+                                    @if ($isCarryCli && ($eff['cli_source_year'] ?? null) !== null)
+                                        <div class="text-[11px] text-surface-500">Ref. CLI {{ $eff['cli_source_year'] }}</div>
+                                    @endif
+                                @else
+                                    <span class="font-mono text-surface-400">–</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3">
-                                @if ($evaluation->kategori_9box)
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border {{ \App\Models\Evaluation::boxBadgeClass($evaluation->kategori_9box) }}">
-                                        {{ $evaluation->kategori_9box }}
+                                @if ($displayCategory)
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border {{ \App\Models\Evaluation::boxBadgeClass($displayCategory) }}">
+                                        {{ $displayCategory }}
                                     </span>
+                                    @if ($displayRoman && ! $evaluation->kategori_9box)
+                                        <div class="text-[11px] text-surface-500 mt-0.5">Kotak {{ $displayRoman }}</div>
+                                    @endif
                                 @else
                                     <span class="text-surface-500">–</span>
                                 @endif

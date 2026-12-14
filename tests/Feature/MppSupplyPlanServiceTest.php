@@ -7,6 +7,7 @@ use App\Models\MasterAuditLog;
 use App\Models\MppSupplyPlan;
 use App\Models\User;
 use App\Services\Mpp\MppSupplyPlanService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\StoresMppSupplyPlan;
@@ -56,7 +57,7 @@ class MppSupplyPlanServiceTest extends TestCase
 
     private function admin(): User
     {
-        return User::factory()->create(['role' => 'admin']);
+        return User::factory()->create(['role' => 'kasubbag_sdm']);
     }
 
     private function auditCount(): int
@@ -189,6 +190,24 @@ class MppSupplyPlanServiceTest extends TestCase
 
         $this->assertSame($rowsBefore, MppSupplyPlan::count());
         $this->assertSame($grid, $this->service()->matrixFor(2026));
+        $this->assertSame(0, $this->auditCount());
+    }
+
+    public function test_save_requires_mpp_manage_permission(): void
+    {
+        $grid = $this->service()->matrixFor(2026);
+        $cells = array_replace_recursive($grid, ['ckp' => ['RM-3' => ['KEU' => 5]]]);
+
+        foreach (['kabag_sdm', 'user'] as $role) {
+            $actor = User::factory()->create(['role' => $role]);
+            try {
+                $this->service()->save(2026, $cells, $grid, self::REASON, $actor);
+                $this->fail("Role {$role} must not be authorized to save MPP supply plan.");
+            } catch (AuthorizationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
         $this->assertSame(0, $this->auditCount());
     }
 }

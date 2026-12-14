@@ -35,14 +35,14 @@
             </x-admin.table.header>
 
             @if ($planned && $undecided > 0 && $view === 'karyawan')
-                <div class="mx-5 my-3 flex items-start gap-2 rounded-xl border border-warning-200 bg-warning-50 px-3.5 py-2.5 text-xs text-warning-900" role="status">
-                    <i class="fas fa-triangle-exclamation mt-0.5" aria-hidden="true"></i>
+                <div class="mx-5 my-3 flex items-baseline gap-2 rounded-xl border border-warning-200 bg-warning-50 px-3.5 py-2.5 text-xs text-warning-900" role="status">
+                    <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>
                     <p><strong>Pratinjau belum lengkap.</strong> {{ number_format($undecided, 0, ',', '.') }} nama unit, jabatan, atau status masih perlu diputuskan pada "Nama yang Perlu Diputuskan". Karyawan dengan nama itu belum tampil di sini dan akan muncul setelah namanya diputuskan.</p>
                 </div>
             @endif
             @if ($view === 'tindak_lanjut' && ! $planned && ! $followupsAvailable)
-                <div class="mx-5 my-3 flex items-start gap-2 rounded-xl border border-surface-200 bg-surface-50 px-3.5 py-2.5 text-xs text-surface-700" role="status">
-                    <i class="fas fa-circle-info mt-0.5" aria-hidden="true"></i>
+                <div class="mx-5 my-3 flex items-baseline gap-2 rounded-xl border border-surface-200 bg-surface-50 px-3.5 py-2.5 text-xs text-surface-700" role="status">
+                    <i class="fas fa-circle-info shrink-0" aria-hidden="true"></i>
                     <p>Daftar tindak lanjut proses ini sudah dihapus sesuai batas penyimpanan ({{ $retentionDays }} hari sesudah disimpan).</p>
                 </div>
             @endif
@@ -154,8 +154,15 @@
                                 @endif
                             </tr>
                         @empty
-                            <x-admin.table.empty-state :colspan="$view === 'karyawan' ? 4 : 3" :icon="$hasActiveFilters ? 'fas fa-filter' : 'fas fa-circle-check'"
-                                :message="$hasActiveFilters ? 'Tidak ada data yang sesuai dengan pencarian atau filter.' : $emptyMessage" />
+                            @if ($hasActiveFilters)
+                                <x-admin.table.empty-state :colspan="$view === 'karyawan' ? 4 : 3" icon="fas fa-filter"
+                                    message="Tidak ada data yang sesuai dengan pencarian atau filter.">
+                                    <x-admin.button variant="secondary" size="sm" icon="fas fa-rotate-left" wire:click="resetFilters" target="resetFilters">Reset Filter</x-admin.button>
+                                </x-admin.table.empty-state>
+                            @else
+                                <x-admin.table.empty-state :colspan="$view === 'karyawan' ? 4 : 3" icon="fas fa-circle-check"
+                                    :message="$emptyMessage" />
+                            @endif
                         @endforelse
                     </tbody>
                 </table>

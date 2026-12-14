@@ -28,7 +28,7 @@ class EmployeeCrudTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     public function test_admin_can_create_employee_with_auto_retirement_and_initial_job_history(): void
@@ -56,7 +56,10 @@ class EmployeeCrudTest extends TestCase
             'job_grade' => 11,
             'person_grade' => 11,
             'status_karyawan' => 'Tetap (PKWTT)',
-            // tanggal_pensiun and tanggal_mbt are intentionally left empty!
+            'pendidikan_terakhir' => 'D4 / S1',
+            'sekolah' => 'Universitas Tanjungpura',
+            'jurusan' => 'Teknik Informatika',
+            // tanggal_pensiun intentionally left empty!
         ];
 
         $response = $this->actingAs($this->admin)->post(route('admin.employees.store'), $postData);
@@ -64,12 +67,13 @@ class EmployeeCrudTest extends TestCase
         $response->assertRedirect(route('admin.employees.index'));
         $response->assertSessionHas('success');
 
-        // 1. Verify Employee created with auto-calculated retirement dates & uppercase name
+        // 1. Verify Employee created with auto-calculated retirement date & uppercase name
         $employee = Employee::where('nik', $nik)->first();
         $this->assertNotNull($employee);
         $this->assertEquals('BUDI PRASETYO TESTING', $employee->nama);
+        $this->assertSame('Universitas Tanjungpura', $employee->sekolah);
+        $this->assertSame('Teknik Informatika', $employee->jurusan);
         $this->assertEquals('2044-06-01', $employee->tanggal_pensiun->toDateString()); // 1988 + 56 = 2044, startOfMonth of June
-        $this->assertEquals('2043-12-01', $employee->tanggal_mbt->toDateString());     // 6 months before pensiun
 
         // 2. Verify initial JobHistory was atomically created
         $history = JobHistory::where('employee_nik', $nik)->first();
@@ -120,7 +124,6 @@ class EmployeeCrudTest extends TestCase
             'golongan' => 'IIB/02',
             'tanggal_lahir' => '1990-03-10',
             'tanggal_pensiun' => '2046-04-01',
-            'tanggal_mbt' => '2045-04-01',
             'tanggal_dalam_jabatan' => '2020-01-01',
             'job_grade' => 4,
             'person_grade' => 4,
@@ -233,6 +236,8 @@ class EmployeeCrudTest extends TestCase
         $response->assertSee('name="agama"', false);
         $response->assertSee('name="susunan_keluarga"', false);
         $response->assertSee('name="pendidikan_terakhir"', false);
+        $response->assertSee('name="sekolah"', false);
+        $response->assertSee('name="jurusan"', false);
         $response->assertSee('Regional Office (Kantor Direksi Pontianak)');
     }
 
@@ -251,6 +256,8 @@ class EmployeeCrudTest extends TestCase
             'agama' => 'Islam',
             'susunan_keluarga' => 'K/2',
             'pendidikan_terakhir' => 'D4 / S1',
+            'sekolah' => 'Universitas Tanjungpura',
+            'jurusan' => 'Teknik Informatika',
         ]);
 
         $response = $this->actingAs($this->admin)->get(route('admin.employees.edit', $nik));
@@ -261,11 +268,13 @@ class EmployeeCrudTest extends TestCase
         $response->assertSee('name="unit_kerja"', false);
         $response->assertSee('Kebun Ngabang');
 
-        // Also test show view renders gender
+        // Also test show view renders gender and education details
         $showResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $nik));
         $showResponse->assertOk();
         $showResponse->assertSee('Jenis Kelamin');
         $showResponse->assertSee('Laki-laki (L)');
+        $showResponse->assertSee('Universitas Tanjungpura');
+        $showResponse->assertSee('Teknik Informatika');
 
         $employee->delete();
     }
@@ -402,7 +411,6 @@ class EmployeeCrudTest extends TestCase
         $this->assertMatchesRegularExpression('/<input[^>]*id="bidangInput"[^>]*readonly/', $html);
         $this->assertStringContainsString('bidangLabels: initialData.bidangLabels', $html);
         $this->assertStringContainsString('bupTahun: initialData.bupTahun', $html);
-        $this->assertStringContainsString('mbtBulan: initialData.mbtBulan', $html);
 
         // Jalur masuk hanya berisi jalur baku, tanpa pilihan di luar pedoman
         foreach (['value="CKP"', 'value="Talent Scouting"', 'value="RBB"', 'value="Reguler"'] as $option) {
@@ -686,31 +694,23 @@ class EmployeeCrudTest extends TestCase
         $this->assertDatabaseHas('employees', ['nik' => $employee->nik]);
     }
 
-    public function test_employee_mbt_and_pension_lifecycle_helpers(): void
+    public function test_employee_pension_lifecycle_helpers(): void
     {
-        // Not yet approaching: MBT is still more than 6 months away (age 54.5)
+        // Not yet approaching: BUP is more than 6 months away (age 54.5)
         $farDate = Carbon::today()->subYears(54)->subMonths(6)->toDateString();
-        $this->assertFalse((new Employee(['tanggal_lahir' => $farDate]))->isApproachingMbt());
+        $this->assertFalse((new Employee(['tanggal_lahir' => $farDate]))->isApproachingPension());
 
-        // Approaching MBT: within 6 months of the MBT date (age 55 and 1 month)
-        $approachingDate = Carbon::today()->subYears(55)->subMonths(1)->toDateString();
+        // Approaching pension: within 6 months of BUP (age 55 years and 9 months)
+        $approachingDate = Carbon::today()->subYears(55)->subMonths(9)->toDateString();
         $empApproaching = new Employee(['tanggal_lahir' => $approachingDate]);
-        $this->assertTrue($empApproaching->isApproachingMbt());
-        $this->assertFalse($empApproaching->isMbtActive());
+        $this->assertTrue($empApproaching->isApproachingPension());
         $this->assertFalse($empApproaching->isPensionReached());
-        $this->assertNotNull($empApproaching->mbt_countdown);
-
-        // MBT Active: between the MBT date and the pension date (age 55 and 8 months)
-        $mbtDate = Carbon::today()->subYears(55)->subMonths(8)->toDateString();
-        $empMbt = new Employee(['tanggal_lahir' => $mbtDate]);
-        $this->assertFalse($empMbt->isApproachingMbt());
-        $this->assertTrue($empMbt->isMbtActive());
-        $this->assertFalse($empMbt->isPensionReached());
+        $this->assertNotNull($empApproaching->pension_countdown);
 
         // Pension Reached (age 56.5)
         $pensionDate = Carbon::today()->subYears(56)->subMonths(6)->toDateString();
         $empPension = new Employee(['tanggal_lahir' => $pensionDate]);
-        $this->assertFalse($empPension->isMbtActive());
+        $this->assertFalse($empPension->isApproachingPension());
         $this->assertTrue($empPension->isPensionReached());
     }
 
@@ -780,7 +780,9 @@ class EmployeeCrudTest extends TestCase
             ])->employees()->attach($employee->nik);
         }
 
-        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
 
         $response->assertOk()
             ->assertSee('aria-label="Halaman pelatihan"', false)
@@ -820,7 +822,9 @@ class EmployeeCrudTest extends TestCase
             'kategori_hasil' => 'Disarankan',
         ]);
 
-        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
 
         $response->assertOk()
             ->assertSee('id="tab-penilaian"', false)
@@ -891,7 +895,9 @@ class EmployeeCrudTest extends TestCase
         ]);
         $training2->employees()->attach($employee->nik);
 
-        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
 
         $response->assertOk()
             ->assertSee('Tambah Evaluasi')
@@ -905,7 +911,10 @@ class EmployeeCrudTest extends TestCase
 
     public function test_penilaian_summary_falls_back_to_latest_calibrated_9box_and_surfaces_expired_assessment(): void
     {
-        $employee = Employee::factory()->create();
+        $employee = Employee::factory()->create([
+            'level' => Employee::LEVEL_KARPEL,
+            'rm_level' => 'RM-4',
+        ]);
 
         // Newest year (2025) has APMS score only, CLI and 9-Box not calibrated yet.
         Evaluation::create([
@@ -939,7 +948,9 @@ class EmployeeCrudTest extends TestCase
             'keterangan_kompetensi' => '14 Kompetensi',
         ]);
 
-        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
 
         $response->assertOk()
             ->assertDontSee('&amp;amp;', false)
@@ -971,7 +982,9 @@ class EmployeeCrudTest extends TestCase
             'tanggal_berakhir_sanksi' => now()->addMonths(3)->toDateString(),
         ]);
 
-        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
 
         $response->assertOk()
             // Avatar 80px rounded-full without unconditional "Karyawan Aktif" dot.
@@ -1000,7 +1013,7 @@ class EmployeeCrudTest extends TestCase
         Carbon::setTestNow('2026-12-01');
 
         try {
-            // Active employee far from MBT: birth 1985-05-15 -> BUP 2041-05-15 -> MBT 2040-11-15 (computed even if stored dates are null).
+            // Active employee far from BUP: birth 1985-05-15 -> BUP 2041-05-01 (computed even if stored date is null).
             $activeEmployee = Employee::factory()->create([
                 'jabatan' => 'Asisten Personalia & Manajemen Kinerja',
                 'unit_kerja' => 'Bagian Sumber Daya Manusia',
@@ -1015,7 +1028,6 @@ class EmployeeCrudTest extends TestCase
                 'tanggal_lahir' => '1985-05-15',
                 'tmt_bekerja' => '2012-06-01',
                 'tmt_unit_kerja' => '2024-06-01',
-                'tanggal_mbt' => null,
                 'tanggal_pensiun' => null,
             ]);
 
@@ -1032,9 +1044,8 @@ class EmployeeCrudTest extends TestCase
                 ->assertSee('Definitif')
                 ->assertDontSee('text-teal-800', false)
                 ->assertDontSee('fa-route', false)
-                // Tab 2: monospaced grade/golongan & effective computed MBT/BUP dates (1st of birth month + 56y) with neutral MBT color when far in future.
+                // Tab 2: monospaced grade/golongan & effective computed BUP date (1st of birth month + 56y) with neutral color when far in future.
                 ->assertSee('font-mono tabular-nums">IIIC/04', false)
-                ->assertSee('01 November 2040')
                 ->assertSee('01 Mei 2041')
                 ->assertDontSee('text-warning-700 font-mono tabular-nums', false)
                 // Tab 2: Tenure badges (Masa Kerja & Masa Dinas Unit).
@@ -1044,14 +1055,13 @@ class EmployeeCrudTest extends TestCase
                 ->assertDontSee('fa-certificate', false)
                 ->assertSee('Total Jam Pembelajaran (JPL)');
 
-            // Verify fallback computation when stored tanggal_mbt / tanggal_pensiun are NULL in DB.
-            Employee::where('nik', $activeEmployee->nik)->update(['tanggal_mbt' => null, 'tanggal_pensiun' => null]);
+            // Verify fallback computation when stored tanggal_pensiun is NULL in DB.
+            Employee::where('nik', $activeEmployee->nik)->update(['tanggal_pensiun' => null]);
             $this->actingAs($this->admin)->get(route('admin.employees.show', $activeEmployee->nik))
                 ->assertOk()
-                ->assertSee('01 November 2040')
                 ->assertSee('01 Mei 2041');
 
-            // Approaching/active MBT + sanction + separation archive edge cases.
+            // Approaching pension + sanction + separation archive edge cases.
             $separatedEmployee = Employee::factory()->create([
                 'jabatan' => 'Staf Sumber Daya Manusia',
                 'unit_kerja' => 'Bagian Sumber Daya Manusia',
@@ -1060,15 +1070,14 @@ class EmployeeCrudTest extends TestCase
                 'status_karyawan' => 'Kontrak (PKWT)',
                 'tanggal_berakhir_kontrak' => '2027-03-31',
                 'tanggal_lahir' => '1971-04-15',
-                'tanggal_mbt' => '2026-10-15',
                 'tanggal_pensiun' => '2027-04-15',
                 'tanggal_berakhir_sanksi' => '2026-12-31',
             ]);
 
-            $mbtResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $separatedEmployee->nik));
-            $mbtResponse->assertOk()
+            $pensionWarningResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $separatedEmployee->nik));
+            $pensionWarningResponse->assertOk()
                 ->assertSee('text-warning-700 font-mono tabular-nums', false)
-                ->assertSee('Sedang MBT')
+                ->assertSee('Menjelang Pensiun')
                 ->assertSee('Kontrak s.d. 31 Mar 2027')
                 ->assertSee('Masa Sanksi Indisipliner')
                 ->assertSee('Sanksi Aktif');
@@ -1087,8 +1096,8 @@ class EmployeeCrudTest extends TestCase
                 ->assertSee('30 November 2026')
                 ->assertSee('SK-99/SDM/2026')
                 ->assertSee('Tgl. SK 25 Nov 2026')
-                // Separated employees no longer trigger active MBT/BUP exception badges.
-                ->assertDontSee('Sedang MBT');
+                // Separated employees no longer trigger active Menjelang Pensiun/BUP exception badges.
+                ->assertDontSee('Menjelang Pensiun');
         } finally {
             Carbon::setTestNow();
         }

@@ -312,7 +312,7 @@ class ViewDesignGuardTest extends TestCase
     {
         $this->assertNoViolations(
             $this->occurrences('/(?:parseInt\([^)]*\)|\byear|\bmonth)\s*[-+]\s*(?:56|6)\b/'),
-            'Batas Usia Pensiun & MBT wajib bersumber dari KepegawaianPolicy, bukan angka literal di view (DOMAIN.md Bab 5.1).'
+            'Batas Usia Pensiun wajib bersumber dari KepegawaianPolicy, bukan angka literal di view (aturan tata kelola SDM).'
         );
     }
 
@@ -375,21 +375,13 @@ class ViewDesignGuardTest extends TestCase
         );
     }
 
-    public function test_shared_header_and_form_components_carry_no_decorative_gradient(): void
+    public function test_views_carry_no_decorative_gradient(): void
     {
-        // DESIGN.md §1 dan §5.2: gradien dekoratif dilarang. Kepala halaman dan komponen formulir dipakai
-        // di setiap halaman admin, sehingga pelanggaran di sini menyebar ke seluruh aplikasi.
-        $violations = [];
-
-        foreach (self::views() as $path => $source) {
-            $shared = $path === 'components/admin/page-header.blade.php' || str_starts_with($path, 'components/admin/form/');
-
-            if ($shared && str_contains($source, 'gradient')) {
-                $violations[] = $path;
-            }
-        }
-
-        $this->assertSame([], $violations, 'Komponen bersama tidak boleh memakai gradien dekoratif (DESIGN.md §1, §5.2).');
+        // DESIGN.md §1 dan §5.2: gradien dekoratif (bg-gradient-*) dilarang di seluruh aplikasi.
+        $this->assertNoViolations(
+            $this->occurrences('/\bbg-gradient-/'),
+            'Gradien dekoratif (bg-gradient-*) dilarang; gunakan warna solid token (DESIGN.md §1, §5.2).'
+        );
     }
 
     public function test_module_index_pages_use_the_shared_header_and_flash(): void
@@ -492,17 +484,9 @@ class ViewDesignGuardTest extends TestCase
             'components/admin/file-upload.blade.php',
             'components/admin/file-dropzone.blade.php',
         ];
-        // Utang desain tercatat (DESIGN.md §17 D20): form lama yang belum dimigrasi ke komponen bersama. Tidak boleh bertambah.
-        $debt = [
-            ...$shared,
-            'components/admin/employee-form.blade.php',
-            'admin/trainings/add-participant.blade.php',
-            'admin/trainings/edit-participant.blade.php',
-        ];
-
         $violations = array_values(array_filter(
             $this->tags('input', fn (string $tag) => preg_match('/type=["\']file["\']/', $tag) === 1),
-            fn (string $location) => ! in_array(explode(':', $location)[0], $debt, true),
+            fn (string $location) => ! in_array(explode(':', $location)[0], $shared, true),
         ));
 
         $this->assertNoViolations(
@@ -513,8 +497,8 @@ class ViewDesignGuardTest extends TestCase
 
     public function test_table_cards_always_carry_the_shared_table_header(): void
     {
-        // Pengecualian: cangkang komponen itu sendiri dan tabel sematan profil pengguna non-admin (utang D21).
-        $allowed = ['components/admin/table/card.blade.php', 'user/trainings/show.blade.php'];
+        // Pengecualian: cangkang komponen itu sendiri.
+        $allowed = ['components/admin/table/card.blade.php'];
 
         $violations = [];
         foreach (self::views() as $path => $source) {
@@ -539,6 +523,31 @@ class ViewDesignGuardTest extends TestCase
         $this->assertNoViolations(
             $violations,
             'Dropdown wajib memakai custom listbox bertema hijau (x-admin.listbox, x-admin.filter-select, x-admin.form.select, atau x-admin.searchable-select); elemen <select> native hanya boleh tampil sebagai backing control sr-only (DESIGN.md §3.1, §7.5).'
+        );
+    }
+
+    public function test_blade_component_string_props_never_double_escape_ampersands(): void
+    {
+        // Komponen Blade mencetak prop melalui {{ $prop }}, sehingga "&amp;" pada string prop akan tampil harfiah ke pengguna.
+        $violations = $this->scan(
+            '/<x-[\w.:-]+'.self::TAG_BODY.'>/',
+            fn (string $tag) => preg_match('/\b(?:title|subtitle|label|helper|placeholder|description|empty-text|button-text)="[^"]*&amp;/', $tag) === 1
+        );
+
+        $this->assertNoViolations(
+            $violations,
+            'Atribut string komponen Blade (<x-...>) tidak boleh memakai "&amp;" karena akan ter-escape ganda; tulis "&" biasa.'
+        );
+    }
+
+    public function test_listbox_compact_variant_fills_its_container_width(): void
+    {
+        $source = self::views()['components/admin/listbox.blade.php'] ?? '';
+
+        $this->assertStringContainsString(
+            "'compact' => 'w-full ",
+            $source,
+            'Varian compact pada x-admin.listbox wajib memakai w-full agar ikon panah kanan tetap berada di dalam kotak trigger.'
         );
     }
 

@@ -356,3 +356,86 @@ test('kamus format: pencarian menyaring kolom dan banner kategori tersembunyi sa
     assert.equal(wizard.showDictionaryDrawer, true);
     assert.equal(focused, 1, 'kolom pencarian kamus mendapat fokus saat kamus dibuka');
 });
+
+test('executeCommitImport menyembunyikan pesan galat 5xx mentah dan menampilkan pesan aman', async () => {
+    globalThis.fetch = async () => ({
+        ok: false,
+        status: 500,
+        json: async () => ({ message: 'Maximum execution time of 30 seconds exceeded' }),
+    });
+
+    const wizard = make();
+    wizard.importToken = 'tok-500';
+    await wizard.executeCommitImport();
+
+    assert.equal(wizard.isCommitting, false);
+    assert.doesNotMatch(wizard.errorMessage, /Maximum execution time/);
+    assert.match(wizard.errorMessage, /kendala server atau batas waktu/i);
+});
+
+test('validateFile menghormati batas ukuran khusus 20MB untuk pelatihan', () => {
+    const twentyMb = 20 * 1024 * 1024;
+    assert.equal(validateFile(file('diklat_15mb.xlsx', 15 * 1024 * 1024), twentyMb), '');
+    assert.match(validateFile(file('diklat_21mb.xlsx', 21 * 1024 * 1024), twentyMb), /melebihi batas 20MB/);
+});
+
+test('pollJobStatus mencegah request tumpang tindih dan berhenti saat respons HTTP gagal', async () => {
+    mock.timers.enable({ apis: ['setInterval'] });
+
+    let resolveFirstFetch;
+    let callCount = 0;
+    globalThis.fetch = () => {
+        callCount++;
+        if (callCount === 1) {
+            return new Promise((resolve) => {
+                resolveFirstFetch = resolve;
+            });
+        }
+        return Promise.resolve({
+            ok: false,
+            status: 429,
+            json: async () => ({ success: false, message: 'Terlalu banyak permintaan.' }),
+        });
+    };
+
+    const wizard = make({ entityLabel: 'pelatihan' });
+    wizard.isCommitting = true;
+    wizard.isAsync = true;
+    wizard.pollJobStatus('tok-poll', 'commit');
+
+    mock.timers.tick(1500);
+    await settle();
+    assert.equal(callCount, 1);
+
+    // Tick kedua saat request pertama belum selesai tidak boleh meluncurkan request paralel
+    mock.timers.tick(1500);
+    await settle();
+    assert.equal(callCount, 1);
+
+    resolveFirstFetch({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, status: 'processing', progress: 50 }),
+    });
+    await settle();
+
+    // Tick ketiga memicu request kedua yang gagal HTTP 429 dan harus menghentikan polling + membuka kunci UI
+    mock.timers.tick(1500);
+    await settle();
+    assert.equal(callCount, 2);
+    assert.equal(wizard.pollInterval, null);
+    assert.equal(wizard.isAsync, false);
+    assert.equal(wizard.isCommitting, false);
+    assert.equal(wizard.errorMessage, 'Terlalu banyak permintaan.');
+});
+
+test('executeCommitImport menampilkan label entitas pelatihan saat jaringan gagal', async () => {
+    respondWith(new Error('network-down'));
+    const wizard = make({ entityLabel: 'pelatihan' });
+    wizard.importToken = 'tok-net';
+
+    await wizard.executeCommitImport();
+
+    assert.equal(wizard.isCommitting, false);
+    assert.equal(wizard.errorMessage, 'Terjadi kesalahan saat memproses penyimpanan data pelatihan.');
+});

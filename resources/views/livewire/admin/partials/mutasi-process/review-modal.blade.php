@@ -1,8 +1,31 @@
-    {{-- Konfirmasi pengesahan mutasi: cangkang x-admin.modal (DESIGN.md §7.6) --}}
+    {{-- Konfirmasi pengesahan/pengajuan/persetujuan mutasi: cangkang x-admin.modal (DESIGN.md §7.6) --}}
     @if ($showSummaryModal)
+        @php
+            $mode = $this->reviewMode;
+            $modalHeading = match ($mode) {
+                'approve' => 'Konfirmasi Persetujuan Mutasi',
+                'submit' => 'Konfirmasi Pengajuan Usulan Mutasi',
+                default => 'Konfirmasi Pengesahan Mutasi',
+            };
+            $modalSubheading = match ($mode) {
+                'approve' => 'Persetujuan Anda langsung menerbitkan SK dan memperbarui penempatan karyawan di database.',
+                'submit' => 'Usulan ini akan dikunci dan dikirim kepada Pejabat Penyetuju SDM untuk ditinjau sebelum SK diterbitkan.',
+                default => 'Harap periksa kembali rincian SK & dampak formasi sebelum commit ke database.',
+            };
+            $confirmAction = match ($mode) {
+                'approve' => 'approveProposal',
+                'submit' => 'submitForApproval',
+                default => 'confirmSubmitMutasi',
+            };
+            $confirmLabel = match ($mode) {
+                'approve' => 'Setujui & Terbitkan SK',
+                'submit' => 'Ajukan untuk Persetujuan',
+                default => 'Sahkan & Eksekusi Mutasi',
+            };
+        @endphp
         <x-admin.modal open="true" close="$wire.closeSummaryModal()" size="xl" icon="fas fa-clipboard-check" title-id="summary-modal-title" cancel="Kembali / Ubah Data" scroll>
-            <x-slot:heading>Konfirmasi Pengesahan Mutasi</x-slot:heading>
-            <x-slot:subheading>Harap periksa kembali rincian SK &amp; dampak formasi sebelum commit ke database.</x-slot:subheading>
+            <x-slot:heading>{{ $modalHeading }}</x-slot:heading>
+            <x-slot:subheading>{{ $modalSubheading }}</x-slot:subheading>
             <!-- Movement Flow Summary -->
             <div class="p-4 bg-primary-50/50 rounded-xl border border-primary-100 space-y-3">
                 <div class="flex items-center justify-between">
@@ -85,9 +108,14 @@
                     <i class="fas fa-file-pdf text-danger" aria-hidden="true"></i>
                     <span>Dokumen SK Digital: <strong>{{ $form->fileSk->getClientOriginalName() }}</strong> (Disimpan di Storage Privat Terproteksi)</span>
                 </div>
+            @elseif ($this->proposal?->file_sk)
+                <div class="text-xs text-surface-600 flex items-center gap-2">
+                    <i class="fas fa-file-pdf text-danger" aria-hidden="true"></i>
+                    <span>Dokumen SK Digital Terlampir: <strong>{{ basename($this->proposal->file_sk) }}</strong></span>
+                </div>
             @endif
             <x-slot:footer>
-                <x-admin.button wire:click="confirmSubmitMutasi" target="confirmSubmitMutasi" icon="fas fa-check-circle">Sahkan &amp; Eksekusi Mutasi</x-admin.button>
+                <x-admin.button wire:click="{{ $confirmAction }}" target="{{ $confirmAction }}" icon="fas fa-check-circle">{{ $confirmLabel }}</x-admin.button>
             </x-slot:footer>
         </x-admin.modal>
     @endif

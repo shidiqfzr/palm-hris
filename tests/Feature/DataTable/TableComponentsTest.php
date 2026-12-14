@@ -42,7 +42,7 @@ class TableComponentsTest extends TestCase
             ]);
         }
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
     }
 
     public function test_header_marks_active_sort_with_aria_sort(): void

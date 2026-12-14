@@ -14,7 +14,7 @@
         {{ $attributes->merge(['class' => $size.' object-cover']) }}>
 @else
     <div role="img" aria-label="{{ $employee->nama }}"
-        {{ $attributes->merge(['class' => $size.' bg-gradient-to-br from-primary-100 to-teal-50 flex items-center justify-center text-primary-700 font-extrabold tracking-tight '.$text]) }}>
+        {{ $attributes->merge(['class' => $size.' bg-primary-100 flex items-center justify-center text-primary-700 font-extrabold tracking-tight '.$text]) }}>
         {{ $employee->initials }}
     </div>
 @endif

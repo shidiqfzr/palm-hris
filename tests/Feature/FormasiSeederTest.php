@@ -61,8 +61,9 @@ class FormasiSeederTest extends TestCase
             ->sortKeys()
             ->all();
 
-        $this->assertSame(['RM-1' => 45, 'RM-2' => 75, 'RM-3' => 338, 'RM-5' => 161], $perRm);
+        $this->assertSame(['RM-1' => 44, 'RM-2' => 76, 'RM-3' => 338, 'RM-5' => 161], $perRm);
         $this->assertSame(['KEU' => 92, 'TAN' => 248, 'TEK' => 98, 'UMU' => 181], $perBidang);
+        $this->assertSame('RM-2', Position::where('nama', 'Lead of ERP SAP')->value('rm_level'));
     }
 
     public function test_karpel_seats_keep_their_rm_5_band(): void
@@ -171,11 +172,18 @@ class FormasiSeederTest extends TestCase
     {
         $this->seed(PositionUnitSeeder::class);
 
-        foreach (['Advisor RM-1', 'Karyawan Diperbantukan RM-3'] as $nama) {
-            $position = Position::where('nama', $nama)->first();
+        foreach (Position::STANDARD_POOL_POSITIONS as $spec) {
+            $position = Position::where('nama', $spec['nama'])->first();
 
-            $this->assertNotNull($position, "{$nama} seharusnya tersedia sebagai jabatan pool.");
+            $this->assertNotNull($position, "{$spec['nama']} seharusnya tersedia sebagai jabatan penampungan.");
+            $this->assertSame($spec['rm_level'], $position->rm_level);
+            $this->assertSame($spec['is_overflow'], $position->is_overflow);
+            $this->assertSame($spec['is_diperban'], $position->is_diperban);
             $this->assertSame(0, DB::table('position_unit')->where('position_id', $position->id)->count());
+        }
+
+        foreach (['Advisor RM-1', 'Karyawan Diperbantukan RM-3', 'Staf Pimpinan Diperbantukan'] as $deprecated) {
+            $this->assertNull(Position::where('nama', $deprecated)->first(), "{$deprecated} tidak boleh lagi di-seed.");
         }
     }
 
@@ -197,5 +205,67 @@ class FormasiSeederTest extends TestCase
             Unit::where('nama', 'Bagian Sumber Daya Manusia')->value('id'),
             UnitAlias::where('alias_key', UnitAlias::keyFor('Bagian Sumber Daya Manusia & Sistem Manajemen'))->value('unit_id')
         );
+    }
+
+    public function test_pmo_investasi_tanaman_units_belong_to_their_operational_wilayah(): void
+    {
+        $this->seed(PositionUnitSeeder::class);
+
+        $kalbarPmo = Unit::where('nama', 'PMO Investasi Tanaman Wilayah Kalbar')->firstOrFail();
+        $kaltimPmo = Unit::where('nama', 'PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng')->firstOrFail();
+
+        $this->assertSame('Wilayah Kalimantan Barat', $kalbarPmo->wilayah);
+        $this->assertSame(28, $kalbarPmo->urutan);
+        $this->assertSame('Wilayah Kalimantan Timur', $kaltimPmo->wilayah);
+        $this->assertSame(47, $kaltimPmo->urutan);
+
+        $counts = Unit::selectRaw('wilayah, count(*) as total')
+            ->groupBy('wilayah')
+            ->pluck('total', 'wilayah')
+            ->map(fn ($v) => (int) $v)
+            ->all();
+
+        $this->assertSame([
+            'Regional Office (Kantor Direksi Pontianak)' => 13,
+            'Wilayah Kalimantan Barat' => 15,
+            'Wilayah Kalimantan Selatan/Tengah' => 11,
+            'Wilayah Kalimantan Timur' => 8,
+        ], $counts);
+
+        $this->assertSame(range(1, 47), Unit::orderBy('urutan')->pluck('urutan')->all());
+    }
+
+    public function test_pmo_wilayah_migration_updates_existing_units_and_baseline_decree_without_touching_unit_status(): void
+    {
+        $this->seed(PositionUnitSeeder::class);
+
+        $migration = require database_path('migrations/2026_12_08_000001_fix_pmo_investasi_tanaman_wilayah.php');
+        $migration->down();
+
+        Unit::where('nama', 'PKS Samuntai')->update(['is_active' => false]);
+
+        $this->assertSame('Regional Office (Kantor Direksi Pontianak)', Unit::where('nama', 'PMO Investasi Tanaman Wilayah Kalbar')->value('wilayah'));
+        $this->assertSame('Regional Office (Kantor Direksi Pontianak)', Unit::where('nama', 'PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng')->value('wilayah'));
+
+        $migration->up();
+        $migration->up();
+
+        $kalbarPmo = Unit::where('nama', 'PMO Investasi Tanaman Wilayah Kalbar')->firstOrFail();
+        $kaltimPmo = Unit::where('nama', 'PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng')->firstOrFail();
+        $samuntai = Unit::where('nama', 'PKS Samuntai')->firstOrFail();
+
+        $this->assertSame('Wilayah Kalimantan Barat', $kalbarPmo->wilayah);
+        $this->assertSame(28, $kalbarPmo->urutan);
+        $this->assertSame('Wilayah Kalimantan Timur', $kaltimPmo->wilayah);
+        $this->assertSame(47, $kaltimPmo->urutan);
+        $this->assertFalse($samuntai->is_active);
+        $this->assertSame(45, $samuntai->urutan);
+
+        $decree = StructureDecree::sole();
+        $this->assertSame('Wilayah Kalimantan Barat', $decree->snapshot['units']['PMO Investasi Tanaman Wilayah Kalbar']['wilayah']);
+        $this->assertSame(28, $decree->snapshot['units']['PMO Investasi Tanaman Wilayah Kalbar']['urutan']);
+        $this->assertSame('Wilayah Kalimantan Timur', $decree->snapshot['units']['PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng']['wilayah']);
+        $this->assertSame(47, $decree->snapshot['units']['PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng']['urutan']);
+        $this->assertSame(hash_file('sha256', database_path('data/master_formasi.json')), $decree->source_sha256);
     }
 }

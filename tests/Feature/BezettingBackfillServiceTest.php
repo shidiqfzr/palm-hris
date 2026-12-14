@@ -43,8 +43,8 @@ class BezettingBackfillServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->maker = User::factory()->create(['role' => 'admin']);
-        $this->checker = User::factory()->create(['role' => 'admin']);
+        $this->maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $this->checker = User::factory()->create(['role' => 'kabag_sdm']);
         foreach (['Kebun Parindu', 'Kebun Gunung Meliau'] as $unit) {
             Unit::factory()->create(['nama' => $unit]);
         }
@@ -232,7 +232,7 @@ class BezettingBackfillServiceTest extends TestCase
             $this->service()->approve($run, $this->maker);
             $this->fail('The maker approved their own run');
         } catch (ImportAbortedException $e) {
-            $this->assertStringContainsString('admin lain', $e->getMessage());
+            $this->assertStringContainsString('Pejabat Penyetuju SDM', $e->getMessage());
         }
 
         $this->expectException(AuthorizationException::class);

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Models\Employee;
 use App\Services\KepegawaianPolicy;
+use App\Support\HrisPermission;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,7 +15,7 @@ class UpdateEmployeeRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        return (bool) $this->user()?->can(HrisPermission::KARYAWAN_MANAGE);
     }
 
     /**
@@ -39,11 +40,11 @@ class UpdateEmployeeRequest extends FormRequest
             'job_grade' => ['nullable', 'integer', 'between:'.KepegawaianPolicy::GRADE_MIN.','.KepegawaianPolicy::GRADE_MAX],
             'person_grade' => ['nullable', 'integer', 'between:'.KepegawaianPolicy::GRADE_MIN.','.KepegawaianPolicy::GRADE_MAX],
             'jalur_masuk' => ['nullable', 'string', Rule::in(['CKP', 'Talent Scouting', 'RBB', 'Reguler'])],
-            'tanggal_mbt' => ['nullable', 'date'],
             'tanggal_pensiun' => ['nullable', 'date'],
             'agama' => ['nullable', 'string', 'max:50'],
             'pendidikan_terakhir' => ['nullable', 'string', 'max:100'],
             'sekolah' => ['nullable', 'string', 'max:255'],
+            'jurusan' => ['nullable', 'string', 'max:255'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
         ];
     }
@@ -55,7 +56,7 @@ class UpdateEmployeeRequest extends FormRequest
     {
         return [
             'nama.required' => 'Nama lengkap karyawan wajib diisi.',
-            'level.in' => 'Level strata harus bernilai Karpim atau Karpel.',
+            'level.in' => 'Strata karyawan harus bernilai Karpim atau Karpel.',
             'rm_level.in' => 'RM Band harus bernilai RM-1 sampai RM-7.',
             'status_karyawan.required' => 'Status kepegawaian wajib dipilih.',
             'job_grade.between' => 'Job Grade harus berada dalam rentang '.KepegawaianPolicy::GRADE_MIN.' sampai '.KepegawaianPolicy::GRADE_MAX.'.',

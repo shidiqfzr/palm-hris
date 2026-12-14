@@ -90,8 +90,8 @@
 
                 {{-- Catatan kepatuhan: peringatan kualifikasi promosi yang belum terpenuhi saat SK diproses (informasional) --}}
                 @if ($detailJob->catatan_kepatuhan)
-                    <div class="p-3.5 bg-warning-50/60 rounded-xl border border-warning-200 flex items-start gap-2.5">
-                        <i class="fas fa-triangle-exclamation text-warning-700 text-sm mt-0.5 shrink-0" aria-hidden="true"></i>
+                    <div class="p-3.5 bg-warning-50/60 rounded-xl border border-warning-200 flex items-baseline gap-2.5">
+                        <i class="fas fa-triangle-exclamation text-warning-700 text-sm shrink-0" aria-hidden="true"></i>
                         <p class="text-[11px] text-warning-800 leading-relaxed">{{ $detailJob->catatan_kepatuhan }}</p>
                     </div>
                 @endif
@@ -108,8 +108,8 @@
                             <span class="font-semibold text-surface-800">{{ $detailJob->created_at ? $detailJob->created_at->translatedFormat('d F Y, H:i:s') : '—' }} WIB</span>
                         </div>
                         <div>
-                            <span class="text-surface-500 block">Administrator Pembuat:</span>
-                            <span class="font-semibold text-surface-800">{{ $detailJob->creator?->name ?? 'Administrator SDM' }}</span>
+                            <span class="text-surface-500 block">Pengelola SDM Pembuat:</span>
+                            <span class="font-semibold text-surface-800">{{ $detailJob->creator?->name ?? 'Pengelola SDM' }}</span>
                         </div>
                     </div>
                     @if ($detailJob->batch_id)

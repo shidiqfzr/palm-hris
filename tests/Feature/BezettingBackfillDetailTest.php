@@ -30,8 +30,8 @@ class BezettingBackfillDetailTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->maker = User::factory()->create(['role' => 'admin']);
-        $this->checker = User::factory()->create(['role' => 'admin']);
+        $this->maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $this->checker = User::factory()->create(['role' => 'kabag_sdm']);
         $this->bezettingScenario();
     }
 
@@ -284,7 +284,7 @@ class BezettingBackfillDetailTest extends TestCase
         $this->actingAs($this->maker)->get(route('admin.employees.bezetting.show', $run->fresh()))
             ->assertOk()
             ->assertSee('Rekonstruksi telah disetujui dan tersimpan.')
-            ->assertDontSee('lalu ajukan untuk disetujui admin lain')
+            ->assertDontSee('lalu ajukan untuk disetujui Pejabat Penyetuju SDM')
             ->assertDontSee('Keputusan:');
     }
 }

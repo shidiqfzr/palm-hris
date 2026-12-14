@@ -6,28 +6,24 @@
         $hasKategori = filled($evaluation->kategori_9box);
         $boxClass = \App\Models\Evaluation::boxBadgeClass($evaluation->kategori_9box);
         $boxMeaning = \App\Models\Evaluation::boxMeaning($evaluation->kategori_9box);
-        $isGoodBox = $hasKategori && \Illuminate\Support\Str::contains((string) $evaluation->kategori_9box, \App\Services\Mutasi\MutasiPolicy::GOOD_EVALUATION_BOXES);
+        $isGoodBox = $evaluation->isGoodTalentBox();
     @endphp
 
-    <div class="space-y-6 max-w-5xl mx-auto">
-        <x-admin.page-header
+    <div class="space-y-6">
+        <x-admin.module-header
             title="Detail Evaluasi Tahunan"
             subtitle="Rincian capaian kinerja, potensi CLI, dan pemetaan 9-Box karyawan"
-            icon="fas fa-chart-line"
             :breadcrumbs="[
-                ['label' => 'Core HR'],
+                'Core HR',
                 ['label' => 'Penilaian', 'url' => route('admin.evaluations.index')],
-                ['label' => 'Detail Evaluasi']
-            ]"
-            back-url="{{ route('admin.evaluations.index') }}"
-            back-label="Kembali ke Daftar Penilaian"
-        >
+                'Detail Evaluasi',
+            ]">
             @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
                 <x-admin.button href="{{ route('admin.evaluations.edit', $evaluation->id) }}" variant="primary" icon="fas fa-pencil-alt">
                     Ubah Evaluasi
                 </x-admin.button>
             @endcan
-        </x-admin.page-header>
+        </x-admin.module-header>
 
         <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden divide-y divide-surface-100">
             <x-admin.evaluation-employee-strip :employee="$employee" :nik="$evaluation->employee_nik" />
@@ -90,7 +86,7 @@
                     </div>
 
                     <div>
-                        <dt class="text-xs font-medium text-surface-500">Bidang Tugas</dt>
+                        <dt class="text-xs font-medium text-surface-500">Bidang Fungsional</dt>
                         <dd class="font-semibold text-surface-900 mt-1">{{ $evaluation->bidang_tugas ?: '-' }}</dd>
                         <dd class="text-[11px] text-surface-500 mt-0.5">Snapshot Riwayat Karir periode evaluasi</dd>
                     </div>
@@ -160,7 +156,7 @@
                     Data evaluasi &amp; matriks talenta bersifat rahasia (tata kelola perlindungan data kepegawaian).
                 </span>
                 <span>
-                    Diperbarui {{ ($evaluation->updated_at ?? $evaluation->created_at)?->format('d M Y, H:i') ?? '-' }}
+                    Diperbarui {{ ($evaluation->updated_at ?? $evaluation->created_at)?->copy()->locale('id')->translatedFormat('d M Y, H:i') ?? '-' }}
                 </span>
             </div>
         </div>

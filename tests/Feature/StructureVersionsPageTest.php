@@ -31,7 +31,7 @@ class StructureVersionsPageTest extends TestCase
         parent::setUp();
 
         $this->travelTo('2026-11-17 08:00:00');
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
 
         $this->first = $this->appliedDecree('DPSB/SKPTS/352/IX/2026', '2026-09-01', ['units' => [
             'Bagian Tanaman' => ['kode' => 'Bagian', 'wilayah' => 'Regional Office', 'urutan' => 1, 'is_active' => true, 'seats' => [

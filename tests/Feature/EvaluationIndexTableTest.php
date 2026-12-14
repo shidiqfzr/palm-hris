@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exports\EvaluationsExport;
 use App\Livewire\Admin\EvaluationIndexTable;
+use App\Livewire\Admin\EvaluationRecap;
 use App\Models\Employee;
 use App\Models\Evaluation;
 use App\Models\MasterAuditLog;
@@ -29,7 +30,7 @@ class EvaluationIndexTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->actingAs($this->admin);
     }
 
@@ -70,13 +71,17 @@ class EvaluationIndexTableTest extends TestCase
             ->assertSee('Manajemen Penilaian')
             ->assertSee('Evaluasi Kinerja &amp; 9-Box', false)
             ->assertSee('Riwayat Asesmen')
+            ->assertSee('Rekap &amp; Matriks 9-Box', false)
             ->assertDontSee('Sinkronkan Riwayat')
             ->assertSee('Impor Excel')
             ->assertSee('fa-file-arrow-up text-primary-600', false)
             ->assertSee('Tambah Evaluasi')
             ->assertSee('Tambah Asesmen')
             ->assertSee('Ekspor Excel')
-            ->assertSeeLivewire(EvaluationIndexTable::class);
+            ->assertSee('confirm-delete-evaluation-title')
+            ->assertSee('confirm-delete-assessment-title')
+            ->assertSeeLivewire(EvaluationIndexTable::class)
+            ->assertSeeLivewire(EvaluationRecap::class);
     }
 
     public function test_lists_evaluations_newest_year_first_25_per_page(): void
@@ -201,6 +206,7 @@ class EvaluationIndexTableTest extends TestCase
 
                 return count($mapped) === 14
                     && $export->headings()[3] === 'JABATAN (PERIODE)'
+                    && $export->headings()[12] === 'BIDANG FUNGSIONAL'
                     && $mapped[1] === '13004521'
                     && $mapped[3] === 'Asisten Afdeling Historis'
                     && $mapped[4] === 'Kebun Historis'

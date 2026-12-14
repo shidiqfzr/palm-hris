@@ -70,7 +70,7 @@ class FileDropzoneComponentTest extends TestCase
 
     public function test_the_import_wizard_uses_the_shared_dropzone_and_buttons_on_step_one(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
 
         $html = $this->actingAs($admin)->get(route('admin.employees.import.page'))->assertOk()->getContent();
 

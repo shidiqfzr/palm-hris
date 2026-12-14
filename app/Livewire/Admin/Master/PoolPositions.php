@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Position;
 use App\Models\Unit;
 use App\Services\Formasi\MasterFormasiService;
+use App\Support\HrisPermission;
 use App\Support\SearchTerms;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -89,6 +90,11 @@ class PoolPositions extends Component
     /** Data jabatan dan bezetting, dimuat sekali per permintaan lalu dibuang setelah setiap perubahan. */
     private ?array $cache = null;
 
+    public function boot(): void
+    {
+        $this->authorizeAdmin();
+    }
+
     public function mount(): void
     {
         $this->authorizeAdmin();
@@ -164,13 +170,13 @@ class PoolPositions extends Component
             return;
         }
 
-        // A preselected unit is only kept when it can actually take the jabatan (active and not yet opened).
+        // A preselected unit is only kept when it can actually take the jabatan (active, compatible type, and not yet opened).
         $unit = $unitId ? Unit::active()->whereKey($unitId)->first() : null;
         $alreadyOpen = $unit && DB::table('position_unit')->where('position_id', $position->id)->where('unit_id', $unit->id)->exists();
 
         $this->notice = null;
         $this->openingPositionId = $position->id;
-        $this->openUnitId = $unit && ! $alreadyOpen ? $unit->id : null;
+        $this->openUnitId = $unit && ! $alreadyOpen && $position->isCompatibleWithUnit($unit) ? $unit->id : null;
     }
 
     public function cancelOpen(): void
@@ -495,12 +501,19 @@ class PoolPositions extends Component
         return $position && ($position->is_overflow || $position->is_diperban) ? $position : null;
     }
 
-    /** @return Collection<int, Unit> unit aktif yang belum membuka jabatan ini */
+    /** @return Collection<int, Unit> unit aktif yang sesuai tipe jabatan dan belum membuka jabatan ini */
     private function openableUnits(int $positionId): Collection
     {
+        $position = Position::find($positionId);
         $already = DB::table('position_unit')->where('position_id', $positionId)->pluck('unit_id');
 
-        return Unit::active()->whereNotIn('id', $already)->orderBy('urutan')->orderBy('nama')->get(['id', 'nama']);
+        return Unit::active()
+            ->whereNotIn('id', $already)
+            ->orderBy('urutan')
+            ->orderBy('nama')
+            ->get(['id', 'nama', 'kode'])
+            ->filter(fn (Unit $u) => $position === null || $position->isCompatibleWithUnit($u))
+            ->values();
     }
 
     private function normalise(): void
@@ -518,6 +531,6 @@ class PoolPositions extends Component
 
     private function authorizeAdmin(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 }

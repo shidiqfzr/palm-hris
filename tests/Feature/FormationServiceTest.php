@@ -263,4 +263,28 @@ class FormationServiceTest extends TestCase
         $this->assertSame(1, $analysis['kuota']);
         $this->assertFalse($analysis['multi_seat']);
     }
+
+    public function test_masinis_kepala_diperbantukan_is_offered_for_sanction_at_pks_only_and_never_for_penugasan_khusus(): void
+    {
+        $pks = Unit::create(['nama' => 'PKS Gunung Meliau', 'kode' => 'PKS', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 2]);
+        $kandir = Unit::create(['nama' => 'Bagian Teknik & Pengolahan', 'kode' => 'Bagian', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)', 'is_active' => true, 'urutan' => 3]);
+
+        Position::create(['nama' => 'Masinis Kepala Diperbantukan', 'level' => 'Karpim', 'rm_level' => 'RM-2', 'bidang' => 'UMU', 'is_active' => true, 'is_overflow' => true, 'is_diperban' => true]);
+        $pksOrdinary = Position::create(['nama' => 'Masinis Kepala', 'level' => 'Karpim', 'rm_level' => 'RM-2', 'is_active' => true]);
+        $kandirOrdinary = Position::create(['nama' => 'Kepala Sub Bagian Teknik', 'level' => 'Karpim', 'rm_level' => 'RM-2', 'is_active' => true]);
+        DB::table('position_unit')->insert([
+            ['unit_id' => $pks->id, 'position_id' => $pksOrdinary->id, 'kuota' => 1, 'bidang' => 'TEK', 'created_at' => now(), 'updated_at' => now()],
+            ['unit_id' => $kandir->id, 'position_id' => $kandirOrdinary->id, 'kuota' => 1, 'bidang' => 'TEK', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        Position::create(['nama' => 'Asisten Kepala', 'level' => 'Karpim', 'rm_level' => 'RM-2', 'is_active' => true]);
+        $mover = Employee::factory()->create(['unit_kerja' => 'Kebun Inti Gunung Meliau', 'jabatan' => 'Asisten Kepala', 'rm_level' => 'RM-2']);
+
+        $pksSanction = $this->formations->getAvailableTargetPositions($mover, $pks->nama, 'SANKSI_INDISIPLINER');
+        $kandirSanction = $this->formations->getAvailableTargetPositions($mover, $kandir->nama, 'SANKSI_INDISIPLINER');
+        $pksKhusus = $this->formations->getAvailableTargetPositions($mover, $pks->nama, 'PENUGASAN_KHUSUS');
+
+        $this->assertContains('Masinis Kepala Diperbantukan', $pksSanction);
+        $this->assertNotContains('Masinis Kepala Diperbantukan', $kandirSanction);
+        $this->assertNotContains('Masinis Kepala Diperbantukan', $pksKhusus);
+    }
 }

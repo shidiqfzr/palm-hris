@@ -17,7 +17,7 @@ class EmployeePeriodFilterTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::first() ?? User::factory()->create(['role' => 'admin']);
+        $this->user = User::first() ?? User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     public function test_authenticated_admin_can_access_employees_index(): void
@@ -29,7 +29,7 @@ class EmployeePeriodFilterTest extends TestCase
         $response->assertSee('Unit Kerja');
         $response->assertSee('Bidang');
         $response->assertSee('Semua Bidang');
-        $response->assertSee('Eselon / RM Band');
+        $response->assertSee('RM Band');
         $response->assertSee('Golongan');
         // Jabatan is a column and a search field, no longer a filter control.
         $response->assertDontSee('Semua Jabatan');
@@ -53,7 +53,7 @@ class EmployeePeriodFilterTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('TESTING RM LEADERSHIP');
-        $response->assertSee('Eselon / RM Band: <strong>RM-1 (Pimpinan / Senior Management)</strong>', false);
+        $response->assertSee('RM Band: <strong>RM-1 (Pimpinan / Senior Management)</strong>', false);
     }
 
     public function test_employees_can_be_filtered_by_bidang_and_unit_kerja(): void
@@ -191,7 +191,7 @@ class EmployeePeriodFilterTest extends TestCase
         $response->assertSee('KARYAWAN ADVISOR TEST');
         $response->assertDontSee('KARYAWAN REGULAR TEST');
         $response->assertSee('Tata Kelola: <strong>Jabatan Overflow (Advisor)</strong>', false);
-        $response->assertSee('Fungsional Pool');
+        $response->assertSee('Jabatan Penampungan');
     }
 
     public function test_employees_can_be_filtered_by_status_khusus_rangkap(): void
@@ -239,7 +239,7 @@ class EmployeePeriodFilterTest extends TestCase
 
         $response->assertStatus(200);
 
-        // Verify table header sequence in HTML: Karyawan -> Jabatan & Unit Kerja -> Bidang -> Strata -> Eselon -> Golongan -> Aksi
+        // Verify table header sequence in HTML: Karyawan -> Jabatan & Unit Kerja -> Bidang -> Strata -> RM Band -> Golongan -> Aksi
         $content = $response->getContent();
         $pegawaiPos = strpos($content, "sortBy('nama')");
         $jabatanPos = strpos($content, "sortBy('jabatan')");
@@ -252,7 +252,7 @@ class EmployeePeriodFilterTest extends TestCase
         $this->assertNotFalse($pegawaiPos, 'Header Karyawan (sort=nama) harus ada');
         $this->assertNotFalse($jabatanPos, 'Header Jabatan & Unit Kerja (sort=jabatan) harus ada');
         $this->assertNotFalse($strataPos, 'Header Strata (sort=level) harus ada');
-        $this->assertNotFalse($eselonPos, 'Header Eselon (sort=rm_level) harus ada');
+        $this->assertNotFalse($eselonPos, 'Header RM Band (sort=rm_level) harus ada');
         $this->assertNotFalse($golonganPos, 'Header Golongan (sort=golongan) harus ada');
         $this->assertNotFalse($aksiPos, 'Header Aksi harus ada');
 
@@ -260,8 +260,8 @@ class EmployeePeriodFilterTest extends TestCase
         $this->assertNotFalse($bidangPos, 'Header Bidang harus ada');
         $this->assertTrue($jabatanPos < $bidangPos, 'Jabatan & Unit Kerja harus sebelum Bidang');
         $this->assertTrue($bidangPos < $strataPos, 'Bidang harus sebelum Strata');
-        $this->assertTrue($strataPos < $eselonPos, 'Strata harus sebelum Eselon');
-        $this->assertTrue($eselonPos < $golonganPos, 'Eselon harus sebelum Golongan');
+        $this->assertTrue($strataPos < $eselonPos, 'Strata harus sebelum RM Band');
+        $this->assertTrue($eselonPos < $golonganPos, 'RM Band harus sebelum Golongan');
         $this->assertTrue($golonganPos < $aksiPos, 'Golongan harus sebelum Aksi');
 
         // Verify row badges
@@ -269,7 +269,7 @@ class EmployeePeriodFilterTest extends TestCase
         $response->assertSee('Kebun Gunung Emas');
         $response->assertSee('TAN'); // Bidang micro-badge
         $response->assertSee('Karpim'); // Strata
-        $response->assertSee('RM-3'); // Eselon
+        $response->assertSee('RM-3'); // RM Band
         $response->assertSee('IIIB/02'); // Golongan
     }
 }

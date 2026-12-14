@@ -5,7 +5,10 @@ namespace App\Livewire\Admin;
 use App\Exports\EvaluationsExport;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Evaluation;
+use App\Models\Position;
 use App\Models\User;
+use App\Services\EvaluationRecapService;
+use App\Services\TalentMatrixService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
 use App\Support\DataTable\QueryPipeline;
@@ -22,7 +25,9 @@ use Livewire\Component;
  */
 class EvaluationIndexTable extends Component
 {
-    use WithDataTable;
+    use WithDataTable {
+        resetFilters as protected resetDataTableFilters;
+    }
 
     #[Url(except: '')]
     public string $tahun = '';
@@ -35,6 +40,18 @@ class EvaluationIndexTable extends Component
 
     #[Url(except: '')]
     public string $bidang = '';
+
+    /** Filter RM Band hasil drilldown dari Matriks 9-Box (tampil sebagai chip Filter Aktif). */
+    #[Url(except: '')]
+    public string $rm = '';
+
+    /** Filter Kuadran Romawi (I–IX) atau N/A hasil drilldown dari Matriks 9-Box. */
+    #[Url(except: '')]
+    public string $box = '';
+
+    /** Tahun target Matriks 9-Box ketika drilldown berasal dari proyeksi carry-forward (mis. 9-Box 2026 -> kinerja 2025). */
+    #[Url(except: '')]
+    public string $box_year = '';
 
     /** Kelompok distribusi 9-Box yang dikendalikan kartu KPI di atas tabel. */
     #[Url(except: '')]
@@ -59,6 +76,20 @@ class EvaluationIndexTable extends Component
         $this->clearSelection();
     }
 
+    public function resetFilters(): void
+    {
+        $this->box_year = '';
+
+        $this->resetDataTableFilters();
+    }
+
+    public function updatedBox(): void
+    {
+        if ($this->box === '') {
+            $this->box_year = '';
+        }
+    }
+
     /**
      * @param  array<string, string>  $changes
      */
@@ -70,6 +101,9 @@ class EvaluationIndexTable extends Component
             'kategori' => $this->kategori,
             'rating' => $this->rating,
             'bidang' => $this->bidang,
+            'rm' => $this->rm,
+            'box' => $this->box,
+            'box_year' => $this->box_year,
             'kelompok' => $this->kelompok,
         ];
 
@@ -88,15 +122,16 @@ class EvaluationIndexTable extends Component
             $query->where('tahun', (int) $this->tahun);
         }
 
+        $hpCategories = Evaluation::categoriesForGroups(['high_potential', 'promotable']);
+        $solidCategories = Evaluation::categoriesForGroups(['solid']);
+        $pembinaanCategories = Evaluation::categoriesForGroups(['pembinaan']);
+        $placeholders = fn (array $items): string => implode(', ', array_fill(0, count($items), '?'));
+
         $row = $query
             ->selectRaw('count(*) as total')
-            ->selectRaw('sum(case when kategori_9box in (?, ?, ?, ?, ?) then 1 else 0 end) as high_potential_promotable', [
-                'High Potential', 'Promotable 1', 'Promotable 2', 'Promotable 3', 'Promotable 4',
-            ])
-            ->selectRaw('sum(case when kategori_9box = ? then 1 else 0 end) as solid', ['Solid Contributor'])
-            ->selectRaw('sum(case when kategori_9box in (?, ?) then 1 else 0 end) as pembinaan', [
-                'Sleeping Tiger', 'Unfit',
-            ])
+            ->selectRaw("sum(case when kategori_9box in ({$placeholders($hpCategories)}) then 1 else 0 end) as high_potential_promotable", $hpCategories)
+            ->selectRaw("sum(case when kategori_9box in ({$placeholders($solidCategories)}) then 1 else 0 end) as solid", $solidCategories)
+            ->selectRaw("sum(case when kategori_9box in ({$placeholders($pembinaanCategories)}) then 1 else 0 end) as pembinaan", $pembinaanCategories)
             ->selectRaw('avg(skor_smkbk_9box) as rata_rata')
             ->first();
 
@@ -170,6 +205,14 @@ class EvaluationIndexTable extends Component
 
     protected function filters(): array
     {
+        $bidangChoices = $this->bidangOptions + ['__MISSING__' => 'Belum Tercatat'];
+        $rmChoices = Position::RM_LEVEL_LIST + ['__MISSING__' => 'Belum Tercatat'];
+        $boxChoices = [];
+        foreach (TalentMatrixService::NINE_BOX_DEFINITIONS as $roman => $meta) {
+            $boxChoices[$roman] = "Kotak {$roman} ({$meta['category']})";
+        }
+        $boxChoices['NA'] = 'N/A (Skor Belum Lengkap)';
+
         return [
             Filter::select('tahun', 'Tahun', $this->tahunOptions)
                 ->icon('fas fa-calendar')
@@ -183,10 +226,33 @@ class EvaluationIndexTable extends Component
                 ->icon('fas fa-award')
                 ->allLabel('Semua Rating')
                 ->apply(fn (Builder $query, string $value) => $query->where('performance_rating', $value)),
-            Filter::select('bidang', 'Bidang Tugas', $this->bidangOptions)
+            Filter::select('bidang', 'Bidang Fungsional', $bidangChoices)
                 ->icon('fas fa-sitemap')
                 ->allLabel('Semua Bidang')
-                ->apply(fn (Builder $query, string $value) => $query->where('bidang_tugas', $value)),
+                ->apply(fn (Builder $query, string $value) => $value === '__MISSING__'
+                    ? $query->where(fn (Builder $q) => $q->whereNull('bidang_tugas')->orWhereNotIn('bidang_tugas', array_keys(Position::BIDANG_LIST)))
+                    : $query->where('bidang_tugas', $value)),
+            Filter::select('rm', 'RM Band', $rmChoices)
+                ->withoutControl()
+                ->apply(fn (Builder $query, string $value) => $value === '__MISSING__'
+                    ? $query->where(fn (Builder $q) => $q->whereNull('rm_level')->orWhereNotIn('rm_level', Position::KARPIM_RM_LEVELS))
+                    : $query->where('rm_level', $value)),
+            Filter::select('box', 'Kuadran 9-Box', $boxChoices)
+                ->withoutControl()
+                ->apply(function (Builder $query, string $value): void {
+                    $targetYear = $this->box_year !== ''
+                        ? (int) $this->box_year
+                        : ($this->tahun !== '' ? (int) $this->tahun : (int) now()->year);
+
+                    $match = app(EvaluationRecapService::class)->matchingEvaluationIdsForBox($targetYear, $value);
+                    $ids = $match['ids'];
+
+                    if ($ids === []) {
+                        $query->whereRaw('1 = 0');
+                    } else {
+                        $query->whereIn('evaluations.id', $ids);
+                    }
+                }),
             Filter::select('kelompok', 'Kelompok 9-Box', [
                 self::KELOMPOK_HIGH_POTENTIAL_PROMOTABLE => 'High Potential & Promotable',
                 self::KELOMPOK_SOLID => 'Solid Contributor',
@@ -194,11 +260,9 @@ class EvaluationIndexTable extends Component
             ])
                 ->withoutControl()
                 ->apply(fn (Builder $query, string $value) => match ($value) {
-                    self::KELOMPOK_HIGH_POTENTIAL_PROMOTABLE => $query->whereIn('kategori_9box', [
-                        'High Potential', 'Promotable 1', 'Promotable 2', 'Promotable 3', 'Promotable 4',
-                    ]),
-                    self::KELOMPOK_SOLID => $query->where('kategori_9box', 'Solid Contributor'),
-                    self::KELOMPOK_PEMBINAAN => $query->whereIn('kategori_9box', ['Sleeping Tiger', 'Unfit']),
+                    self::KELOMPOK_HIGH_POTENTIAL_PROMOTABLE => $query->whereIn('kategori_9box', Evaluation::categoriesForGroups(['high_potential', 'promotable'])),
+                    self::KELOMPOK_SOLID => $query->whereIn('kategori_9box', Evaluation::categoriesForGroups(['solid'])),
+                    self::KELOMPOK_PEMBINAAN => $query->whereIn('kategori_9box', Evaluation::categoriesForGroups(['pembinaan'])),
                 }),
         ];
     }
@@ -220,12 +284,36 @@ class EvaluationIndexTable extends Component
 
     protected function buildExport(Builder $query, ?User $user): object
     {
-        return new EvaluationsExport($query, $user);
+        return new EvaluationsExport(
+            $query,
+            $user,
+            $this->box_year !== '' ? (int) $this->box_year : null,
+            $this->box !== '',
+        );
     }
 
     public function render(): View
     {
-        return view('livewire.admin.evaluation-index-table');
+        $recap = app(EvaluationRecapService::class);
+        $targetYearOverride = $this->box_year !== '' ? (int) $this->box_year : null;
+        $effectiveMap = $recap->resolveEffectiveDisplayForEvaluations($this->rows->getCollection(), $targetYearOverride);
+
+        $boxContext = null;
+        if ($this->box !== '') {
+            $targetYear = $targetYearOverride ?? ($this->tahun !== '' ? (int) $this->tahun : (int) now()->year);
+            $perfSource = $recap->resolvePerformanceSourceYear($targetYear);
+            $cliSource = $recap->resolveCliSourceYear($targetYear);
+            $boxContext = [
+                'target_year' => $targetYear,
+                'perf_source_year' => $perfSource['year'],
+                'cli_source_year' => $cliSource['year'],
+            ];
+        }
+
+        return view('livewire.admin.evaluation-index-table', [
+            'effectiveMap' => $effectiveMap,
+            'boxContext' => $boxContext,
+        ]);
     }
 
     /** @return array<string, string> */

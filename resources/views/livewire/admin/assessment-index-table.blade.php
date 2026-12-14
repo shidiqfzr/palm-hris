@@ -146,7 +146,7 @@
                                     @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
                                         <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.assessments.edit', $assess->id)">Ubah Asesmen</x-admin.master.menu-item>
                                         <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated
-                                            @click="$dispatch('confirm-delete', { action: {{ \Illuminate\Support\Js::from(route('admin.assessments.destroy', $assess->id)) }}, name: {{ \Illuminate\Support\Js::from($assessName.' ('.($assess->tanggal_pelaksanaan?->copy()->locale('id')->translatedFormat('d M Y') ?? 'tanpa tanggal').')') }} })">Hapus Asesmen</x-admin.master.menu-item>
+                                            @click="$dispatch('confirm-delete-assessment', { action: {{ \Illuminate\Support\Js::from(route('admin.assessments.destroy', $assess->id)) }}, name: {{ \Illuminate\Support\Js::from($assessName.' ('.($assess->tanggal_pelaksanaan?->copy()->locale('id')->translatedFormat('d M Y') ?? 'tanpa tanggal').')') }} })">Hapus Asesmen</x-admin.master.menu-item>
                                     @endcan
                                 </x-admin.row-menu>
                             </td>
@@ -170,6 +170,12 @@
     </x-admin.table.card>
 
     @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
-        <x-admin.confirm-delete-modal title="Hapus Riwayat Asesmen" noun="asesmen" reason consequence="Data skor, kategori hasil, dan masa berlaku asesmen ini akan dihapus permanen." />
+        <x-admin.confirm-delete-modal
+            event="confirm-delete-assessment"
+            id-prefix="confirm-delete-assessment"
+            title="Hapus Riwayat Asesmen"
+            noun="asesmen"
+            reason
+            consequence="Data skor, kategori hasil, dan masa berlaku asesmen ini akan dihapus permanen." />
     @endcan
 </div>

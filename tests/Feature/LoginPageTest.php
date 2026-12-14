@@ -34,15 +34,34 @@ class LoginPageTest extends TestCase
 
     public function test_login_page_uses_role_neutral_indonesian_copy_and_the_current_year(): void
     {
-        $this->get(route('login'))
+        $response = $this->get(route('login'))
             ->assertOk()
+            ->assertSee('ptpn4-team-fieldwork.webp', false)
+            ->assertSee('favicon.ico', false)
+            ->assertSee('favicon-32x32.png', false)
+            ->assertSee('<meta name="theme-color" content="#2F8250">', false)
+            ->assertSee('PALM')
             ->assertSee('Selamat Datang')
-            ->assertSee('Username atau Email')
+            ->assertSee('Portal Administrasi dan Layanan Manajemen')
+            ->assertSee('PT Perkebunan Nusantara IV')
+            ->assertSee('>NIK</label>', false)
+            ->assertSee('placeholder="Masukkan NIK (8 digit)"', false)
+            ->assertSee('inputmode="numeric"', false)
+            ->assertDontSee('NIK / Username')
+            ->assertDontSee('Username atau Email')
+            ->assertSee('Kata Sandi')
+            ->assertSee('Masuk ke PALM')
+            ->assertSee('Akses terbatas untuk personel berwenang.')
+            ->assertSee('Bagian SDM Regional V')
+            ->assertSee('sdm.regional5@ptpn4.co.id')
             ->assertSee('Hak cipta dilindungi')
             ->assertSee('&copy; '.date('Y'), false)
             ->assertDontSee('Admin Login')
+            ->assertDontSee('Admin SDM')
             ->assertDontSee('All rights reserved')
             ->assertDontSee('Secure');
+
+        $this->assertSame(1, substr_count($response->getContent(), 'Portal Administrasi dan Layanan Manajemen'));
     }
 
     public function test_login_page_does_not_expose_internal_documentation_names(): void
@@ -64,7 +83,105 @@ class LoginPageTest extends TestCase
             ->assertOk()
             ->assertSee('value="tidak.ada"', false)
             ->assertSee('aria-invalid="true"', false)
-            ->assertSee('Username/Email atau password salah.');
+            ->assertSee('NIK atau kata sandi tidak sesuai. Periksa kembali dan coba lagi.');
+    }
+
+    public function test_empty_login_submission_returns_indonesian_validation_messages(): void
+    {
+        $this->from(route('login'))
+            ->post(route('login.submit'), ['username' => '', 'password' => ''])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors([
+                'username' => 'NIK wajib diisi.',
+                'password' => 'Kata sandi wajib diisi.',
+            ]);
+    }
+
+    public function test_authenticated_users_visiting_login_are_redirected_to_their_home(): void
+    {
+        $kabag = User::factory()->create(['role' => 'kabag_sdm']);
+        $kasubbag = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $employeeUser = User::factory()->create(['role' => 'user']);
+
+        $this->actingAs($kabag)
+            ->get(route('login'))
+            ->assertRedirect(route('admin.employees.index'));
+
+        $this->actingAs($kasubbag)
+            ->get(route('login'))
+            ->assertRedirect(route('admin.employees.index'));
+
+        $this->actingAs($employeeUser)
+            ->get(route('login'))
+            ->assertRedirect(route('user.employees.index'));
+    }
+
+    public function test_kabag_sdm_and_kasubbag_sdm_authenticate_by_username_and_respect_admin_intended_urls(): void
+    {
+        $kabag = User::factory()->create(['username' => 'kabag.sdm', 'role' => 'kabag_sdm', 'password' => Hash::make('rahasia123')]);
+        $kasubbag = User::factory()->create(['username' => 'kasubbag.sdm', 'role' => 'kasubbag_sdm', 'password' => Hash::make('rahasia123')]);
+
+        $this->withSession(['url.intended' => route('user.employees.index')])
+            ->post(route('login.submit'), ['username' => $kabag->username, 'password' => 'rahasia123'])
+            ->assertRedirect(route('admin.employees.index'));
+
+        $this->post(route('logout'));
+
+        $this->withSession(['url.intended' => route('admin.mutasi.index')])
+            ->post(route('login.submit'), ['username' => $kasubbag->username, 'password' => 'rahasia123'])
+            ->assertRedirect('/admin/mutasi');
+    }
+
+    public function test_login_trims_surrounding_whitespace_and_rejects_email_only_login(): void
+    {
+        $user = $this->staffUser();
+
+        $this->post(route('login.submit'), [
+            'username' => $user->email,
+            'password' => 'rahasia123',
+        ])->assertSessionHasErrors('username');
+
+        $this->assertGuest();
+
+        $this->post(route('login.submit'), [
+            'username' => '  '.$user->username.'  ',
+            'password' => 'rahasia123',
+        ])->assertRedirect(route('user.employees.index'));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_login_respects_intended_url_only_within_the_users_role_scope(): void
+    {
+        $kabag = User::factory()->create(['role' => 'kabag_sdm', 'password' => Hash::make('rahasia123')]);
+        $employeeUser = User::factory()->create(['role' => 'user', 'password' => Hash::make('rahasia123')]);
+
+        $this->withSession(['url.intended' => route('admin.mutasi.index')])
+            ->post(route('login.submit'), ['username' => $kabag->username, 'password' => 'rahasia123'])
+            ->assertRedirect('/admin/mutasi');
+
+        $this->post(route('logout'));
+
+        $this->withSession(['url.intended' => route('admin.mutasi.index')])
+            ->post(route('login.submit'), ['username' => $employeeUser->username, 'password' => 'rahasia123'])
+            ->assertRedirect(route('user.employees.index'));
+    }
+
+    public function test_logout_redirects_to_login_with_session_status_message(): void
+    {
+        $user = $this->staffUser();
+
+        $this->actingAs($user)
+            ->post(route('logout'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('status', 'Anda telah keluar dari sesi PALM.');
+
+        $this->assertGuest();
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('role="status"', false)
+            ->assertSee('Anda telah keluar dari sesi PALM.');
     }
 
     public function test_the_sixth_attempt_within_a_minute_is_blocked_even_with_the_correct_password(): void

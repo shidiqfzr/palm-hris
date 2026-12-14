@@ -25,7 +25,7 @@ class JobVacancyTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kabag_sdm']));
 
         // Critical (> 90 days), moderate (30-90 days) and recent (< 30 days) vacancies in two units.
         $this->makeVacancy('Jabatan Kritis Alfa', 'Unit Alfa', now()->subDays(200));

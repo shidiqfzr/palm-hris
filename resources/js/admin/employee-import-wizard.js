@@ -22,15 +22,16 @@ export function formatFileSize(bytes) {
 }
 
 /** Pesan galat untuk berkas yang tidak sah (format atau ukuran); string kosong bila berkas sah. */
-export function validateFile(file) {
+export function validateFile(file, maxBytes = MAX_FILE_BYTES) {
     const extension = file.name.split('.').pop().toLowerCase();
 
     if (!ALLOWED_EXTENSIONS.includes(extension)) {
         return 'Format berkas tidak didukung: .' + extension;
     }
 
-    if (file.size > MAX_FILE_BYTES) {
-        return 'Ukuran berkas (' + (file.size / (1024 * 1024)).toFixed(1) + ' MB) melebihi batas 10MB';
+    if (file.size > maxBytes) {
+        const limitMb = Math.round(maxBytes / (1024 * 1024));
+        return 'Ukuran berkas (' + (file.size / (1024 * 1024)).toFixed(1) + ' MB) melebihi batas ' + limitMb + 'MB';
     }
 
     return '';
@@ -74,8 +75,30 @@ export function formatCommitTimestamp(date = new Date()) {
 export function employeeImportWizard(config = {}) {
     const urls = config.urls ?? {};
     const csrf = config.csrf ?? '';
+    const maxFileBytes = Number(config.maxFileBytes) > 0 ? Number(config.maxFileBytes) : MAX_FILE_BYTES;
+    const entityLabel = config.entityLabel || 'karyawan';
     const jsonHeaders = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
     const scrollToTop = () => document.getElementById('admin-main')?.scrollTo({ top: 0, behavior: 'smooth' });
+    const parseResponsePayload = async (response) => {
+        try {
+            return await response.json();
+        } catch {
+            return {};
+        }
+    };
+    const safeErrorMessage = (response, data, fallback) => {
+        if ((response?.status ?? 0) >= 500) {
+            return fallback;
+        }
+        if (data?.message) {
+            return data.message;
+        }
+        if (data?.errors) {
+            return Object.values(data.errors).flat().join('\n');
+        }
+
+        return fallback;
+    };
 
     return {
         currentStep: 1,
@@ -165,7 +188,7 @@ export function employeeImportWizard(config = {}) {
             }
 
             const file = input.files[0];
-            const problem = validateFile(file);
+            const problem = validateFile(file, maxFileBytes);
 
             this.fileErrorMessage = problem;
             this.selectedFile = problem === '' ? file : null;
@@ -231,8 +254,15 @@ export function employeeImportWizard(config = {}) {
         pollJobStatus(token, type) {
             this.stopPolling();
             let pollElapsedSeconds = 0;
+            let isPollingInFlight = false;
+            let consecutiveErrors = 0;
 
             this.pollInterval = setInterval(async () => {
+                if (isPollingInFlight) {
+                    return;
+                }
+
+                isPollingInFlight = true;
                 pollElapsedSeconds += 1.5;
 
                 // SLA Fail-Safe: Jika antrean latar belakang belum memproses dalam 5 detik, picu fallback sinkron
@@ -244,10 +274,18 @@ export function employeeImportWizard(config = {}) {
 
                 try {
                     const res = await fetch(urls.status.replace('__TOKEN__', encodeURIComponent(token)) + queryParam, { headers: jsonHeaders });
-                    const data = await res.json();
+                    const data = await parseResponsePayload(res);
 
-                    if (!data.success) return;
+                    if (!res.ok || !data.success) {
+                        this.stopPolling();
+                        this.isAsync = false;
+                        this.isValidating = false;
+                        this.isCommitting = false;
+                        this.showError(safeErrorMessage(res, data, 'Terjadi kendala saat memantau pemrosesan antrean. Silakan coba lagi.'));
+                        return;
+                    }
 
+                    consecutiveErrors = 0;
                     this.jobProgress = data.progress || 50;
                     if (!queryParam) {
                         this.jobMessage = data.message || 'Memproses berkas di antrean latar belakang...';
@@ -272,7 +310,16 @@ export function employeeImportWizard(config = {}) {
                         this.showError(data.error || 'Terjadi kendala pada antrean pemrosesan berkas.');
                     }
                 } catch (err) {
-                    console.error('Polling error', err);
+                    consecutiveErrors++;
+                    if (consecutiveErrors >= 3) {
+                        this.stopPolling();
+                        this.isAsync = false;
+                        this.isValidating = false;
+                        this.isCommitting = false;
+                        this.showError('Koneksi terputus saat memantau pemrosesan antrean. Silakan periksa Riwayat Impor atau coba lagi.');
+                    }
+                } finally {
+                    isPollingInFlight = false;
                 }
             }, 1500);
         },
@@ -288,7 +335,7 @@ export function employeeImportWizard(config = {}) {
 
             try {
                 const response = await fetch(urls.preview, { method: 'POST', body: formData, headers: jsonHeaders });
-                const data = await response.json();
+                const data = await parseResponsePayload(response);
 
                 if (response.ok && data.success) {
                     this.importToken = data.token;
@@ -302,7 +349,7 @@ export function employeeImportWizard(config = {}) {
                         this.showPreview(data);
                     }
                 } else {
-                    this.showError(data.message || (data.errors ? Object.values(data.errors).flat().join('\n') : 'Gagal memvalidasi berkas spreadsheet. Pastikan format sesuai template.'));
+                    this.showError(safeErrorMessage(response, data, 'Gagal memvalidasi berkas spreadsheet. Pastikan format sesuai template.'));
                 }
             } catch (e) {
                 this.showError('Terjadi kendala jaringan saat menganalisis berkas.');
@@ -325,7 +372,7 @@ export function employeeImportWizard(config = {}) {
                     headers: { ...jsonHeaders, 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
                     body: JSON.stringify({ token: this.importToken }),
                 });
-                const data = await response.json();
+                const data = await parseResponsePayload(response);
 
                 if (response.ok && data.success) {
                     if (data.is_async) {
@@ -341,10 +388,10 @@ export function employeeImportWizard(config = {}) {
                         this.showCommitResult(data.summary);
                     }
                 } else {
-                    this.showError(data.message || 'Gagal menyimpan data karyawan.');
+                    this.showError(safeErrorMessage(response, data, 'Gagal memproses penyimpanan data impor karena kendala server atau batas waktu. Silakan coba lagi atau hubungi Bagian SDM/TI.'));
                 }
             } catch (e) {
-                this.showError('Terjadi kesalahan saat memproses penyimpanan data karyawan.');
+                this.showError(`Terjadi kesalahan saat memproses penyimpanan data ${entityLabel}.`);
             } finally {
                 if (!this.isAsync) {
                     this.isCommitting = false;

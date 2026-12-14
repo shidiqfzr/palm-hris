@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
-use Carbon\Carbon;
+use App\Models\Concerns\HasImportUndoWindow;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class EvaluationImportLog extends Model
 {
+    use HasImportUndoWindow;
+
     public const STATUS_COMPLETED = 'completed';
 
     public const STATUS_ROLLED_BACK = 'rolled_back';
@@ -18,6 +20,7 @@ class EvaluationImportLog extends Model
         'user_id',
         'user_name',
         'file_name',
+        'file_size',
         'file_sha256',
         'format_detected',
         'status',
@@ -33,9 +36,12 @@ class EvaluationImportLog extends Model
         'rolled_back_by',
         'rolled_back_by_name',
         'rollback_reason',
+        'metadata',
     ];
 
     protected $casts = [
+        'file_size' => 'integer',
+        'metadata' => 'array',
         'committed_at' => 'datetime',
         'rolled_back_at' => 'datetime',
     ];
@@ -55,32 +61,13 @@ class EvaluationImportLog extends Model
         return $this->hasMany(EvaluationImportChange::class, 'import_log_id');
     }
 
-    public function undoDeadline(): ?Carbon
+    public function totalRows(): int
     {
-        $base = $this->committed_at ?? $this->created_at;
-        if ($base === null) {
-            return null;
-        }
+        $fallback = $this->totalAffected()
+            + (int) $this->unchanged_count
+            + (int) $this->skipped_count;
 
-        $days = (int) config('hris.import.undo_window_days', 7);
-
-        return $base->copy()->addDays($days);
-    }
-
-    public function isWithinUndoWindow(): bool
-    {
-        if ($this->status !== self::STATUS_COMPLETED) {
-            return false;
-        }
-
-        $deadline = $this->undoDeadline();
-
-        return $deadline !== null && now()->lte($deadline);
-    }
-
-    public function canRollback(): bool
-    {
-        return $this->isWithinUndoWindow() && $this->changes()->exists();
+        return (int) ($this->metadata['total_rows'] ?? $fallback);
     }
 
     public function totalAffected(): int

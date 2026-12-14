@@ -7,9 +7,9 @@ use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
 use App\Models\EvaluationImportChange;
 use App\Models\EvaluationImportLog;
-use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\User;
+use App\Support\ImportBatchHelper;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -57,7 +58,7 @@ class EvaluationImportService
         'performance_rating' => 'Performance Rating',
         'skor_cli_9box' => 'Skor CLI',
         'kategori_9box' => 'Kategori 9-Box',
-        'bidang_tugas' => 'Bidang Tugas',
+        'bidang_tugas' => 'Bidang Fungsional',
         'jabatan' => 'Jabatan (Periode)',
         'unit_kerja' => 'Unit Kerja (Periode)',
         'rm_level' => 'RM Band (Periode)',
@@ -163,6 +164,11 @@ class EvaluationImportService
         return $this->readEncryptedSession(self::CACHE_FAILED_PREFIX.$token, $userId);
     }
 
+    public function hasOwnedFailedRows(string $token, int $userId): bool
+    {
+        return $this->getOwnedFailedRows($token, $userId) !== null;
+    }
+
     /**
      * @return array<string, mixed>|null
      */
@@ -178,7 +184,11 @@ class EvaluationImportService
      */
     public function commit(string $token, ?User $actor = null): array
     {
-        $encrypted = Cache::pull(self::CACHE_PREVIEW_PREFIX.$token);
+        if (PHP_SAPI !== 'cli') {
+            @set_time_limit(180);
+        }
+
+        $encrypted = Cache::get(self::CACHE_PREVIEW_PREFIX.$token);
         if (! is_string($encrypted) || $encrypted === '') {
             throw new \RuntimeException('Sesi pratinjau impor tidak ditemukan atau sudah kedaluwarsa. Silakan unggah ulang berkas.');
         }
@@ -192,14 +202,18 @@ class EvaluationImportService
         $relativePath = (string) ($session['path'] ?? '');
         $fullPath = Storage::disk('local')->path($relativePath);
         if (! is_file($fullPath)) {
+            Cache::forget(self::CACHE_PREVIEW_PREFIX.$token);
             throw new \RuntimeException('Berkas staging impor tidak ditemukan. Silakan unggah ulang berkas.');
         }
 
         $currentHash = hash_file('sha256', $fullPath) ?: '';
         if (! hash_equals((string) ($session['sha256'] ?? ''), $currentHash)) {
+            Cache::forget(self::CACHE_PREVIEW_PREFIX.$token);
             @unlink($fullPath);
             throw new \RuntimeException('Berkas berubah sejak pratinjau dilakukan. Proses dibatalkan demi integritas data.');
         }
+
+        Cache::forget(self::CACHE_PREVIEW_PREFIX.$token);
 
         $summary = $session['summary'] ?? [];
         $rows = $session['rows'] ?? [];
@@ -220,6 +234,7 @@ class EvaluationImportService
                 $session,
                 $summary,
                 $rows,
+                $errors,
                 $actor,
                 $actorId,
                 &$evalSaved,
@@ -236,15 +251,55 @@ class EvaluationImportService
                 $log = EvaluationImportLog::create([
                     'token' => $token,
                     'user_id' => $actorId,
-                    'user_name' => $effectiveActor?->name ?? 'Administrator SDM',
+                    'user_name' => $effectiveActor?->name ?? 'Pengelola SDM',
                     'file_name' => (string) ($session['original_name'] ?? 'berkas.xlsx'),
+                    'file_size' => (int) ($session['file_size'] ?? 0),
                     'file_sha256' => (string) ($session['sha256'] ?? ''),
                     'format_detected' => (string) ($session['format'] ?? 'template_baku'),
                     'status' => EvaluationImportLog::STATUS_COMPLETED,
                     'committed_at' => now(),
                     'normalizations_count' => (int) ($summary['normalizations_count'] ?? 0),
                     'skipped_count' => (int) ($summary['skipped'] ?? 0),
+                    'metadata' => [
+                        'total_rows' => (int) ($summary['total_processed'] ?? (count($rows) + count($errors))),
+                        'errors' => ImportBatchHelper::sanitizeSkippedRows((array) $errors),
+                    ],
                 ]);
+
+                $evalNiks = [];
+                $assessNiks = [];
+                foreach ($rows as $row) {
+                    if (($row['action'] ?? 'UNCHANGED') === 'UNCHANGED') {
+                        continue;
+                    }
+                    $nik = (string) ($row['payload']['employee_nik'] ?? '');
+                    if ($nik === '') {
+                        continue;
+                    }
+                    if (($row['record_type'] ?? '') === EvaluationImportChange::TYPE_EVALUATION) {
+                        $evalNiks[] = $nik;
+                    } else {
+                        $assessNiks[] = $nik;
+                    }
+                }
+
+                $existingEvals = [];
+                foreach (array_chunk(array_values(array_unique($evalNiks)), 500) as $nikChunk) {
+                    foreach (Evaluation::query()->whereIn('employee_nik', $nikChunk)->get() as $ev) {
+                        $existingEvals[$ev->employee_nik.'|'.$ev->tahun] = $ev;
+                    }
+                }
+
+                $existingAssessments = [];
+                foreach (array_chunk(array_values(array_unique($assessNiks)), 500) as $nikChunk) {
+                    foreach (EmployeeAssessment::query()->whereIn('employee_nik', $nikChunk)->get() as $as) {
+                        $key = $as->employee_nik.'|'.($as->tanggal_pelaksanaan?->toDateString() ?? '').'|'.($as->keterangan_kompetensi ?? '');
+                        $existingAssessments[$key] = $as;
+                    }
+                }
+
+                $now = now()->format('Y-m-d H:i:s');
+                $changeInsertBuffer = [];
 
                 foreach ($rows as $row) {
                     $action = $row['action'] ?? 'UNCHANGED';
@@ -257,10 +312,8 @@ class EvaluationImportService
                     $payload = $row['payload'];
 
                     if ($row['record_type'] === EvaluationImportChange::TYPE_EVALUATION) {
-                        $existing = Evaluation::query()
-                            ->where('employee_nik', $payload['employee_nik'])
-                            ->where('tahun', $payload['tahun'])
-                            ->first();
+                        $evalKey = $payload['employee_nik'].'|'.$payload['tahun'];
+                        $existing = $existingEvals[$evalKey] ?? null;
 
                         $attributes = [
                             'sistem_kinerja' => $payload['sistem_kinerja'],
@@ -291,7 +344,9 @@ class EvaluationImportService
                             $evalCreated++;
                         }
 
-                        $this->recordChange(
+                        $existingEvals[$evalKey] = $targetRecord;
+
+                        $changeInsertBuffer[] = $this->buildChangeRow(
                             $log->id,
                             EvaluationImportChange::TYPE_EVALUATION,
                             $targetRecord->id,
@@ -299,22 +354,12 @@ class EvaluationImportService
                             $changeAction,
                             $before,
                             $this->fingerprintRecord($targetRecord),
+                            $now,
                         );
                         $evalSaved++;
                     } else {
-                        $existing = EmployeeAssessment::query()
-                            ->where('employee_nik', $payload['employee_nik'])
-                            ->when(
-                                $payload['tanggal_pelaksanaan'] !== null,
-                                fn ($q) => $q->whereDate('tanggal_pelaksanaan', $payload['tanggal_pelaksanaan']),
-                                fn ($q) => $q->whereNull('tanggal_pelaksanaan'),
-                            )
-                            ->when(
-                                $payload['keterangan_kompetensi'] !== null,
-                                fn ($q) => $q->where('keterangan_kompetensi', $payload['keterangan_kompetensi']),
-                                fn ($q) => $q->whereNull('keterangan_kompetensi'),
-                            )
-                            ->first();
+                        $assessKey = $payload['employee_nik'].'|'.($payload['tanggal_pelaksanaan'] ?? '').'|'.($payload['keterangan_kompetensi'] ?? '');
+                        $existing = $existingAssessments[$assessKey] ?? null;
 
                         $attributes = [
                             'expired_at' => $payload['expired_at'],
@@ -345,7 +390,9 @@ class EvaluationImportService
                             $assessCreated++;
                         }
 
-                        $this->recordChange(
+                        $existingAssessments[$assessKey] = $targetRecord;
+
+                        $changeInsertBuffer[] = $this->buildChangeRow(
                             $log->id,
                             EvaluationImportChange::TYPE_ASSESSMENT,
                             $targetRecord->id,
@@ -353,9 +400,14 @@ class EvaluationImportService
                             $changeAction,
                             $before,
                             $this->fingerprintRecord($targetRecord),
+                            $now,
                         );
                         $assessSaved++;
                     }
+                }
+
+                foreach (array_chunk($changeInsertBuffer, 100) as $changeChunk) {
+                    DB::table('evaluation_import_changes')->insert($changeChunk);
                 }
 
                 $log->update([
@@ -404,7 +456,7 @@ class EvaluationImportService
                     'user_id' => $actorId,
                     'file_name' => $session['original_name'] ?? 'berkas.xlsx',
                     'sha256' => $session['sha256'] ?? '',
-                    'actor_name' => ($actor ?? auth()->user())?->name ?? 'Administrator SDM',
+                    'actor_name' => ($actor ?? auth()->user())?->name ?? 'Pengelola SDM',
                     'committed_at' => now()->translatedFormat('d M Y H:i').' WIB',
                     'summary' => $commitSummary,
                     'errors' => $errors,
@@ -419,41 +471,63 @@ class EvaluationImportService
     }
 
     /**
+     * Memeriksa kesiapan pembatalan batch impor penilaian sebelum dialog konfirmasi dibuka.
+     *
+     * @return array{ready: bool, total: int, conflicts: int}
+     */
+    public function rollbackReadiness(EvaluationImportLog $log): array
+    {
+        $changes = $log->changes()->get();
+        $conflicts = $changes->isNotEmpty() ? $this->countRollbackConflicts($changes) : 0;
+
+        return [
+            'ready' => $changes->isNotEmpty() && $conflicts === 0,
+            'total' => $log->totalAffected(),
+            'conflicts' => $conflicts,
+        ];
+    }
+
+    /**
      * Membatalkan satu batch impor penilaian dalam masa pembatalan (undo) secara atomik.
      *
      * @return array{deleted: int, restored: int}
      */
-    public function rollback(EvaluationImportLog $log, User $actor, string $reason): array
+    public function rollback(EvaluationImportLog $log, User $actor, string $reason, ?string $confirmation = null): array
     {
-        $reason = trim($reason);
-        if (mb_strlen($reason) < 10) {
-            throw new \RuntimeException('Alasan pembatalan wajib diisi minimal 10 karakter.');
+        if (PHP_SAPI !== 'cli') {
+            @set_time_limit(300);
         }
 
-        if (! $log->isWithinUndoWindow()) {
-            throw new \RuntimeException('Batch impor ini sudah melewati batas waktu pembatalan atau sudah dibatalkan.');
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            throw new \RuntimeException('Alasan pembatalan wajib diisi 10 sampai 500 karakter.');
+        }
+
+        $totalAffected = $log->totalAffected();
+        if (ImportBatchHelper::requiresTypedConfirmation($totalAffected)
+            && strcasecmp(trim((string) $confirmation), ImportBatchHelper::CONFIRMATION_WORD) !== 0) {
+            throw new \RuntimeException('Pembatalan ini menyentuh '.$totalAffected.' data penilaian dan asesmen. Ketik kata '.ImportBatchHelper::CONFIRMATION_WORD.' untuk mengonfirmasi.');
         }
 
         $deleted = 0;
         $restored = 0;
 
         DB::transaction(function () use ($log, $actor, $reason, &$deleted, &$restored): void {
-            $changes = $log->changes()->orderByDesc('id')->get();
+            $lockedLog = EvaluationImportLog::query()->lockForUpdate()->findOrFail($log->id);
+
+            if (! $lockedLog->isWithinUndoWindow()) {
+                throw new \RuntimeException('Batch impor ini sudah melewati batas waktu pembatalan atau sudah dibatalkan.');
+            }
+
+            $changes = $lockedLog->changes()->orderByDesc('id')->get();
+            if ($changes->isEmpty()) {
+                throw new \RuntimeException('Rekaman cadangan untuk pembatalan batch ini sudah tidak tersedia.');
+            }
 
             // Periksa apakah ada rekaman yang sudah diubah atau dihapus manual sesudah impor (all-or-nothing).
-            foreach ($changes as $change) {
-                if ($change->after_fingerprint === null) {
-                    continue;
-                }
-
-                $modelClass = $change->record_type === EvaluationImportChange::TYPE_EVALUATION
-                    ? Evaluation::class
-                    : EmployeeAssessment::class;
-
-                $record = $modelClass::find($change->record_id);
-                if (! $record || ! hash_equals($change->after_fingerprint, $this->fingerprintRecord($record))) {
-                    throw new \RuntimeException('Pembatalan ditolak: terdapat data penilaian atau asesmen yang telah diubah atau dihapus secara manual setelah impor.');
-                }
+            $conflicts = $this->countRollbackConflicts($changes);
+            if ($conflicts > 0) {
+                throw new \RuntimeException('Pembatalan ditolak: terdapat data penilaian atau asesmen yang telah diubah atau dihapus secara manual setelah impor.');
             }
 
             foreach ($changes as $change) {
@@ -482,7 +556,7 @@ class EvaluationImportService
                 }
             }
 
-            $log->update([
+            $lockedLog->update([
                 'status' => EvaluationImportLog::STATUS_ROLLED_BACK,
                 'rolled_back_at' => now(),
                 'rolled_back_by' => $actor->id,
@@ -494,18 +568,45 @@ class EvaluationImportService
                 $actor,
                 'evaluation.import_rolled_back',
                 'evaluation_import',
-                $log->id,
-                'Pembatalan Impor Penilaian ('.$log->file_name.')',
+                $lockedLog->id,
+                'Pembatalan Impor Penilaian ('.$lockedLog->file_name.')',
                 null,
                 [
                     'jumlah_baris' => $deleted + $restored,
-                    'berkas' => $log->file_name,
+                    'berkas' => $lockedLog->file_name,
                 ],
                 $reason,
             );
         });
 
         return ['deleted' => $deleted, 'restored' => $restored];
+    }
+
+    /**
+     * Menghitung jumlah rekaman penilaian/asesmen yang telah diubah setelah impor.
+     *
+     * @param  Collection<int, EvaluationImportChange>  $changes
+     */
+    private function countRollbackConflicts(Collection $changes): int
+    {
+        $conflicts = 0;
+
+        foreach ($changes as $change) {
+            if ($change->after_fingerprint === null) {
+                continue;
+            }
+
+            $modelClass = $change->record_type === EvaluationImportChange::TYPE_EVALUATION
+                ? Evaluation::class
+                : EmployeeAssessment::class;
+
+            $record = $modelClass::find($change->record_id);
+            if (! $record || ! hash_equals($change->after_fingerprint, $this->fingerprintRecord($record))) {
+                $conflicts++;
+            }
+        }
+
+        return $conflicts;
     }
 
     /**
@@ -561,26 +662,31 @@ class EvaluationImportService
 
     /**
      * @param  array<string, mixed>|null  $before
+     * @return array<string, mixed>
      */
-    private function recordChange(
+    private function buildChangeRow(
         int $logId,
         string $recordType,
         int $recordId,
         string $nik,
         string $action,
         ?array $before,
-        ?string $afterFingerprint = null,
-    ): void {
-        $change = new EvaluationImportChange([
+        ?string $afterFingerprint,
+        string $timestamp,
+    ): array {
+        return [
             'import_log_id' => $logId,
             'record_type' => $recordType,
             'record_id' => $recordId,
             'employee_nik' => $nik,
             'action' => $action,
+            'before_snapshot' => $before === null
+                ? null
+                : Crypt::encryptString(json_encode($before, JSON_THROW_ON_ERROR)),
             'after_fingerprint' => $afterFingerprint,
-        ]);
-        $change->setBeforeData($before);
-        $change->save();
+            'created_at' => $timestamp,
+            'updated_at' => $timestamp,
+        ];
     }
 
     private function fingerprintRecord(Evaluation|EmployeeAssessment $record): string
@@ -652,17 +758,34 @@ class EvaluationImportService
      */
     private function analyzeDiffs(array $parsed): array
     {
-        $employees = Employee::query()
-            ->get(['nik', 'nama', 'jabatan', 'unit_kerja'])
-            ->keyBy('nik');
+        $parsedNiks = collect($parsed['evaluations'])
+            ->pluck('employee_nik')
+            ->merge(collect($parsed['assessments'])->pluck('employee_nik'))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
 
-        $existingEvals = Evaluation::query()
-            ->get()
-            ->keyBy(fn (Evaluation $e) => $e->employee_nik.'|'.$e->tahun);
+        $employees = $parsedNiks === []
+            ? collect()
+            : Employee::query()
+                ->whereIn('nik', $parsedNiks)
+                ->get(['nik', 'nama', 'jabatan', 'unit_kerja'])
+                ->keyBy('nik');
 
-        $existingAssessments = EmployeeAssessment::query()
-            ->get()
-            ->keyBy(fn (EmployeeAssessment $a) => $a->employee_nik.'|'.($a->tanggal_pelaksanaan?->toDateString() ?? '').'|'.($a->keterangan_kompetensi ?? ''));
+        $existingEvals = $parsedNiks === []
+            ? collect()
+            : Evaluation::query()
+                ->whereIn('employee_nik', $parsedNiks)
+                ->get()
+                ->keyBy(fn (Evaluation $e) => $e->employee_nik.'|'.$e->tahun);
+
+        $existingAssessments = $parsedNiks === []
+            ? collect()
+            : EmployeeAssessment::query()
+                ->whereIn('employee_nik', $parsedNiks)
+                ->get()
+                ->keyBy(fn (EmployeeAssessment $a) => $a->employee_nik.'|'.($a->tanggal_pelaksanaan?->toDateString() ?? '').'|'.($a->keterangan_kompetensi ?? ''));
 
         $rows = [];
         $evalCreate = 0;
@@ -736,10 +859,10 @@ class EvaluationImportService
             }
 
             $tglLabel = $item['tanggal_pelaksanaan']
-                ? Carbon::parse($item['tanggal_pelaksanaan'])->format('d M Y')
+                ? Carbon::parse($item['tanggal_pelaksanaan'])->locale('id')->translatedFormat('d M Y')
                 : 'Tanpa Tanggal';
             $expLabel = $item['expired_at']
-                ? 's.d. '.Carbon::parse($item['expired_at'])->format('d M Y')
+                ? 's.d. '.Carbon::parse($item['expired_at'])->locale('id')->translatedFormat('d M Y')
                 : 'Tanpa Expired';
 
             $rows[] = [
@@ -776,6 +899,7 @@ class EvaluationImportService
         $summary = [
             'total_processed' => $validCount + $skippedCount,
             'valid_count' => $validCount,
+            'actionable_count' => $created + $updated,
             'created' => $created,
             'updated' => $updated,
             'unchanged' => $unchanged,
@@ -913,24 +1037,25 @@ class EvaluationImportService
 
         $spreadsheet = $reader->load($fullPath);
         $loadedNames = $spreadsheet->getSheetNames();
-        $nikList = Employee::query()->pluck('nik')->map(fn ($n) => (string) $n)->all();
-        $registeredNiks = array_fill_keys($nikList, true);
-        $historiesByNik = $this->positionResolver->preloadHistoriesForNiks($nikList);
+        $registeredNiks = array_fill_keys(
+            Employee::query()->pluck('nik')->map(fn ($n) => (string) $n)->all(),
+            true
+        );
 
         if (in_array('DBASE OK', $loadedNames, true)) {
             $sheet = $spreadsheet->getSheetByName('DBASE OK');
 
-            return $this->parseRekapMultiTahun($sheet, $registeredNiks, $historiesByNik);
+            return $this->parseRekapMultiTahun($sheet, $registeredNiks);
         }
 
         if (in_array('Evaluasi Tahunan', $loadedNames, true) || in_array('Asesmen', $loadedNames, true)) {
-            return $this->parseTemplateBaku($spreadsheet, $registeredNiks, $historiesByNik);
+            return $this->parseTemplateBaku($spreadsheet, $registeredNiks);
         }
 
         $first = $spreadsheet->getSheet(0);
         $row2B = strtoupper(trim((string) $this->cellScalar($first, 'B', 2)));
         if (str_contains($row2B, 'NIK')) {
-            return $this->parseRekapMultiTahun($first, $registeredNiks, $historiesByNik);
+            return $this->parseRekapMultiTahun($first, $registeredNiks);
         }
 
         throw new \InvalidArgumentException('Format berkas Excel tidak dikenali. Gunakan Template Baku Penilaian atau berkas rekap multi-tahun resmi.');
@@ -938,15 +1063,25 @@ class EvaluationImportService
 
     /**
      * @param  array<string, true>  $registeredNiks
-     * @param  Collection<string, Collection<int, JobHistory>>  $historiesByNik
      * @return array<string, mixed>
      */
-    private function parseRekapMultiTahun(Worksheet $sheet, array $registeredNiks, Collection $historiesByNik): array
+    private function parseRekapMultiTahun(Worksheet $sheet, array $registeredNiks): array
     {
         $highestRow = $sheet->getHighestRow();
+        $sheetNiks = [];
+        for ($r = 3; $r <= $highestRow; $r++) {
+            $nik = trim((string) $this->cellScalar($sheet, 'B', $r));
+            if (preg_match('/^\d{8}$/', $nik) && isset($registeredNiks[$nik])) {
+                $sheetNiks[] = $nik;
+            }
+        }
+        $historiesByNik = $this->positionResolver->preloadHistoriesForNiks(array_values(array_unique($sheetNiks)));
+
         $evaluations = [];
         $assessments = [];
         $skipped = [];
+        $seenEvalKeys = [];
+        $seenAssessKeys = [];
         $normalizations = 0;
 
         $yearSpecs = [
@@ -990,9 +1125,26 @@ class EvaluationImportService
                     $normalizations++;
                 }
 
+                if ($skor !== null && $cli !== null && $kat === null) {
+                    $kat = app(TalentMatrixService::class)->resolveCategory($skor, $cli);
+                }
+
                 if ($skor === null && $rating === null && $cli === null && $kat === null) {
                     continue;
                 }
+
+                $evalKey = $rawNik.'|'.$spec['tahun'];
+                if (isset($seenEvalKeys[$evalKey])) {
+                    $skipped[] = [
+                        'row' => $r,
+                        'nik' => $rawNik,
+                        'nama' => $rawName ?: '-',
+                        'reason' => "Duplikat baris evaluasi untuk karyawan dan tahun {$spec['tahun']} di dalam berkas.",
+                    ];
+
+                    continue;
+                }
+                $seenEvalKeys[$evalKey] = true;
 
                 $snapshot = $this->positionResolver->resolveForEvaluationYear($rawNik, $spec['tahun'], $empHistories);
 
@@ -1020,28 +1172,39 @@ class EvaluationImportService
             if ($rawKatHist !== null && $katHist !== null && trim((string) $rawKatHist) !== $katHist) {
                 $normalizations++;
             }
-            $ketHist = $this->cleanCompetencyNote($this->cellScalar($sheet, 'AC', $r));
+            $ketHist = $this->cleanText($this->cellScalar($sheet, 'AC', $r), 100);
             $expHist = $this->parseDate($sheet, 'AD', $r);
             if ($expHist === null && $tglHist !== null) {
                 $expHist = Carbon::parse($tglHist)->addYears(EmployeeAssessment::DEFAULT_VALIDITY_YEARS)->toDateString();
             }
 
             if ($tglHist !== null || $skorHist !== null || $katHist !== null) {
-                $assessSnapshotHist = $this->positionResolver->resolveForAssessmentDate($rawNik, $tglHist, $empHistories);
+                $assessKeyHist = $rawNik.'|'.($tglHist ?? '').'|'.($ketHist ?? '');
+                if (isset($seenAssessKeys[$assessKeyHist])) {
+                    $skipped[] = [
+                        'row' => $r,
+                        'nik' => $rawNik,
+                        'nama' => $rawName ?: '-',
+                        'reason' => 'Duplikat baris asesmen historis untuk karyawan dan periode yang sama di dalam berkas.',
+                    ];
+                } else {
+                    $seenAssessKeys[$assessKeyHist] = true;
+                    $assessSnapshotHist = $this->positionResolver->resolveForAssessmentDate($rawNik, $tglHist, $empHistories);
 
-                $assessments[] = [
-                    'employee_nik' => $rawNik,
-                    'tanggal_pelaksanaan' => $tglHist,
-                    'expired_at' => $expHist,
-                    'jabatan' => $assessSnapshotHist['jabatan'],
-                    'unit_kerja' => $assessSnapshotHist['unit_kerja'],
-                    'rm_level' => $assessSnapshotHist['rm_level'],
-                    'skor' => $skorHist,
-                    'kategori_hasil' => $katHist,
-                    'keterangan_kompetensi' => $ketHist,
-                    'lembaga_asesmen' => 'Assessment Center Holding Perkebunan',
-                    'keterangan' => null,
-                ];
+                    $assessments[] = [
+                        'employee_nik' => $rawNik,
+                        'tanggal_pelaksanaan' => $tglHist,
+                        'expired_at' => $expHist,
+                        'jabatan' => $assessSnapshotHist['jabatan'],
+                        'unit_kerja' => $assessSnapshotHist['unit_kerja'],
+                        'rm_level' => $assessSnapshotHist['rm_level'],
+                        'skor' => $skorHist,
+                        'kategori_hasil' => $katHist,
+                        'keterangan_kompetensi' => $ketHist,
+                        'lembaga_asesmen' => 'Assessment Center Holding Perkebunan',
+                        'keterangan' => null,
+                    ];
+                }
             }
 
             // Asesmen 2026 (AG: JADWAL, AH: SKOR, AI: HASIL)
@@ -1054,23 +1217,34 @@ class EvaluationImportService
             }
 
             if ($tgl2026 !== null || $skor2026 !== null || $kat2026 !== null) {
-                $assessSnapshot2026 = $this->positionResolver->resolveForAssessmentDate($rawNik, $tgl2026, $empHistories);
+                $assessKey2026 = $rawNik.'|'.($tgl2026 ?? '').'|Asesmen Kompetensi 2026';
+                if (isset($seenAssessKeys[$assessKey2026])) {
+                    $skipped[] = [
+                        'row' => $r,
+                        'nik' => $rawNik,
+                        'nama' => $rawName ?: '-',
+                        'reason' => 'Duplikat baris asesmen 2026 untuk karyawan dan tanggal yang sama di dalam berkas.',
+                    ];
+                } else {
+                    $seenAssessKeys[$assessKey2026] = true;
+                    $assessSnapshot2026 = $this->positionResolver->resolveForAssessmentDate($rawNik, $tgl2026, $empHistories);
 
-                $assessments[] = [
-                    'employee_nik' => $rawNik,
-                    'tanggal_pelaksanaan' => $tgl2026,
-                    'expired_at' => $tgl2026
-                        ? Carbon::parse($tgl2026)->addYears(EmployeeAssessment::DEFAULT_VALIDITY_YEARS)->toDateString()
-                        : null,
-                    'jabatan' => $assessSnapshot2026['jabatan'],
-                    'unit_kerja' => $assessSnapshot2026['unit_kerja'],
-                    'rm_level' => $assessSnapshot2026['rm_level'],
-                    'skor' => $skor2026,
-                    'kategori_hasil' => $kat2026,
-                    'keterangan_kompetensi' => 'Asesmen Kompetensi 2026',
-                    'lembaga_asesmen' => 'Assessment Center Holding Perkebunan',
-                    'keterangan' => null,
-                ];
+                    $assessments[] = [
+                        'employee_nik' => $rawNik,
+                        'tanggal_pelaksanaan' => $tgl2026,
+                        'expired_at' => $tgl2026
+                            ? Carbon::parse($tgl2026)->addYears(EmployeeAssessment::DEFAULT_VALIDITY_YEARS)->toDateString()
+                            : null,
+                        'jabatan' => $assessSnapshot2026['jabatan'],
+                        'unit_kerja' => $assessSnapshot2026['unit_kerja'],
+                        'rm_level' => $assessSnapshot2026['rm_level'],
+                        'skor' => $skor2026,
+                        'kategori_hasil' => $kat2026,
+                        'keterangan_kompetensi' => 'Asesmen Kompetensi 2026',
+                        'lembaga_asesmen' => 'Assessment Center Holding Perkebunan',
+                        'keterangan' => null,
+                    ];
+                }
             }
         }
 
@@ -1085,21 +1259,47 @@ class EvaluationImportService
 
     /**
      * @param  array<string, true>  $registeredNiks
-     * @param  Collection<string, Collection<int, JobHistory>>  $historiesByNik
      * @return array<string, mixed>
      */
-    private function parseTemplateBaku(Spreadsheet $spreadsheet, array $registeredNiks, Collection $historiesByNik): array
+    private function parseTemplateBaku(Spreadsheet $spreadsheet, array $registeredNiks): array
     {
+        $evalSheet = $spreadsheet->getSheetByName('Evaluasi Tahunan');
+        $assessSheet = $spreadsheet->getSheetByName('Asesmen');
+
+        $evalHeaders = $evalSheet ? $this->mapHeaders($evalSheet) : [];
+        $assessHeaders = $assessSheet ? $this->mapHeaders($assessSheet) : [];
+
+        $sheetNiks = [];
+        if ($evalSheet) {
+            for ($r = 2; $r <= $evalSheet->getHighestRow(); $r++) {
+                $nik = trim((string) $this->byHeader($evalSheet, $evalHeaders, $r, 'NIK'));
+                if (preg_match('/^\d{8}$/', $nik) && isset($registeredNiks[$nik])) {
+                    $sheetNiks[] = $nik;
+                }
+            }
+        }
+        if ($assessSheet) {
+            for ($r = 2; $r <= $assessSheet->getHighestRow(); $r++) {
+                $nik = trim((string) $this->byHeader($assessSheet, $assessHeaders, $r, 'NIK'));
+                if (preg_match('/^\d{8}$/', $nik) && isset($registeredNiks[$nik])) {
+                    $sheetNiks[] = $nik;
+                }
+            }
+        }
+        $historiesByNik = $this->positionResolver->preloadHistoriesForNiks(array_values(array_unique($sheetNiks)));
+
         $evaluations = [];
         $assessments = [];
         $skipped = [];
+        $seenEvalKeys = [];
+        $seenAssessKeys = [];
         $normalizations = 0;
 
-        $evalSheet = $spreadsheet->getSheetByName('Evaluasi Tahunan');
+        $allowedRatings = array_merge(Evaluation::PERFORMANCE_RATINGS, Evaluation::HISTORICAL_PERFORMANCE_RATINGS);
+
         if ($evalSheet) {
-            $headers = $this->mapHeaders($evalSheet);
             for ($r = 2; $r <= $evalSheet->getHighestRow(); $r++) {
-                $nik = trim((string) $this->byHeader($evalSheet, $headers, $r, 'NIK'));
+                $nik = trim((string) $this->byHeader($evalSheet, $evalHeaders, $r, 'NIK'));
                 if ($nik === '') {
                     continue;
                 }
@@ -1114,22 +1314,85 @@ class EvaluationImportService
                     continue;
                 }
 
-                $tahun = (int) $this->byHeader($evalSheet, $headers, $r, 'Tahun');
+                $rowErrors = [];
+                $tahun = (int) $this->byHeader($evalSheet, $evalHeaders, $r, 'Tahun');
                 if ($tahun < Evaluation::TAHUN_MIN || $tahun > Evaluation::TAHUN_MAX) {
-                    $skipped[] = ['row' => "Evaluasi #{$r}", 'nik' => $nik, 'nama' => '-', 'reason' => "Tahun evaluasi tidak valid ({$tahun})"];
+                    $rowErrors[] = "Tahun evaluasi tidak valid ({$tahun})";
+                }
+
+                $sistemRaw = strtoupper(trim((string) $this->byHeader($evalSheet, $evalHeaders, $r, 'Sistem Kinerja')));
+                if ($sistemRaw !== '' && ! Evaluation::isEmptyToken($sistemRaw) && ! in_array($sistemRaw, ['APMS', 'SMKBK'], true)) {
+                    $rowErrors[] = 'Sistem Kinerja harus SMKBK atau APMS.';
+                }
+                $sistem = in_array($sistemRaw, ['APMS', 'SMKBK'], true) ? $sistemRaw : ($tahun >= 2025 ? 'APMS' : 'SMKBK');
+
+                $skor = $this->parseOptionalStrictNumber(
+                    $this->byHeader($evalSheet, $evalHeaders, $r, 'Skor Kinerja'),
+                    0,
+                    Evaluation::SKOR_KINERJA_MAX,
+                    'Skor Kinerja',
+                    $rowErrors,
+                );
+
+                $rawRating = $this->byHeader($evalSheet, $evalHeaders, $r, 'Performance Rating');
+                $rating = Evaluation::normalizeRating($rawRating !== null ? (string) $rawRating : null);
+                if ($rating !== null && ! in_array($rating, $allowedRatings, true)) {
+                    $rowErrors[] = 'Performance Rating tidak dikenali sesuai daftar baku.';
+                } elseif ($rawRating !== null && $rating !== null && trim((string) $rawRating) !== $rating) {
+                    $normalizations++;
+                }
+
+                $cli = $this->parseOptionalStrictNumber(
+                    $this->byHeader($evalSheet, $evalHeaders, $r, 'Skor CLI'),
+                    0,
+                    Evaluation::SKOR_CLI_MAX,
+                    'Skor CLI',
+                    $rowErrors,
+                );
+
+                $rawKat = $this->byHeader($evalSheet, $evalHeaders, $r, 'Kategori 9-Box');
+                $kat = Evaluation::normalizeKategori($rawKat !== null ? (string) $rawKat : null);
+                if ($kat !== null && ! array_key_exists($kat, Evaluation::allKnownBoxCategories())) {
+                    $rowErrors[] = 'Kategori 9-Box tidak dikenali sesuai taksonomi resmi.';
+                } elseif ($rawKat !== null && $kat !== null && trim((string) $rawKat) !== $kat) {
+                    $normalizations++;
+                }
+
+                if ($skor !== null && $cli !== null && $kat === null) {
+                    $kat = app(TalentMatrixService::class)->resolveCategory($skor, $cli);
+                }
+
+                $ket = $this->cleanText($this->byHeader($evalSheet, $evalHeaders, $r, 'Keterangan'), 5000);
+
+                if ($rowErrors === [] && $skor === null && $rating === null && $cli === null && $kat === null && $ket === null) {
+                    $rowErrors[] = 'Minimal satu indikator evaluasi (skor kinerja, rating, skor CLI, kategori 9-Box, atau catatan) wajib diisi.';
+                }
+
+                if ($rowErrors !== []) {
+                    $skipped[] = [
+                        'row' => "Evaluasi #{$r}",
+                        'nik' => $nik,
+                        'nama' => '-',
+                        'reason' => implode('; ', $rowErrors),
+                    ];
 
                     continue;
                 }
 
-                $sistemRaw = strtoupper(trim((string) $this->byHeader($evalSheet, $headers, $r, 'Sistem Kinerja')));
-                $sistem = in_array($sistemRaw, ['APMS', 'SMKBK'], true) ? $sistemRaw : ($tahun >= 2025 ? 'APMS' : 'SMKBK');
+                $evalKey = $nik.'|'.$tahun;
+                if (isset($seenEvalKeys[$evalKey])) {
+                    $skipped[] = [
+                        'row' => "Evaluasi #{$r}",
+                        'nik' => $nik,
+                        'nama' => '-',
+                        'reason' => "Duplikat baris evaluasi untuk karyawan dan tahun {$tahun} di dalam berkas.",
+                    ];
 
-                $skor = $this->parseNumber($this->byHeader($evalSheet, $headers, $r, 'Skor Kinerja'), 0, Evaluation::SKOR_KINERJA_MAX);
-                $rating = Evaluation::normalizeRating($this->byHeader($evalSheet, $headers, $r, 'Performance Rating'));
-                $cli = $this->parseNumber($this->byHeader($evalSheet, $headers, $r, 'Skor CLI'), 0, Evaluation::SKOR_CLI_MAX);
-                $kat = Evaluation::normalizeKategori($this->byHeader($evalSheet, $headers, $r, 'Kategori 9-Box'));
+                    continue;
+                }
+                $seenEvalKeys[$evalKey] = true;
+
                 $snapshot = $this->positionResolver->resolveForEvaluationYear($nik, $tahun, $historiesByNik->get($nik) ?? collect());
-                $ket = $this->cleanCompetencyNote($this->byHeader($evalSheet, $headers, $r, 'Keterangan'));
 
                 $evaluations[] = [
                     'employee_nik' => $nik,
@@ -1148,11 +1411,9 @@ class EvaluationImportService
             }
         }
 
-        $assessSheet = $spreadsheet->getSheetByName('Asesmen');
         if ($assessSheet) {
-            $headers = $this->mapHeaders($assessSheet);
             for ($r = 2; $r <= $assessSheet->getHighestRow(); $r++) {
-                $nik = trim((string) $this->byHeader($assessSheet, $headers, $r, 'NIK'));
+                $nik = trim((string) $this->byHeader($assessSheet, $assessHeaders, $r, 'NIK'));
                 if ($nik === '') {
                     continue;
                 }
@@ -1167,23 +1428,77 @@ class EvaluationImportService
                     continue;
                 }
 
-                $tglCol = $headers['Tanggal Pelaksanaan'] ?? null;
-                $expCol = $headers['Masa Berlaku'] ?? null;
+                $rowErrors = [];
+                $tglCol = $assessHeaders['Tanggal Pelaksanaan'] ?? null;
+                $expCol = $assessHeaders['Masa Berlaku'] ?? null;
+
+                $rawTgl = $tglCol ? $this->cellScalar($assessSheet, $tglCol, $r) : null;
                 $tgl = $tglCol ? $this->parseDate($assessSheet, $tglCol, $r) : null;
+                if ($rawTgl !== null && ! Evaluation::isEmptyToken((string) $rawTgl) && $tgl === null) {
+                    $rowErrors[] = 'Tanggal Pelaksanaan tidak valid.';
+                }
+
+                $rawExp = $expCol ? $this->cellScalar($assessSheet, $expCol, $r) : null;
                 $exp = $expCol ? $this->parseDate($assessSheet, $expCol, $r) : null;
+                if ($rawExp !== null && ! Evaluation::isEmptyToken((string) $rawExp) && $exp === null) {
+                    $rowErrors[] = 'Tanggal Masa Berlaku tidak valid.';
+                }
+
                 if ($exp === null && $tgl !== null) {
                     $exp = Carbon::parse($tgl)->addYears(EmployeeAssessment::DEFAULT_VALIDITY_YEARS)->toDateString();
                 }
 
-                $skor = $this->parseNumber($this->byHeader($assessSheet, $headers, $r, 'Skor Asesmen'), 0, EmployeeAssessment::SKOR_MAX);
-                $kat = EmployeeAssessment::normalizeKategoriHasil($this->byHeader($assessSheet, $headers, $r, 'Kategori Hasil'));
-                $ketKomp = $this->cleanCompetencyNote($this->byHeader($assessSheet, $headers, $r, 'Keterangan Kompetensi'));
-                $lembaga = $this->cleanCompetencyNote($this->byHeader($assessSheet, $headers, $r, 'Lembaga Asesmen'));
-                $ket = $this->cleanCompetencyNote($this->byHeader($assessSheet, $headers, $r, 'Keterangan'));
+                if ($exp !== null && $tgl !== null && Carbon::parse($exp)->lt(Carbon::parse($tgl))) {
+                    $rowErrors[] = 'Tanggal Masa Berlaku tidak boleh lebih awal dari Tanggal Pelaksanaan.';
+                }
 
-                if ($tgl === null && $skor === null && $kat === null) {
+                $skor = $this->parseOptionalStrictNumber(
+                    $this->byHeader($assessSheet, $assessHeaders, $r, 'Skor Asesmen'),
+                    0,
+                    EmployeeAssessment::SKOR_MAX,
+                    'Skor Asesmen',
+                    $rowErrors,
+                );
+
+                $rawKat = $this->byHeader($assessSheet, $assessHeaders, $r, 'Kategori Hasil');
+                $kat = EmployeeAssessment::normalizeKategoriHasil($rawKat !== null ? (string) $rawKat : null);
+                if ($kat !== null && ! in_array($kat, EmployeeAssessment::KATEGORI_HASIL_OPTIONS, true)) {
+                    $rowErrors[] = 'Kategori Hasil Asesmen tidak dikenali sesuai daftar baku.';
+                } elseif ($rawKat !== null && $kat !== null && trim((string) $rawKat) !== $kat) {
+                    $normalizations++;
+                }
+
+                $ketKomp = $this->cleanText($this->byHeader($assessSheet, $assessHeaders, $r, 'Keterangan Kompetensi'), 100);
+                $lembaga = $this->cleanText($this->byHeader($assessSheet, $assessHeaders, $r, 'Lembaga Asesmen'), 255);
+                $ket = $this->cleanText($this->byHeader($assessSheet, $assessHeaders, $r, 'Keterangan'), 5000);
+
+                if ($rowErrors === [] && $tgl === null && $skor === null && $kat === null && $ketKomp === null && $ket === null) {
+                    $rowErrors[] = 'Minimal satu data asesmen (tanggal pelaksanaan, skor, kategori hasil, kompetensi, atau catatan) wajib diisi.';
+                }
+
+                if ($rowErrors !== []) {
+                    $skipped[] = [
+                        'row' => "Asesmen #{$r}",
+                        'nik' => $nik,
+                        'nama' => '-',
+                        'reason' => implode('; ', $rowErrors),
+                    ];
+
                     continue;
                 }
+
+                $assessKey = $nik.'|'.($tgl ?? '').'|'.($ketKomp ?? '');
+                if (isset($seenAssessKeys[$assessKey])) {
+                    $skipped[] = [
+                        'row' => "Asesmen #{$r}",
+                        'nik' => $nik,
+                        'nama' => '-',
+                        'reason' => 'Duplikat baris asesmen untuk karyawan, tanggal, dan kompetensi yang sama di dalam berkas.',
+                    ];
+
+                    continue;
+                }
+                $seenAssessKeys[$assessKey] = true;
 
                 $assessSnapshot = $this->positionResolver->resolveForAssessmentDate($nik, $tgl, $historiesByNik->get($nik) ?? collect());
 
@@ -1219,7 +1534,9 @@ class EvaluationImportService
         $map = [];
         for ($c = 1; $c <= $highestCol; $c++) {
             $colLetter = Coordinate::stringFromColumnIndex($c);
-            $val = trim((string) $this->cellScalar($sheet, $colLetter, 1));
+            $raw = $this->cellScalar($sheet, $colLetter, 1);
+            $text = $raw instanceof RichText ? $raw->getPlainText() : (string) $raw;
+            $val = trim((string) preg_replace('/\s+/', ' ', str_replace('*', '', $text)));
             if ($val !== '') {
                 $map[$val] = $colLetter;
             }
@@ -1264,6 +1581,23 @@ class EvaluationImportService
         return $val;
     }
 
+    /**
+     * @param  list<string>  $rowErrors
+     */
+    private function parseOptionalStrictNumber(mixed $raw, float $min, float $max, string $label, array &$rowErrors): ?float
+    {
+        if ($raw === null || Evaluation::isEmptyToken((string) $raw)) {
+            return null;
+        }
+
+        $parsed = $this->parseNumber($raw, $min, $max);
+        if ($parsed === null) {
+            $rowErrors[] = "{$label} tidak valid (harus angka {$min} sampai {$max}).";
+        }
+
+        return $parsed;
+    }
+
     private function parseNumber(mixed $raw, float $min, float $max): ?float
     {
         if ($raw === null) {
@@ -1288,7 +1622,7 @@ class EvaluationImportService
         return $num;
     }
 
-    private function cleanCompetencyNote(mixed $raw): ?string
+    private function cleanText(mixed $raw, int $maxLength = 100): ?string
     {
         if ($raw === null) {
             return null;
@@ -1299,7 +1633,7 @@ class EvaluationImportService
             return null;
         }
 
-        return mb_substr($clean, 0, 100);
+        return mb_substr($clean, 0, $maxLength);
     }
 
     private function parseDate(Worksheet $sheet, string $col, int $row): ?string

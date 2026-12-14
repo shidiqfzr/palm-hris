@@ -3,113 +3,100 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\DeletionReasonRequest;
+use App\Http\Requests\Admin\TrainingParticipantRequest;
 use App\Models\Employee;
 use App\Models\Training;
 use App\Services\TrainingService;
 use App\Support\HrisPermission;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 class TrainingParticipantController extends Controller
 {
-    protected $trainingService;
+    public function __construct(
+        protected TrainingService $trainingService,
+    ) {}
 
-    public function __construct(TrainingService $trainingService)
-    {
-        $this->trainingService = $trainingService;
-    }
-
-    /**
-     * Show the form for creating a new participant.
-     */
     public function create(Training $training)
     {
-        $employees = Employee::aktif()->get();
+        Gate::authorize(HrisPermission::PELATIHAN_MANAGE);
+
+        $employees = Employee::aktif()
+            ->whereDoesntHave('trainings', fn ($q) => $q->whereKey($training->id))
+            ->orderBy('nama')
+            ->get(['nik', 'nama', 'jabatan', 'unit_kerja', 'rm_level']);
 
         return view('admin.trainings.add-participant', compact('training', 'employees'));
     }
 
-    /**
-     * Store a newly added participant in storage.
-     */
-    public function store(Request $request, Training $training)
+    public function store(TrainingParticipantRequest $request, Training $training)
     {
-        $request->validate([
-            'employee_niks' => 'required|array|min:1',
-            'employee_niks.*' => 'exists:employees,nik',
-            'sertifikat' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
-        ]);
+        Gate::authorize(HrisPermission::PELATIHAN_MANAGE);
 
-        $sertifikatPath = null;
+        $validated = $request->validated();
+        $meta = collect($validated)->only([
+            'biaya_tiket',
+            'biaya_pelatihan',
+            'jumlah_hari',
+            'jam_belajar_per_hari',
+            'nomor_sertifikat',
+            'tanggal_sertifikat',
+            'berlaku_hingga',
+        ])->all();
 
-        // Simpan sertifikat jika diunggah
-        if ($request->hasFile('sertifikat')) {
-            $sertifikatPath = $request->file('sertifikat')->store('sertifikat', 'public');
-        }
-
-        // Simpan ke pivot table
-        foreach ($request->employee_niks as $nik) {
-            $training->employees()->syncWithoutDetaching([
-                $nik => [
-                    'sertifikat' => $sertifikatPath,
-                ],
-            ]);
-        }
-
-        $this->trainingService->recalculateManHours($training);
+        $this->trainingService->attachParticipants(
+            $training,
+            $validated['employee_niks'],
+            $request->file('sertifikat'),
+            $meta,
+        );
 
         return redirect()->route('admin.trainings.show', $training->id)
             ->with('success', 'Peserta berhasil ditambahkan.');
     }
 
-    /**
-     * Show the form for editing the specified participant.
-     */
     public function edit(Training $training, Employee $employee)
     {
+        Gate::authorize(HrisPermission::PELATIHAN_MANAGE);
+
         $pivotData = $training->employees()->where('employee_nik', $employee->nik)->firstOrFail()->pivot;
 
         return view('admin.trainings.edit-participant', compact('training', 'employee', 'pivotData'));
     }
 
-    /**
-     * Update the specified participant in storage.
-     */
-    public function update(Request $request, Training $training, Employee $employee)
+    public function update(TrainingParticipantRequest $request, Training $training, Employee $employee)
     {
-        $request->validate([
-            'sertifikat' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
-        ]);
+        Gate::authorize(HrisPermission::PELATIHAN_MANAGE);
 
-        $sertifikatPath = null;
+        $validated = $request->validated();
+        $meta = collect($validated)->only([
+            'biaya_tiket',
+            'biaya_pelatihan',
+            'jumlah_hari',
+            'jam_belajar_per_hari',
+            'nomor_sertifikat',
+            'tanggal_sertifikat',
+            'berlaku_hingga',
+        ])->all();
 
-        // Simpan file jika ada
-        if ($request->hasFile('sertifikat')) {
-            $sertifikatPath = $request->file('sertifikat')->store('sertifikat', 'public');
-
-            // Hapus sertifikat lama jika ada
-            $existing = $training->employees()->where('employee_nik', $employee->nik)->first();
-            if ($existing && $existing->pivot->sertifikat) {
-                Storage::disk('public')->delete($existing->pivot->sertifikat);
-            }
-
-            // Update sertifikat pada pivot table
-            $training->employees()->updateExistingPivot($employee->nik, [
-                'sertifikat' => $sertifikatPath,
-            ]);
-        }
+        $this->trainingService->updateParticipant(
+            $training,
+            $employee,
+            $meta,
+            $request->file('sertifikat'),
+        );
 
         return redirect()->route('admin.trainings.show', $training->id)
-            ->with('success', 'Sertifikat peserta berhasil diperbarui.');
+            ->with('success', 'Data peserta pelatihan berhasil diperbarui.');
     }
 
     /**
-     * Mengunduh sertifikat peserta melalui stream berotorisasi.
+     * Mengunduh sertifikat peserta melalui stream berotorisasi (disk privat, fallback legacy public).
      */
     public function downloadCertificate(Training $training, Employee $employee)
     {
-        Gate::authorize(HrisPermission::PELATIHAN_MANAGE);
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
 
         $participant = $training->employees()->where('employee_nik', $employee->nik)->firstOrFail();
         $path = $participant->pivot->sertifikat;
@@ -130,14 +117,16 @@ class TrainingParticipantController extends Controller
     }
 
     /**
-     * Remove the specified participant from the training.
+     * Melepas kepesertaan satu karyawan dari pelatihan dengan alasan wajib (UU PDP & Audit Trail).
      */
-    public function destroy(Training $training, Employee $employee)
+    public function destroy(DeletionReasonRequest $request, Training $training, Employee $employee)
     {
-        $training->employees()->detach($employee->nik);
+        Gate::authorize(HrisPermission::PELATIHAN_MANAGE);
 
-        $this->trainingService->recalculateManHours($training);
+        $training->employees()->where('employee_nik', $employee->nik)->firstOrFail();
 
-        return back()->with('success', 'Peserta berhasil dihapus.');
+        $this->trainingService->detachParticipant($training, $employee->nik, $request->validated('alasan'));
+
+        return back()->with('success', 'Peserta berhasil dihapus dari pelatihan.');
     }
 }

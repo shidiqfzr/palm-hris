@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\JobHistory;
 use App\Models\Position;
 use App\Models\StructureDecree;
+use App\Models\Unit;
 use App\Services\Structure\StructureAsOfService;
 use App\Services\Structure\StructureReader;
 use Carbon\Carbon;
@@ -303,5 +304,26 @@ class StructureAsOfServiceTest extends TestCase
         $this->appliedDecree('SK/1', '2026-09-01', app(StructureReader::class)->current());
 
         $this->assertTrue($this->service->compareWithCurrent(Carbon::parse('2026-10-01'))->isEmpty());
+    }
+
+    public function test_report_preserves_operational_status_from_snapshot(): void
+    {
+        $this->appliedDecree('SK/1', '2026-09-01', ['units' => [
+            'Proyek Pemeliharaan' => [
+                'kode' => 'Proyek',
+                'wilayah' => 'Wilayah X',
+                'urutan' => 1,
+                'is_active' => true,
+                'operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL,
+                'seats' => [
+                    'Penanggung Jawab' => ['rm_level' => 'RM-3', 'level' => 'Karpim', 'bidang' => 'UMU', 'kuota' => 1],
+                ],
+            ],
+        ]]);
+
+        $report = $this->service->report(Carbon::parse('2026-10-01'));
+
+        $this->assertSame(Unit::OPERATIONAL_NON_OPERATIONAL, $report['units'][0]['operational_status']);
+        $this->assertSame(Unit::OPERATIONAL_NON_OPERATIONAL, $report['rows'][0]['operational_status']);
     }
 }

@@ -4,20 +4,26 @@ namespace App\Services;
 
 use App\Models\Evaluation;
 use App\Models\MasterAuditLog;
+use App\Services\Concerns\AuditsConfidentialFields;
 use Illuminate\Support\Facades\DB;
 
 class EvaluationService
 {
+    use AuditsConfidentialFields;
+
     public function __construct(
         private ?EvaluationPositionResolver $positionResolver = null,
+        private ?TalentMatrixService $talentMatrix = null,
     ) {
         $this->positionResolver ??= app(EvaluationPositionResolver::class);
+        $this->talentMatrix ??= app(TalentMatrixService::class);
     }
 
     /**
      * Memproses dan menyimpan data Evaluation tahunan baru.
      * Jabatan, unit kerja, RM Band, dan Bidang Tugas diturunkan otomatis dari Riwayat Karir pada
      * tahun evaluasi tersebut (DOMAIN.md §2.3 & §9.5a).
+     * Skor CLI (bila komponen dikirim) dan Kategori 9-Box dihitung otomatis via TalentMatrixService (N/A bila salah satu skor kosong).
      * Penyimpanan dan jejak audit ditulis dalam satu transaksi (UU PDP: hanya nama kolom, tanpa skor).
      *
      * @param  array<string, mixed>  $data
@@ -25,6 +31,7 @@ class EvaluationService
     public function processStore(array $data): Evaluation
     {
         unset($data['jabatan'], $data['unit_kerja'], $data['rm_level'], $data['bidang_tugas']);
+        $data = $this->applyMatrixCalculations($data);
 
         $nik = (string) ($data['employee_nik'] ?? '');
         $tahun = (int) ($data['tahun'] ?? 0);
@@ -38,7 +45,7 @@ class EvaluationService
         return DB::transaction(function () use ($data): Evaluation {
             $evaluation = Evaluation::create($data);
 
-            $this->audit('evaluation.created', $evaluation, null, ['kolom_diubah' => $this->filledLabels($evaluation)]);
+            $this->audit('evaluation.created', $evaluation, null, ['kolom_diubah' => $this->filledFieldLabels($evaluation)]);
 
             return $evaluation;
         });
@@ -55,6 +62,7 @@ class EvaluationService
     public function processUpdate(Evaluation $evaluation, array $data): bool
     {
         unset($data['jabatan'], $data['unit_kerja'], $data['rm_level'], $data['bidang_tugas']);
+        $data = $this->applyMatrixCalculations($data, $evaluation);
 
         if (isset($data['tahun']) && (int) $data['tahun'] !== (int) $evaluation->tahun) {
             $snapshot = $this->positionResolver->resolveForEvaluationYear(
@@ -66,7 +74,7 @@ class EvaluationService
 
         return DB::transaction(function () use ($evaluation, $data): bool {
             $evaluation->fill($data);
-            $changed = $this->changedLabels($evaluation);
+            $changed = $this->changedFieldLabels($evaluation);
             $saved = $evaluation->save();
 
             if ($changed !== []) {
@@ -90,40 +98,6 @@ class EvaluationService
     }
 
     /**
-     * @return list<string>
-     */
-    private function changedLabels(Evaluation $evaluation): array
-    {
-        return $this->labelsFor(array_keys($evaluation->getDirty()));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function filledLabels(Evaluation $evaluation): array
-    {
-        $filled = array_keys(array_filter(
-            $evaluation->getAttributes(),
-            fn (mixed $value, string $key): bool => $value !== null && $value !== '' && ! in_array($key, ['id', 'employee_nik', 'created_at', 'updated_at'], true),
-            ARRAY_FILTER_USE_BOTH,
-        ));
-
-        return $this->labelsFor($filled);
-    }
-
-    /**
-     * @param  list<string>  $columns
-     * @return list<string>
-     */
-    private function labelsFor(array $columns): array
-    {
-        return array_values(array_map(
-            fn (string $column): string => MasterAuditLog::FIELD_LABELS[$column] ?? $column,
-            array_values(array_diff($columns, ['updated_at'])),
-        ));
-    }
-
-    /**
      * @param  array<string, mixed>|null  $old
      * @param  array<string, mixed>|null  $new
      */
@@ -141,5 +115,47 @@ class EvaluationService
             $new,
             $reason,
         );
+    }
+
+    /**
+     * Hitung skor CLI dari sub-komponen (bila lengkap) dan turunkan kategori 9-Box secara otoritatif
+     * sesuai aturan Holding (N/A bila skor kinerja atau skor CLI kosong).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function applyMatrixCalculations(array $data, ?Evaluation $existing = null): array
+    {
+        $hasSubComponents = isset($data['cli_inti'], $data['cli_kepemimpinan'], $data['cli_manajerial'], $data['cli_spesifik'])
+            && $data['cli_inti'] !== ''
+            && $data['cli_kepemimpinan'] !== ''
+            && $data['cli_manajerial'] !== ''
+            && $data['cli_spesifik'] !== '';
+
+        if ($hasSubComponents) {
+            $calculated = $this->talentMatrix->calculateCli(
+                (float) $data['cli_inti'],
+                (float) $data['cli_kepemimpinan'],
+                (float) $data['cli_manajerial'],
+                (float) $data['cli_spesifik'],
+            );
+            $data['skor_cli_9box'] = $calculated['cli'];
+        }
+
+        unset($data['cli_inti'], $data['cli_kepemimpinan'], $data['cli_manajerial'], $data['cli_spesifik']);
+
+        $perfRaw = array_key_exists('skor_smkbk_9box', $data)
+            ? $data['skor_smkbk_9box']
+            : $existing?->skor_smkbk_9box;
+        $cliRaw = array_key_exists('skor_cli_9box', $data)
+            ? $data['skor_cli_9box']
+            : $existing?->skor_cli_9box;
+
+        $perf = $perfRaw !== null && $perfRaw !== '' ? (float) $perfRaw : null;
+        $cli = $cliRaw !== null && $cliRaw !== '' ? (float) $cliRaw : null;
+
+        $data['kategori_9box'] = $this->talentMatrix->resolveCategory($perf, $cli);
+
+        return $data;
     }
 }

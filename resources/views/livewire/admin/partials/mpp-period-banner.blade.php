@@ -34,23 +34,27 @@
 
         @if($periodAction === '')
             <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
-                @if($periodState === 'unclosed')
+                @if($periodState === 'unclosed' && ($canManageMpp ?? false))
                     <button type="button" wire:click="capturePeriod" wire:loading.attr="disabled" wire:target="capturePeriod"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-warning-200 text-warning-800 hover:bg-warning-100 disabled:opacity-60 transition">
                         <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="capturePeriod" aria-hidden="true"></i>
                         <span>Rekam Draf</span>
                     </button>
                 @elseif($periodState === 'draft')
-                    <button type="button" wire:click="capturePeriod" wire:loading.attr="disabled" wire:target="capturePeriod"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-warning-200 text-warning-800 hover:bg-warning-100 disabled:opacity-60 transition">
-                        <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="capturePeriod" aria-hidden="true"></i>
-                        <span>Perbarui Draf</span>
-                    </button>
-                    <button type="button" wire:click="requestPeriodAction('close')"
-                        class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary-700 text-white hover:bg-primary-800 transition">
-                        Tutup Periode
-                    </button>
-                @else
+                    @if($canManageMpp ?? false)
+                        <button type="button" wire:click="capturePeriod" wire:loading.attr="disabled" wire:target="capturePeriod"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-warning-200 text-warning-800 hover:bg-warning-100 disabled:opacity-60 transition">
+                            <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="capturePeriod" aria-hidden="true"></i>
+                            <span>Perbarui Draf</span>
+                        </button>
+                    @endif
+                    @if($canApproveMpp ?? false)
+                        <button type="button" wire:click="requestPeriodAction('close')"
+                            class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary-700 text-white hover:bg-primary-800 transition">
+                            Tutup Periode
+                        </button>
+                    @endif
+                @elseif($periodState === 'closed' && ($canApproveMpp ?? false))
                     <button type="button" wire:click="requestPeriodAction('reopen')"
                         class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-primary-300 text-primary-800 hover:bg-primary-100 transition">
                         Buka Kembali
@@ -60,7 +64,7 @@
         @endif
     </div>
 
-    @if($periodAction !== '')
+    @if(($canApproveMpp ?? false) && $periodAction !== '')
         {{-- Konfirmasi: panel satu langkah dengan isian catatan (tutup, opsional) atau alasan (buka kembali, wajib). --}}
         <div role="alertdialog" aria-labelledby="period-action-title" class="px-5 py-3 border-b border-warning-200 bg-warning-50 text-xs text-warning-800 space-y-2.5">
             @if($periodAction === 'close')

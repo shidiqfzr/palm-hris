@@ -1,4 +1,10 @@
     <!-- ── 2. PANEL UJI KELAYAKAN REGULASI & DISPENSASI (PRE-FLIGHT CLEARANCE PANEL) ── -->
+    @if ($this->isSelfMutation)
+        <x-admin.callout tone="danger" icon="fa-user-shield" title="Pemisahan Tugas: Tidak Dapat Memproses Mutasi Diri Sendiri" role="alert">
+            {{ \App\Services\Mutasi\MutasiGovernanceGuard::SELF_MUTATION_MESSAGE }}
+        </x-admin.callout>
+    @endif
+
     @if (!empty($form->targetJabatan) && !empty($form->targetUnitKerja) && $targetAnalysis)
         @php
             // Same applicability rules as x-admin.mutasi.compliance-guard so the header status agrees with its cards
@@ -35,113 +41,71 @@
 
             <!-- 1. Top Banner: Status Okupansi & Aksesibilitas Formasi -->
             @if ($targetAnalysis['type'] === 'vacant')
-                <div class="p-3.5 bg-info-50 border border-info-200 rounded-xl flex items-start gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-info text-white flex items-center justify-center text-xs shrink-0 mt-0.5 shadow-2xs">
-                        <i class="fas fa-door-open" aria-hidden="true"></i>
-                    </div>
-                    <div class="text-xs text-info-800 leading-relaxed flex-1">
-                        <span class="font-bold text-info-800 block">Pengisian Formasi Lowong (Clean Transfer)</span>
-                        <p class="mt-1 text-info-800">
-                            Formasi ini saat ini sedang kosong definitif. Penempatan mutasi ini akan menutup formasi lowong secara otomatis.
-                        </p>
-                    </div>
-                </div>
+                <x-admin.callout tone="info" icon="fa-door-open" title="Pengisian Formasi Lowong (Clean Transfer)">
+                    Formasi ini saat ini sedang kosong definitif. Penempatan mutasi ini akan menutup formasi lowong secara otomatis.
+                </x-admin.callout>
             @elseif ($targetAnalysis['type'] === 'occupied')
                 @if ($isSwapAllowed)
-                    <div class="p-3.5 bg-earth-50/80 border border-earth-200 rounded-xl flex items-start gap-3">
-                        <div class="w-8 h-8 rounded-lg bg-earth-600 text-white flex items-center justify-center text-xs shrink-0 mt-0.5 shadow-2xs">
-                            <i class="fas fa-arrows-rotate" aria-hidden="true"></i>
-                        </div>
-                        <div class="text-xs text-surface-900 leading-relaxed flex-1">
-                            <span class="font-bold text-earth-800 block">Target Terisi: Tukar Jabatan 2-Arah (Lateral Swap)</span>
-                            <p class="mt-1 text-surface-600 text-xs">
-                                Diduduki oleh <strong class="font-bold text-surface-900">{{ $targetAnalysis['occupant']['nama'] }}</strong> 
-                                (NIK: {{ $targetAnalysis['occupant']['nik'] }}, Eselon: {{ $targetAnalysis['occupant']['rm_level'] ?? '—' }}).
-                                Kedua posisi memiliki eselon setara (Net Zero Vacancy). Simulasi visual alur pertukaran dan konfirmasi verifikasi ditampilkan pada panel di bawah.
-                            </p>
-                        </div>
-                    </div>
+                    <x-admin.callout tone="neutral" icon="fa-arrows-rotate" title="Target Terisi: Tukar Jabatan 2-Arah (Lateral Swap)">
+                        Diduduki oleh <strong class="font-bold text-surface-900">{{ $targetAnalysis['occupant']['nama'] }}</strong>
+                        (NIK: {{ $targetAnalysis['occupant']['nik'] }}, RM Band: {{ $targetAnalysis['occupant']['rm_level'] ?? '—' }}).
+                        Kedua posisi memiliki RM Band setara (Net Zero Vacancy). Simulasi visual alur pertukaran dan konfirmasi verifikasi ditampilkan pada panel di bawah.
+                    </x-admin.callout>
                 @else
-                    <div class="p-4 sm:p-5 bg-danger-50/80 border border-danger-200 rounded-2xl space-y-3.5 shadow-2xs" role="alert">
-                        <!-- Header Warning -->
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="flex items-start gap-3">
-                                <div class="w-9 h-9 rounded-xl bg-danger text-white flex items-center justify-center text-sm shrink-0 mt-0.5 shadow-2xs">
-                                    <i class="fas fa-user-lock" aria-hidden="true"></i>
-                                </div>
-                                <div>
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <span class="font-bold text-danger-800 text-sm">Formasi Masih Terisi Pejabat Definitif</span>
-                                    </div>
-                                    <p class="mt-1 text-xs text-danger-800 leading-relaxed">
-                                        {{ $swapIncompatibilityMessage ?? 'Formasi target saat ini masih terisi oleh pejabat lain dan tidak dapat diproses melalui Mutasi Tunggal.' }}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                    @php
+                        $occ = $targetAnalysis['occupant'] ?? null;
+                        $chainHandoffUrl = route('admin.mutasi.chain', array_filter([
+                            'nik' => $form->employeeNik,
+                            'target_unit' => $form->targetUnitKerja,
+                            'target_jabatan' => $form->targetJabatan,
+                            'jenis' => $form->jenisMutasi,
+                            'incumbent_nik' => $occ['nik'] ?? null,
+                        ]));
+                    @endphp
+                    <div class="space-y-3.5">
+                        <x-admin.callout tone="danger" icon="fa-user-lock" title="Formasi Masih Terisi Pejabat Definitif" role="alert">
+                            {{ $swapIncompatibilityMessage ?? 'Formasi target saat ini masih terisi oleh pejabat lain dan tidak dapat diproses melalui Mutasi Tunggal.' }}
+                            @if (\App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
+                                <x-slot:action>
+                                    <x-admin.button href="{{ $chainHandoffUrl }}"
+                                        variant="soft-danger"
+                                        aria-label="Selesaikan melalui Mutasi Berantai untuk memindahkan {{ $occ['nama'] ?? 'pejabat petahana' }}"
+                                        icon="fas fa-link"
+                                        size="sm"
+                                        class="min-h-9">Selesaikan melalui Mutasi Berantai</x-admin.button>
+                                </x-slot:action>
+                            @endif
+                        </x-admin.callout>
 
-                        <!-- Card Profil Pejabat Petahana (Incumbent Occupant Profile) -->
-                        @if (!empty($targetAnalysis['occupant']))
-                            @php $occ = $targetAnalysis['occupant']; @endphp
+                        <!-- Horizontal Incumbent Profile Strip (no nested box-in-box) -->
+                        @if (!empty($occ))
                             <div class="space-y-1.5">
                                 <span class="text-xs font-bold text-surface-500 uppercase tracking-wider flex items-center gap-1.5">
                                     <i class="fas fa-id-card text-surface-400" aria-hidden="true"></i>
                                     Profil Pejabat Petahana Saat Ini
                                 </span>
-                                {{-- Kartu yang sama dengan karyawan yang dimutasi, agar petahana dibaca dengan format identik --}}
                                 <x-admin.employee-profile-card
                                     :employee="$occ"
                                     :nik="$occ['nik']"
                                     :show-readiness-metrics="true"
+                                    layout="horizontal"
                                 />
                             </div>
                         @endif
-
-                        <!-- Solusi Prosedural Enterprise: Call-to-Action to Mutasi Berantai -->
-                        <div class="p-3 bg-white/90 rounded-xl border border-danger-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
-                            <div class="space-y-0.5">
-                                <span class="font-bold text-surface-800 block">Rekomendasi Prosedur Resmi:</span>
-                                <p class="text-xs text-surface-600 leading-relaxed">
-                                    Gunakan <strong>Mutasi Berantai</strong> untuk memindahkan pejabat petahana secara berantai (domino) ke formasi lain dalam satu SK kolektif.
-                                </p>
-                            </div>
-                            <x-admin.button href="{{ route('admin.mutasi.chain') }}"
-                                aria-label="Selesaikan melalui Mutasi Berantai untuk memindahkan {{ $occ['nama'] ?? 'pejabat petahana' }}"
-                                icon="fas fa-link"
-                                size="sm"
-                                class="min-h-9 shrink-0">Selesaikan melalui Mutasi Berantai</x-admin.button>
-                        </div>
                     </div>
                 @endif
             @elseif ($targetAnalysis['type'] === 'pool')
-                <div class="p-3.5 bg-earth-50 border border-earth-200 rounded-xl flex items-start gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-earth-600 text-white flex items-center justify-center text-xs shrink-0 mt-0.5 shadow-2xs">
-                        <i class="fas fa-users" aria-hidden="true"></i>
-                    </div>
-                    <div class="text-xs text-earth-900 leading-relaxed flex-1">
-                        <span class="font-bold text-earth-900 block">Formasi Penampungan Multi-Occupancy (Pool)</span>
-                        <p class="mt-0.5 text-earth-800">
-                            Formasi ini tidak dibatasi kuota tunggal. Penempatan karyawan ke posisi ini tidak menggeser pejabat lain.
-                        </p>
-                    </div>
-                </div>
+                <x-admin.callout tone="neutral" icon="fa-users" title="Formasi Penampungan Multi-Occupancy (Pool)">
+                    Formasi ini tidak dibatasi kuota tunggal. Penempatan karyawan ke posisi ini tidak menggeser pejabat lain.
+                </x-admin.callout>
             @elseif ($targetAnalysis['type'] === 'reserved')
-                <div class="p-3.5 bg-warning-50 border border-warning-200 rounded-xl flex items-start gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-warning-700 text-white flex items-center justify-center text-xs shrink-0 mt-0.5 shadow-2xs">
-                        <i class="fas fa-lock" aria-hidden="true"></i>
-                    </div>
-                    <div class="text-xs text-warning-800 leading-relaxed flex-1">
-                        <span class="font-bold text-warning-800 block">Formasi Telah Dipesan (Reserved)</span>
-                        <p class="mt-0.5 text-warning-800">
-                            Posisi ini telah dipesan oleh mutasi terjadwal atas nama <strong>{{ $targetAnalysis['reserved_occupant']['nama'] ?? 'karyawan lain' }}</strong> (TMT Efektif: {{ $targetAnalysis['reserved_occupant']['tmt_awal'] ?? '-' }}). Pilih formasi lain yang tersedia.
-                        </p>
-                    </div>
-                </div>
+                <x-admin.callout tone="warning" icon="fa-lock" title="Formasi Telah Dipesan (Reserved)">
+                    Posisi ini telah dipesan oleh mutasi terjadwal atas nama <strong>{{ $targetAnalysis['reserved_occupant']['nama'] ?? 'karyawan lain' }}</strong> (TMT Efektif: {{ $targetAnalysis['reserved_occupant']['tmt_awal'] ?? '-' }}). Pilih formasi lain yang tersedia.
+                </x-admin.callout>
             @elseif ($targetAnalysis['type'] === 'same')
-                <div class="p-3.5 bg-danger-50 border border-danger-200 rounded-xl flex items-center gap-2.5 text-xs text-danger-800 font-bold">
-                    <i class="fas fa-ban text-danger text-sm" aria-hidden="true"></i>
-                    <span>Karyawan yang dipilih sudah menjabat pada formasi dan unit kerja yang sama.</span>
-                </div>
+                <x-admin.callout tone="danger" icon="fa-ban" role="alert">
+                    <span class="font-bold">Karyawan yang dipilih sudah menjabat pada formasi dan unit kerja yang sama.</span>
+                </x-admin.callout>
             @endif
 
             {{-- :locked = kendala penempatan (mis. formasi terisi) belum selesai: persetujuan dikunci sampai formasi tersedia (DESIGN.md §7.2) --}}

@@ -10,6 +10,7 @@ use App\Services\Structure\StructureDecreeService;
 use App\Services\Structure\StructureReader;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -24,6 +25,7 @@ class StructureDecreeWizard extends Component
 
     public int $step = 1;
 
+    #[Locked]
     public ?int $decreeId = null;
 
     public string $skNumber = '';
@@ -53,6 +55,14 @@ class StructureDecreeWizard extends Component
 
     /** @var list<array{unit: string, new: string, old: string}> jabatan yang namanya berubah */
     public array $positionPairs = [];
+
+    /** @var list<array{unit: string, current: string, target: string}> status operasional unit aktif */
+    public array $operationalUnits = [];
+
+    public function boot(): void
+    {
+        $this->authorizeAdmin();
+    }
 
     public function mount(?StructureDecree $decree = null): void
     {
@@ -155,6 +165,7 @@ class StructureDecreeWizard extends Component
                 'currentOnly' => array_values(array_diff(array_keys($current), array_keys($target), $inactive)),
                 'chosenOld' => $chosenOld,
                 'positionOptions' => $this->positionOptions($current, $target),
+                'operationalStatusOptions' => Unit::OPERATIONAL_STATUS_LABELS,
             ]);
         }
 
@@ -199,6 +210,20 @@ class StructureDecreeWizard extends Component
         foreach ($this->positionCandidates($current, $target) as $row) {
             $this->positionPairs[] = ['unit' => $row['unit'], 'new' => $row['new'], 'old' => $oldByNewPosition[$row['new']] ?? ''];
         }
+
+        $savedOpStatus = $saved['operational_status'] ?? [];
+        $this->operationalUnits = [];
+        foreach ($current as $unitName => $unitData) {
+            if (($unitData['is_active'] ?? true) === false) {
+                continue;
+            }
+            $currentStatus = $unitData['operational_status'] ?? Unit::OPERATIONAL_ACTIVE;
+            $this->operationalUnits[] = [
+                'unit' => $unitName,
+                'current' => $currentStatus,
+                'target' => $savedOpStatus[$unitName] ?? $currentStatus,
+            ];
+        }
     }
 
     /** @return bool true bila pilihan tersimpan */
@@ -226,8 +251,16 @@ class StructureDecreeWizard extends Component
             }
         }
 
+        $closedUnits = array_values(array_diff($this->closed, array_keys($unitMapping)));
+        $operationalStatus = [];
+        foreach ($this->operationalUnits as $row) {
+            if (! in_array($row['unit'], $closedUnits, true) && $row['target'] !== $row['current']) {
+                $operationalStatus[$row['unit']] = $row['target'];
+            }
+        }
+
         try {
-            $service->updateReview($this->decree(), $unitMapping, array_values(array_diff($this->closed, array_keys($unitMapping))), $newUnits, $positionMapping, auth()->user());
+            $service->updateReview($this->decree(), $unitMapping, $closedUnits, $newUnits, $positionMapping, auth()->user(), $operationalStatus);
         } catch (StructureDecreeException $e) {
             $this->addError('form', $e->getMessage());
 

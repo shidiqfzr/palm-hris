@@ -280,14 +280,9 @@ class EmployeesImport implements ToCollection, WithChunkReading, WithHeadingRow,
             $data[$field] = $this->dates->normalize($data[$field] ?? null);
         }
 
-        // 3. Auto-calculate Pensiun (56 thn) & MBT (H-6 bulan) jika tanggal_lahir tersedia (DOMAIN.md Bab 5.1)
-        if (! empty($data['tanggal_lahir'])) {
-            if (empty($data['tanggal_pensiun'])) {
-                $data['tanggal_pensiun'] = KepegawaianPolicy::tanggalPensiun($data['tanggal_lahir']);
-            }
-            if (empty($data['tanggal_mbt']) && ! empty($data['tanggal_pensiun'])) {
-                $data['tanggal_mbt'] = KepegawaianPolicy::tanggalMbt($data['tanggal_pensiun']);
-            }
+        // 3. Auto-calculate Pensiun (56 thn) jika tanggal_lahir tersedia (DOMAIN.md Bab 5.1)
+        if (! empty($data['tanggal_lahir']) && empty($data['tanggal_pensiun'])) {
+            $data['tanggal_pensiun'] = KepegawaianPolicy::tanggalPensiun($data['tanggal_lahir']);
         }
 
         // 4. Standarisasi format string

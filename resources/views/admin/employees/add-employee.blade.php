@@ -2,17 +2,14 @@
 
 @section('content')
 <div class="space-y-6 max-w-5xl mx-auto">
-    <x-admin.page-header 
+    <x-admin.module-header
         title="Tambah Karyawan Baru"
         subtitle="Input data induk karyawan untuk penempatan baru atau pengisian formasi kosong PTPN IV Regional V"
-        icon="fas fa-user-plus"
         :breadcrumbs="[
-            ['label' => 'Core HR'],
+            'Core HR',
             ['label' => 'Karyawan', 'url' => route('admin.employees.index')],
-            ['label' => 'Tambah Karyawan']
+            'Tambah Karyawan',
         ]"
-        back-url="{{ route('admin.employees.index') }}"
-        back-label="Kembali ke Direktori"
     />
 
     @php

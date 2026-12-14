@@ -122,22 +122,38 @@ class EvaluationServiceTest extends TestCase
         $this->assertSame('Kebun Gunung Emas', $recomputed->unit_kerja);
         $this->assertSame('RM-1', $recomputed->rm_level);
 
-        // Year with no career history stores nulls (never fabricates)
+        // Year with no career history stores nulls (never fabricates) and N/A kategori_9box when CLI is missing
         $uncovered = $service->processStore([
             'employee_nik' => $employee->nik,
             'tahun' => 2021,
             'sistem_kinerja' => 'SMKBK',
             'skor_smkbk_9box' => 80.0,
+            'kategori_9box' => 'Promotable',
         ]);
         $this->assertNull($uncovered->jabatan);
         $this->assertNull($uncovered->unit_kerja);
         $this->assertNull($uncovered->rm_level);
         $this->assertNull($uncovered->bidang_tugas);
+        $this->assertNull($uncovered->kategori_9box);
+
+        // CLI calculator components (70% soft + 30% hard) derive skor_cli_9box and kategori_9box
+        $calculated = $service->processStore([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2020,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 88.0,
+            'cli_inti' => 80.0,
+            'cli_kepemimpinan' => 90.0,
+            'cli_manajerial' => 70.0,
+            'cli_spesifik' => 100.0,
+        ]);
+        $this->assertEquals(86.0, (float) $calculated->skor_cli_9box);
+        $this->assertSame('High Potential', $calculated->kategori_9box);
     }
 
     public function test_snapshot_sync_service_supports_dry_run_only_missing_full_sync_and_uu_pdp_audit(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $employee = Employee::factory()->create([
             'nik' => '13004853',
             'jabatan' => 'Manajer Kebun',

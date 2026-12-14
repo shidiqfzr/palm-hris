@@ -1,19 +1,13 @@
     <!-- ── 1. HEADER SK DIREKSI KOLEKTIF ── -->
     <div class="bg-white rounded-2xl border border-surface-200 shadow-xs p-6 space-y-5">
-        <div class="flex items-center justify-between pb-4 border-b border-surface-100">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center font-bold text-lg shadow-2xs">
-                    <i class="fas fa-file-signature text-base" aria-hidden="true"></i>
-                </div>
-                <div>
-                    <h3 class="text-base font-bold text-surface-900 tracking-tight">Data SK Direksi Mutasi Kolektif</h3>
-                    <p class="text-xs text-surface-500">Nomor SK, tanggal penetapan, dan TMT efektif yang berlaku serentak untuk seluruh mata rantai alih tugas</p>
-                </div>
+        <div class="flex items-center gap-3 pb-4 border-b border-surface-100">
+            <div class="w-10 h-10 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center font-bold text-lg shadow-2xs">
+                <i class="fas fa-file-signature text-base" aria-hidden="true"></i>
             </div>
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-primary-100 text-primary-800 border border-primary-200/60">
-                <i class="fas fa-shield-halved text-[10px]" aria-hidden="true"></i>
-                <span>SK Bersama (Batch)</span>
-            </span>
+            <div>
+                <h3 class="text-base font-bold text-surface-900 tracking-tight">Data SK Direksi Mutasi Kolektif</h3>
+                <p class="text-xs text-surface-500">Nomor SK, tanggal penetapan, dan TMT efektif yang berlaku serentak untuk seluruh mata rantai alih tugas</p>
+            </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
