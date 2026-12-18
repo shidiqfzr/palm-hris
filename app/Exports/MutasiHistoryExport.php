@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
 use App\Models\JobHistory;
 use App\Models\User;
 use App\Services\MutasiService;
@@ -10,19 +11,22 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithProperties;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class MutasiHistoryExport implements FromQuery, WithColumnFormatting, WithEvents, WithHeadings, WithMapping, WithProperties, WithTitle
+class MutasiHistoryExport extends DefaultValueBinder implements FromQuery, WithColumnFormatting, WithCustomChunkSize, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithProperties, WithTitle
 {
+    use BuildsConfidentialWorkbook;
+
     protected array $filters;
 
     protected ?User $user;
@@ -50,6 +54,20 @@ class MutasiHistoryExport implements FromQuery, WithColumnFormatting, WithEvents
         };
     }
 
+    public function chunkSize(): int
+    {
+        return 500;
+    }
+
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        if ($this->bindTextColumns($cell, $value, ['C', 'O', 'S'])) {
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
+
     public function title(): string
     {
         return 'Log Audit Mutasi';
@@ -60,20 +78,14 @@ class MutasiHistoryExport implements FromQuery, WithColumnFormatting, WithEvents
      */
     public function properties(): array
     {
-        $userName = $this->user?->name ?? 'Administrator SDM';
-        $userNik = $this->user?->nik ?? 'ADMIN';
-
-        return [
-            'creator' => "{$userName} ({$userNik})",
-            'lastModifiedBy' => 'PTPN IV Regional V HRIS System',
-            'title' => 'Log Audit Riwayat Mutasi & Formasi Jabatan',
-            'description' => 'Dokumen Rekam Jejak Audit Mutasi Karyawan PTPN IV Regional V (Kepatuhan BPK / Inspektorat Holding)',
-            'subject' => 'Audit Trail Mutasi Karyawan — Cakupan: '.$this->scopeLabel(),
-            'keywords' => 'ptpn4, hris, mutasi, audit log, bpk, inspektorat, confidential',
-            'category' => 'HR Audit Confidential Document',
-            'manager' => 'Bagian SDM & TI PTPN IV Regional V',
-            'company' => 'PT Perkebunan Nusantara IV (Persero) Regional V',
-        ];
+        return $this->confidentialPropertiesArray(
+            title: 'Log Audit Riwayat Mutasi & Formasi Jabatan',
+            subject: 'Audit Trail Mutasi Karyawan — Cakupan: '.$this->scopeLabel(),
+            user: $this->user,
+            description: 'Dokumen Rekam Jejak Audit Mutasi Karyawan PTPN IV Regional V (Kepatuhan BPK / Inspektorat Holding)',
+            keywords: 'ptpn4, hris, mutasi, audit log, bpk, inspektorat, confidential',
+            category: 'HR Audit Confidential Document',
+        );
     }
 
     /**
@@ -142,7 +154,7 @@ class MutasiHistoryExport implements FromQuery, WithColumnFormatting, WithEvents
             self::sanitizeCellValue($record->is_dispensasi ? ($record->alasan_dispensasi ?: 'Dispensasi pertimbangan operasional pimpinan') : ($record->catatan ?: '—')),
             self::sanitizeCellValue($record->batch_id ? '#'.$record->batch_id : 'Tunggal'),
             $record->chain_order ?? 1,
-            self::sanitizeCellValue($record->creator?->name ?? 'Administrator SDM'),
+            self::sanitizeCellValue($record->creator?->name ?? 'Pengelola SDM'),
             $record->created_at ? $record->created_at->format('d/m/Y H:i:s') : '—',
         ];
     }
@@ -204,49 +216,20 @@ class MutasiHistoryExport implements FromQuery, WithColumnFormatting, WithEvents
         return [
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
+                $highestRow = max(1, $sheet->getHighestRow());
 
-                // 1. Freeze pane di D2 agar kolom NO, ID LOG, NIK, dan NAMA selalu sticky saat scroll horizontal
-                $sheet->freezePane('E2');
+                // 1. Styling Header (#2F8250)
+                $this->stylePrimaryHeaderRow($sheet, 'A1:V1', true, self::REPORT_HEADER_BG, 32);
 
-                // 2. Tinggi baris header
-                $sheet->getRowDimension(1)->setRowHeight(28);
+                // 2. Aktifkan AutoFilter bawaan Excel pada rentang data (A1:V{N})
+                $sheet->setAutoFilter("A1:V{$highestRow}");
 
-                // 3. Styling Header: Hijau Korporat PTPN IV (Primary 800 - #1B5330)
-                $sheet->getStyle('A1:V1')->applyFromArray([
-                    'font' => [
-                        'bold' => true,
-                        'color' => ['rgb' => 'FFFFFF'],
-                        'size' => 10,
-                    ],
-                    'fill' => [
-                        'fillType' => Fill::FILL_SOLID,
-                        'startColor' => ['rgb' => '1B5330'],
-                    ],
-                    'alignment' => [
-                        'horizontal' => Alignment::HORIZONTAL_CENTER,
-                        'vertical' => Alignment::VERTICAL_CENTER,
-                        'wrapText' => true,
-                    ],
-                    'borders' => [
-                        'allBorders' => [
-                            'borderStyle' => Border::BORDER_THIN,
-                            'color' => ['rgb' => 'CBD5E1'],
-                        ],
-                    ],
-                ]);
+                // 3. Auto-sizing untuk seluruh 22 kolom (A s.d. V) dengan ruang tombol AutoFilter
+                $this->autoSizeColumnsWithFilterBuffer($sheet, $this->columnRange('A', 'V'));
 
-                // 4. Auto-sizing untuk seluruh 22 kolom (A s.d. V)
-                foreach (range('A', 'V') as $col) {
-                    $sheet->getColumnDimension($col)->setAutoSize(true);
-                }
-
-                // 5. Aktifkan AutoFilter bawaan Excel pada baris header (A1:V1)
-                $sheet->setAutoFilter('A1:V1');
-
-                // 6. Pengaturan Header & Footer Cetak Keamanan (UU PDP No. 27/2022)
-                $userName = $this->user?->name ?? 'Admin SDM';
-                $sheet->getHeaderFooter()
-                    ->setOddFooter('&L&8Dokumen Rahasia PT Perkebunan Nusantara IV Regional V - UU PDP No. 27/2022&R&8Diunduh oleh: '.$userName.' (&D &T) - Hal &P dari &N');
+                // 4. Freeze pane E2 & Pengaturan Cetak A4 Landscape & Footer Keamanan (UU PDP No. 27/2022)
+                $sheet->freezePane('E2', 'E2');
+                $this->applyConfidentialFooter($sheet, $this->user, 1);
             },
         ];
     }

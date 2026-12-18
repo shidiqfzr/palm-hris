@@ -45,7 +45,7 @@
                 </div>
                 <div>
                     <h3 class="text-sm font-semibold {{ $hasErrors ? 'text-warning-800' : 'text-primary-800' }}">
-                        {{ $hasErrors ? 'Import Selesai dengan Peringatan' : 'Import Berhasil' }}
+                        {{ $hasErrors ? 'Impor Selesai dengan Peringatan' : 'Impor Berhasil' }}
                     </h3>
                 </div>
             </div>

@@ -20,7 +20,7 @@
     <x-admin.flash />
 
     <x-admin.approval-policy-notice :active="$requiresApproval">
-        <x-slot:enabled>Impor harus diajukan lalu disetujui admin lain sebelum data karyawan berubah. Pengajuan yang tidak diputuskan dalam {{ $approvalTtlDays }} hari kedaluwarsa otomatis.</x-slot:enabled>
+        <x-slot:enabled>Impor harus diajukan lalu disetujui Kepala Bagian SDM sebelum data karyawan berubah. Pengajuan yang tidak diputuskan dalam {{ $approvalTtlDays }} hari kedaluwarsa otomatis.</x-slot:enabled>
         <x-slot:disabled>Impor langsung disimpan setelah pratinjau dikonfirmasi.</x-slot:disabled>
         Impor yang sudah tersimpan dapat dibatalkan dalam {{ $undoWindowDays }} hari, selama karyawan terkait belum berubah.
     </x-admin.approval-policy-notice>

@@ -9,6 +9,7 @@ use App\Models\MutasiChainProposal;
 use App\Models\StructureDecree;
 use App\Models\User;
 use App\Support\HrisPermission;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -22,6 +23,22 @@ class NotificationCenterService
      * @return list<array{key: string, title: string, detail: string, count: int, icon: string, url: string}>
      */
     public function itemsFor(User $user): array
+    {
+        if (app()->runningUnitTests()) {
+            return $this->computeItemsFor($user);
+        }
+
+        return Cache::remember(
+            self::userItemsCacheKey($user),
+            45,
+            fn (): array => $this->computeItemsFor($user),
+        );
+    }
+
+    /**
+     * @return list<array{key: string, title: string, detail: string, count: int, icon: string, url: string}>
+     */
+    private function computeItemsFor(User $user): array
     {
         $items = [];
 
@@ -42,7 +59,7 @@ class NotificationCenterService
                 ->where('status', BezettingBackfillRun::STATUS_PENDING)
                 ->where(fn ($q) => $q->whereNull('maker_id')->orWhere('maker_id', '!=', $user->id))
                 ->orderBy('id')
-                ->get();
+                ->get(['id']);
             if ($pendingBezetting->isNotEmpty()) {
                 $items[] = [
                     'key' => 'rekonstruksi-bezetting',
@@ -56,21 +73,33 @@ class NotificationCenterService
         }
 
         if (Gate::forUser($user)->allows(HrisPermission::MUTASI_APPROVE)) {
-            $pendingProposals = MutasiChainProposal::query()->where('status', MutasiChainProposal::STATUS_PENDING)->count();
+            $pendingByType = MutasiChainProposal::query()
+                ->where('status', MutasiChainProposal::STATUS_PENDING)
+                ->selectRaw('type, count(*) as total')
+                ->groupBy('type')
+                ->pluck('total', 'type');
+            $pendingProposals = (int) $pendingByType->sum();
             if ($pendingProposals > 0) {
+                $single = (int) ($pendingByType[MutasiChainProposal::TYPE_SINGLE] ?? 0);
+                $chain = (int) ($pendingByType[MutasiChainProposal::TYPE_CHAIN] ?? 0);
+
                 $items[] = [
                     'key' => 'usulan',
-                    'title' => 'Usulan Mutasi Berantai Menunggu Persetujuan',
-                    'detail' => $pendingProposals.' usulan menunggu keputusan Anda.',
+                    'title' => 'Usulan Mutasi Menunggu Persetujuan',
+                    'detail' => match (true) {
+                        $single > 0 && $chain > 0 => "{$pendingProposals} usulan ({$single} tunggal, {$chain} berantai) menunggu keputusan Anda.",
+                        $single > 0 => "{$single} usulan mutasi tunggal menunggu keputusan Anda.",
+                        default => "{$chain} usulan mutasi berantai menunggu keputusan Anda.",
+                    },
                     'count' => $pendingProposals,
-                    'icon' => 'fas fa-diagram-project',
+                    'icon' => 'fas fa-file-signature',
                     'url' => route('admin.mutasi.index', ['tab' => 'usulan']),
                 ];
             }
         }
 
         if (Gate::forUser($user)->allows(HrisPermission::STRUKTUR_APPROVE)) {
-            $submitted = StructureDecree::query()->where('status', StructureDecree::STATUS_SUBMITTED)->orderBy('id')->get();
+            $submitted = StructureDecree::query()->where('status', StructureDecree::STATUS_SUBMITTED)->orderBy('id')->get(['id']);
             if ($submitted->isNotEmpty()) {
                 $items[] = [
                     'key' => 'sk-struktur',
@@ -84,7 +113,7 @@ class NotificationCenterService
         }
 
         if (Gate::forUser($user)->allows(HrisPermission::STRUKTUR_PREPARE)) {
-            $attention = StructureDecree::query()->whereIn('status', [StructureDecree::STATUS_STALE, StructureDecree::STATUS_FAILED])->orderBy('id')->get();
+            $attention = StructureDecree::query()->whereIn('status', [StructureDecree::STATUS_STALE, StructureDecree::STATUS_FAILED])->orderBy('id')->get(['id']);
             if ($attention->isNotEmpty()) {
                 $items[] = [
                     'key' => 'sk-struktur-tindakan',
@@ -97,15 +126,15 @@ class NotificationCenterService
             }
         }
 
-        $approachingMbt = $this->approachingMbtCount();
-        if ($approachingMbt > 0) {
+        $approachingPension = $this->approachingPensionCount();
+        if ($approachingPension > 0) {
             $items[] = [
-                'key' => 'mbt',
-                'title' => 'Karyawan Menjelang Masa Bebas Tugas',
-                'detail' => $approachingMbt.' karyawan memasuki MBT dalam '.KepegawaianPolicy::MBT_PERINGATAN_BULAN.' bulan ke depan.',
-                'count' => $approachingMbt,
+                'key' => 'menjelang-pensiun',
+                'title' => 'Karyawan Menjelang Pensiun',
+                'detail' => $approachingPension.' karyawan memasuki batas usia pensiun dalam '.KepegawaianPolicy::PENSIUN_PERINGATAN_BULAN.' bulan ke depan.',
+                'count' => $approachingPension,
                 'icon' => 'fas fa-hourglass-half',
-                'url' => route('admin.mutasi.index', ['tab' => 'mpp']),
+                'url' => route('admin.employees.index', ['status_kepegawaian' => 'menjelang_pensiun']),
             ];
         }
 
@@ -118,14 +147,32 @@ class NotificationCenterService
         return count($this->itemsFor($user));
     }
 
-    private function approachingMbtCount(): int
+    public static function forgetForUser(User $user): void
     {
-        $today = today();
+        Cache::forget(self::userItemsCacheKey($user));
+    }
 
-        return Employee::aktif()
-            ->whereNotNull('tanggal_mbt')
-            ->whereDate('tanggal_mbt', '>', $today)
-            ->whereDate('tanggal_mbt', '<=', $today->copy()->addMonthsNoOverflow(KepegawaianPolicy::MBT_PERINGATAN_BULAN))
-            ->count();
+    private static function userItemsCacheKey(User $user): string
+    {
+        return "hris_notification_center_items:{$user->id}:{$user->role}";
+    }
+
+    public static function forgetPensionCountCache(): void
+    {
+        Cache::forget(self::pensionCountCacheKey());
+    }
+
+    private static function pensionCountCacheKey(): string
+    {
+        return 'hris_approaching_pension_count:'.today()->toDateString();
+    }
+
+    private function approachingPensionCount(): int
+    {
+        return (int) Cache::remember(
+            self::pensionCountCacheKey(),
+            900,
+            static fn (): int => Employee::menjelangPensiun()->count(),
+        );
     }
 }

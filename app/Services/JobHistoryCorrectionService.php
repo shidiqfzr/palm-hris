@@ -49,7 +49,10 @@ class JobHistoryCorrectionService
         private FormationService $formations,
         private StructureAsOfService $asOf,
         private StructureReader $reader,
-    ) {}
+        private ?EvaluationSnapshotSyncService $snapshotSync = null,
+    ) {
+        $this->snapshotSync ??= app(EvaluationSnapshotSyncService::class);
+    }
 
     public function isRunning(Employee $employee, JobHistory $row): bool
     {
@@ -92,6 +95,7 @@ class JobHistoryCorrectionService
             ]);
             MasterAuditLog::record($actor, 'job_history.created', 'job_history', $row->id, $this->label($row), null, $this->audited($values), $reason);
             $this->recordKeptNames($actor, $reason);
+            $this->snapshotSync->sync(onlyMissing: true, dryRun: false, actor: $actor, nikScope: [(string) $employee->nik]);
 
             return $row;
         });
@@ -118,7 +122,7 @@ class JobHistoryCorrectionService
             return $row;
         }
 
-        return DB::transaction(function () use ($row, $values, $before, $changed, $actor, $reason): JobHistory {
+        return DB::transaction(function () use ($employee, $row, $values, $before, $changed, $actor, $reason): JobHistory {
             // HR set the start date from a document: it is no longer the estimate the Bezetting rebuild made.
             if (in_array('tmt_awal', $changed, true) && $row->tmt_awal_diperkirakan) {
                 $values['tmt_awal_diperkirakan'] = false;
@@ -131,6 +135,10 @@ class JobHistoryCorrectionService
             }
             MasterAuditLog::record($actor, 'job_history.updated', 'job_history', $row->id, $this->label($row), $old, $new, $reason);
             $this->recordKeptNames($actor, $reason);
+
+            if (array_intersect($changed, ['jabatan', 'unit_kerja', 'level', 'golongan', 'tmt_awal', 'tmt_akhir']) !== []) {
+                $this->snapshotSync->sync(onlyMissing: true, dryRun: false, actor: $actor, nikScope: [(string) $employee->nik]);
+            }
 
             return $row;
         });

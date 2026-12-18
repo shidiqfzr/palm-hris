@@ -7,6 +7,9 @@ use App\Models\User;
 use App\Support\DataTable\Column;
 use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
 use Maatwebsite\Excel\Events\AfterSheet;
+use Maatwebsite\Excel\Sheet;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use Tests\Fixtures\DataTable\FixtureRow;
 use Tests\TestCase;
 
@@ -52,16 +55,33 @@ class DataTableExportTest extends TestCase
         $this->assertSame(500, $this->export()->chunkSize());
     }
 
-    public function test_properties_name_the_downloader(): void
+    public function test_properties_and_sheet_events_follow_corporate_standard(): void
     {
         $this->travelTo('2026-11-06 10:00:00');
         $user = User::factory()->make(['name' => 'Siti Admin']);
+        $export = $this->export($user);
 
-        $properties = $this->export($user)->properties();
+        $properties = $export->properties();
 
-        $this->assertSame('Siti Admin', $properties['creator']);
+        $this->assertStringContainsString('Siti Admin', $properties['creator']);
         $this->assertSame('Tabel Uji', $properties['title']);
-        $this->assertSame('Dokumen rahasia — diunduh oleh Siti Admin pada 06-11-2026 10:00', $properties['description']);
-        $this->assertArrayHasKey(AfterSheet::class, $this->export($user)->registerEvents());
+        $this->assertSame('PT Perkebunan Nusantara IV (Persero) Regional V', $properties['company']);
+        $this->assertSame('HR Confidential Document', $properties['category']);
+        $this->assertStringContainsString('Siti Admin', $properties['description']);
+
+        $events = $export->registerEvents();
+        $this->assertArrayHasKey(AfterSheet::class, $events);
+
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray($export->headings(), null, 'A1');
+        ($events[AfterSheet::class])(new AfterSheet(new Sheet($sheet), $export));
+
+        $this->assertSame('A2', $sheet->getFreezePane());
+        $this->assertSame('A2', $sheet->getSelectedCells());
+        $this->assertSame('A1:C1', $sheet->getAutoFilter()->getRange());
+        $this->assertSame('2F8250', strtoupper($sheet->getStyle('A1')->getFill()->getStartColor()->getRGB()));
+        $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $sheet->getPageSetup()->getOrientation());
+        $this->assertStringContainsString('UU PDP No. 27/2022', $sheet->getHeaderFooter()->getOddFooter());
     }
 }

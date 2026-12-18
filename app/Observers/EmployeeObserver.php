@@ -2,10 +2,14 @@
 
 namespace App\Observers;
 
+use App\Livewire\Admin\Employees\EmployeeTable;
 use App\Models\Employee;
 use App\Models\JobHistory;
+use App\Services\Auth\HrAccountLifecycleService;
+use App\Services\EmployeeEducationService;
 use App\Services\KepegawaianPolicy;
 use App\Services\ManPowerPlanningService;
+use App\Services\NotificationCenterService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +22,7 @@ class EmployeeObserver
     private const DATE_FIELDS = ['tanggal_dalam_jabatan', 'tmt_unit_kerja'];
 
     /**
-     * Auto-derive RM Level and calculate Retirement & MBT before saving.
+     * Auto-derive RM Level and calculate Retirement before saving.
      */
     public function saving(Employee $employee): void
     {
@@ -27,23 +31,13 @@ class EmployeeObserver
             $employee->rm_level = app(ManPowerPlanningService::class)->determineRmLevel($employee);
         }
 
-        // 2. Auto-calculate Pensiun (56 tahun) & MBT (6 bulan sebelum pensiun) if tanggal_lahir is present (DOMAIN.md Bab 5.1)
-        if (! empty($employee->tanggal_lahir)) {
+        // 2. Auto-calculate Pensiun (56 tahun) if tanggal_lahir is present (DOMAIN.md Bab 5.1)
+        if (! empty($employee->tanggal_lahir) && empty($employee->tanggal_pensiun)) {
             $tglLahirStr = $employee->tanggal_lahir instanceof Carbon
                 ? $employee->tanggal_lahir->toDateString()
                 : (string) $employee->tanggal_lahir;
 
-            if (empty($employee->tanggal_pensiun)) {
-                $employee->tanggal_pensiun = KepegawaianPolicy::tanggalPensiun($tglLahirStr);
-            }
-
-            if (empty($employee->tanggal_mbt) && ! empty($employee->tanggal_pensiun)) {
-                $tglPensiunStr = $employee->tanggal_pensiun instanceof Carbon
-                    ? $employee->tanggal_pensiun->toDateString()
-                    : (string) $employee->tanggal_pensiun;
-
-                $employee->tanggal_mbt = KepegawaianPolicy::tanggalMbt($tglPensiunStr);
-            }
+            $employee->tanggal_pensiun = KepegawaianPolicy::tanggalPensiun($tglLahirStr);
         }
     }
 
@@ -52,6 +46,10 @@ class EmployeeObserver
      */
     public function created(Employee $employee): void
     {
+        if (! EmployeeEducationService::$syncingProjection && filled($employee->pendidikan_terakhir)) {
+            app(EmployeeEducationService::class)->syncFromEmployee($employee);
+        }
+
         if (! $this->hasCoreJob($employee)) {
             return; // skip if no meaningful job info yet
         }
@@ -87,6 +85,21 @@ class EmployeeObserver
      */
     public function updated(Employee $employee): void
     {
+        $lifecycle = app(HrAccountLifecycleService::class);
+        if ($employee->wasChanged('tanggal_berhenti') && $employee->isSeparated()) {
+            $lifecycle->revokeOnSeparation($employee, auth()->user());
+        }
+        if ($employee->wasChanged('unit_kerja')) {
+            $lifecycle->syncOnUnitChange($employee, $employee->getOriginal('unit_kerja'), auth()->user());
+        }
+        if (
+            ! EmployeeEducationService::$syncingProjection
+            && $employee->wasChanged(['pendidikan_terakhir', 'sekolah', 'jurusan'])
+            && filled($employee->pendidikan_terakhir)
+        ) {
+            app(EmployeeEducationService::class)->syncFromEmployee($employee);
+        }
+
         // Karyawan yang sudah berhenti tidak membuka riwayat jabatan baru: jabatan terakhirnya menjadi arsip.
         if ($employee->getOriginal('tanggal_berhenti') !== null) {
             return;
@@ -182,11 +195,21 @@ class EmployeeObserver
     }
 
     /**
+     * Invalidate cached approaching-pension count whenever an employee record changes.
+     */
+    public function saved(Employee $employee): void
+    {
+        NotificationCenterService::forgetPensionCountCache();
+        EmployeeTable::forgetDirectoryCaches();
+    }
+
+    /**
      * Handle the Employee "deleted" event.
      */
     public function deleted(Employee $employee): void
     {
-        //
+        NotificationCenterService::forgetPensionCountCache();
+        EmployeeTable::forgetDirectoryCaches();
     }
 
     /**
@@ -194,7 +217,8 @@ class EmployeeObserver
      */
     public function restored(Employee $employee): void
     {
-        //
+        NotificationCenterService::forgetPensionCountCache();
+        EmployeeTable::forgetDirectoryCaches();
     }
 
     /**
@@ -202,6 +226,7 @@ class EmployeeObserver
      */
     public function forceDeleted(Employee $employee): void
     {
-        //
+        NotificationCenterService::forgetPensionCountCache();
+        EmployeeTable::forgetDirectoryCaches();
     }
 }

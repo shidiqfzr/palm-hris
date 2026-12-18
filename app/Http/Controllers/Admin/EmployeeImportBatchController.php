@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Exceptions\ImportAbortedException;
+use App\Exports\ImportSkippedRowsExport;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeImportLog;
+use App\Models\MasterAuditLog;
 use App\Services\EmployeeImportGovernanceService;
 use App\Services\EmployeeImportService;
+use App\Services\Import\ImportAuditRecorder;
 use App\Services\Import\ImportSessionStore;
 use App\Support\HrisPermission;
 use Illuminate\Http\RedirectResponse;
@@ -14,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Riwayat dan tata kelola impor data karyawan: persetujuan empat mata (maker-checker) dan pembatalan (undo).
@@ -82,8 +86,39 @@ class EmployeeImportBatchController extends Controller
             'skippedGroups' => EmployeeImportGovernanceService::groupSkippedRows($skipped),
             'skippedRows' => $skipped,
             'correctionExpiresAt' => ($log->committed_at ?? $log->created_at)->copy()->addHours(2),
-            'canDownloadFailed' => $log->token && app(ImportSessionStore::class)->hasFailedRows($log->token),
+            'canDownloadFailed' => $log->token && app(ImportSessionStore::class)->hasOwnedFailedRows($log->token, $request->user()),
         ]);
+    }
+
+    public function downloadSkippedRows(Request $request, EmployeeImportLog $log): StreamedResponse|RedirectResponse
+    {
+        Gate::authorize(HrisPermission::KARYAWAN_IMPORT);
+
+        $skipped = (array) ($log->metadata['summary']['errors'] ?? []);
+        if (empty($skipped)) {
+            return redirect()->route('admin.employees.import.batches.show', $log)
+                ->with('error', 'Tidak ada baris yang dilewati pada impor ini.');
+        }
+
+        app(ImportAuditRecorder::class)->downloaded(
+            'baris_dilewati_tanpa_pii',
+            (string) ($log->token ?? 'batch-'.$log->id),
+            $request->user(),
+            $request->ip(),
+            count($skipped),
+        );
+
+        MasterAuditLog::record(
+            $request->user(),
+            'employee.import_skipped_exported',
+            'employee_import',
+            $log->id,
+            "Impor Karyawan #{$log->id}",
+            null,
+            ['skipped_count' => count($skipped), 'file_name' => $log->file_name],
+        );
+
+        return (new ImportSkippedRowsExport($skipped, 'Karyawan', $log->id, (string) $log->file_name, $request->user()))->download();
     }
 
     public function approve(Request $request, EmployeeImportLog $log): RedirectResponse

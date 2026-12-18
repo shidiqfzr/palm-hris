@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Employee;
+use App\Models\EmployeeAssessment;
 use App\Models\EmployeeDeletionArchive;
 use App\Models\Evaluation;
 use App\Models\JobHistory;
@@ -11,6 +12,7 @@ use App\Models\Training;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Formasi\MasterFormasiService;
+use App\Support\HrisPermission;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -26,7 +28,7 @@ class EmployeeCrudTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     public function test_admin_can_create_employee_with_auto_retirement_and_initial_job_history(): void
@@ -54,7 +56,10 @@ class EmployeeCrudTest extends TestCase
             'job_grade' => 11,
             'person_grade' => 11,
             'status_karyawan' => 'Tetap (PKWTT)',
-            // tanggal_pensiun and tanggal_mbt are intentionally left empty!
+            'pendidikan_terakhir' => 'D4 / S1',
+            'sekolah' => 'Universitas Tanjungpura',
+            'jurusan' => 'Teknik Informatika',
+            // tanggal_pensiun intentionally left empty!
         ];
 
         $response = $this->actingAs($this->admin)->post(route('admin.employees.store'), $postData);
@@ -62,12 +67,13 @@ class EmployeeCrudTest extends TestCase
         $response->assertRedirect(route('admin.employees.index'));
         $response->assertSessionHas('success');
 
-        // 1. Verify Employee created with auto-calculated retirement dates & uppercase name
+        // 1. Verify Employee created with auto-calculated retirement date & uppercase name
         $employee = Employee::where('nik', $nik)->first();
         $this->assertNotNull($employee);
         $this->assertEquals('BUDI PRASETYO TESTING', $employee->nama);
+        $this->assertSame('Universitas Tanjungpura', $employee->sekolah);
+        $this->assertSame('Teknik Informatika', $employee->jurusan);
         $this->assertEquals('2044-06-01', $employee->tanggal_pensiun->toDateString()); // 1988 + 56 = 2044, startOfMonth of June
-        $this->assertEquals('2043-12-01', $employee->tanggal_mbt->toDateString());     // 6 months before pensiun
 
         // 2. Verify initial JobHistory was atomically created
         $history = JobHistory::where('employee_nik', $nik)->first();
@@ -118,7 +124,6 @@ class EmployeeCrudTest extends TestCase
             'golongan' => 'IIB/02',
             'tanggal_lahir' => '1990-03-10',
             'tanggal_pensiun' => '2046-04-01',
-            'tanggal_mbt' => '2045-04-01',
             'tanggal_dalam_jabatan' => '2020-01-01',
             'job_grade' => 4,
             'person_grade' => 4,
@@ -231,6 +236,8 @@ class EmployeeCrudTest extends TestCase
         $response->assertSee('name="agama"', false);
         $response->assertSee('name="susunan_keluarga"', false);
         $response->assertSee('name="pendidikan_terakhir"', false);
+        $response->assertSee('name="sekolah"', false);
+        $response->assertSee('name="jurusan"', false);
         $response->assertSee('Regional Office (Kantor Direksi Pontianak)');
     }
 
@@ -249,6 +256,8 @@ class EmployeeCrudTest extends TestCase
             'agama' => 'Islam',
             'susunan_keluarga' => 'K/2',
             'pendidikan_terakhir' => 'D4 / S1',
+            'sekolah' => 'Universitas Tanjungpura',
+            'jurusan' => 'Teknik Informatika',
         ]);
 
         $response = $this->actingAs($this->admin)->get(route('admin.employees.edit', $nik));
@@ -259,11 +268,13 @@ class EmployeeCrudTest extends TestCase
         $response->assertSee('name="unit_kerja"', false);
         $response->assertSee('Kebun Ngabang');
 
-        // Also test show view renders gender
+        // Also test show view renders gender and education details
         $showResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $nik));
         $showResponse->assertOk();
         $showResponse->assertSee('Jenis Kelamin');
         $showResponse->assertSee('Laki-laki (L)');
+        $showResponse->assertSee('Universitas Tanjungpura');
+        $showResponse->assertSee('Teknik Informatika');
 
         $employee->delete();
     }
@@ -396,6 +407,10 @@ class EmployeeCrudTest extends TestCase
         $this->assertStringContainsString('wajib diisi', $html);
         $this->assertStringContainsString("addEventListener('submit'", $html);
         $this->assertMatchesRegularExpression('/<input[^>]*id="rmLevelInput"[^>]*readonly/', $html);
+        $this->assertStringContainsString('for="bidangInput"', $html);
+        $this->assertMatchesRegularExpression('/<input[^>]*id="bidangInput"[^>]*readonly/', $html);
+        $this->assertStringContainsString('bidangLabels: initialData.bidangLabels', $html);
+        $this->assertStringContainsString('bupTahun: initialData.bupTahun', $html);
 
         // Jalur masuk hanya berisi jalur baku, tanpa pilihan di luar pedoman
         foreach (['value="CKP"', 'value="Talent Scouting"', 'value="RBB"', 'value="Reguler"'] as $option) {
@@ -407,6 +422,13 @@ class EmployeeCrudTest extends TestCase
 
         // Foto bersifat opsional tanpa label tambahan
         $this->assertStringNotContainsString('>Opsional<', $html);
+
+        // Semua dropdown formulir memakai custom listbox hijau perkebunan (tanpa popup OS biru)
+        $this->assertStringContainsString('data-form-select="agama"', $html);
+        $this->assertStringContainsString('data-form-select="status_karyawan"', $html);
+        $this->assertStringContainsString('data-form-select="jabatan"', $html);
+        $this->assertStringContainsString('role="listbox"', $html);
+        $this->assertStringContainsString('bg-primary-50 text-primary-800', $html);
     }
 
     public function test_check_nik_reports_availability_without_exposing_personal_data(): void
@@ -530,6 +552,43 @@ class EmployeeCrudTest extends TestCase
         $posKarpel->delete();
     }
 
+    public function test_api_classify_position_returns_formasi_bidang_and_rm_band(): void
+    {
+        $unit = Unit::create([
+            'nama' => 'Kebun Classify Test',
+            'kode' => 'KCT',
+            'wilayah' => 'Kalimantan Barat',
+            'is_active' => true,
+        ]);
+
+        $position = Position::create([
+            'nama' => 'Asisten Tanaman Classify',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'bidang' => 'TAN',
+            'is_active' => true,
+        ]);
+
+        $unit->positions()->attach($position->id, [
+            'kuota' => 1,
+            'bidang' => 'TAN',
+        ]);
+
+        $response = $this->actingAs($this->admin)->getJson(route('admin.api.classify-position', [
+            'jabatan' => 'Asisten Tanaman Classify',
+            'unit_kerja' => 'Kebun Classify Test',
+            'level' => 'Karpim',
+        ]));
+
+        $response->assertOk()
+            ->assertExactJson([
+                'bidang' => 'TAN',
+                'rm_band' => 'RM-3',
+                'bidang_from_formasi' => true,
+                'rm_from_formasi' => true,
+            ]);
+    }
+
     public function test_employee_creation_fails_if_position_invalid_for_unit(): void
     {
         // Setup a unit and a specific position
@@ -635,31 +694,23 @@ class EmployeeCrudTest extends TestCase
         $this->assertDatabaseHas('employees', ['nik' => $employee->nik]);
     }
 
-    public function test_employee_mbt_and_pension_lifecycle_helpers(): void
+    public function test_employee_pension_lifecycle_helpers(): void
     {
-        // Not yet approaching: MBT is still more than 6 months away (age 54.5)
+        // Not yet approaching: BUP is more than 6 months away (age 54.5)
         $farDate = Carbon::today()->subYears(54)->subMonths(6)->toDateString();
-        $this->assertFalse((new Employee(['tanggal_lahir' => $farDate]))->isApproachingMbt());
+        $this->assertFalse((new Employee(['tanggal_lahir' => $farDate]))->isApproachingPension());
 
-        // Approaching MBT: within 6 months of the MBT date (age 55 and 1 month)
-        $approachingDate = Carbon::today()->subYears(55)->subMonths(1)->toDateString();
+        // Approaching pension: within 6 months of BUP (age 55 years and 9 months)
+        $approachingDate = Carbon::today()->subYears(55)->subMonths(9)->toDateString();
         $empApproaching = new Employee(['tanggal_lahir' => $approachingDate]);
-        $this->assertTrue($empApproaching->isApproachingMbt());
-        $this->assertFalse($empApproaching->isMbtActive());
+        $this->assertTrue($empApproaching->isApproachingPension());
         $this->assertFalse($empApproaching->isPensionReached());
-        $this->assertNotNull($empApproaching->mbt_countdown);
-
-        // MBT Active: between the MBT date and the pension date (age 55 and 8 months)
-        $mbtDate = Carbon::today()->subYears(55)->subMonths(8)->toDateString();
-        $empMbt = new Employee(['tanggal_lahir' => $mbtDate]);
-        $this->assertFalse($empMbt->isApproachingMbt());
-        $this->assertTrue($empMbt->isMbtActive());
-        $this->assertFalse($empMbt->isPensionReached());
+        $this->assertNotNull($empApproaching->pension_countdown);
 
         // Pension Reached (age 56.5)
         $pensionDate = Carbon::today()->subYears(56)->subMonths(6)->toDateString();
         $empPension = new Employee(['tanggal_lahir' => $pensionDate]);
-        $this->assertFalse($empPension->isMbtActive());
+        $this->assertFalse($empPension->isApproachingPension());
         $this->assertTrue($empPension->isPensionReached());
     }
 
@@ -708,8 +759,9 @@ class EmployeeCrudTest extends TestCase
             ]);
             Evaluation::create([
                 'employee_nik' => $employee->nik,
+                'tahun' => 2000 + $i,
+                'sistem_kinerja' => 'SMKBK',
                 'bidang_tugas' => 'Bidang Evaluasi '.$i,
-                'tanggal_pelaksanaan_asesmen' => sprintf('2024-%02d-01', $i),
             ]);
             Training::create([
                 'judul' => 'Pelatihan Profil '.$i,
@@ -728,7 +780,9 @@ class EmployeeCrudTest extends TestCase
             ])->employees()->attach($employee->nik);
         }
 
-        $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
 
         $response->assertOk()
             ->assertSee('aria-label="Halaman pelatihan"', false)
@@ -741,9 +795,426 @@ class EmployeeCrudTest extends TestCase
             ->assertSee('id="per-page-evaluasi_page"', false)
             ->assertSee('id="per-page-riwayat_jabatan_page"', false);
 
-        // The three tables share one page, so their per-page select ids must not collide.
-        preg_match_all('/\sid="(per-page-[^"]+)"/', $response->getContent(), $matches);
+        // The four tables (job history, evaluations, assessments, trainings) share one page, so their per-page control ids must not collide.
+        preg_match_all('/\sid="(per-page-[^"-]+)"/', $response->getContent(), $matches);
         $this->assertSame(array_unique($matches[1]), $matches[1]);
-        $this->assertCount(3, $matches[1]);
+        $this->assertCount(4, $matches[1]);
+    }
+
+    public function test_profile_separates_penilaian_and_pelatihan_tabs_and_respects_permission_gate(): void
+    {
+        $employee = Employee::factory()->create();
+
+        Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 73.19,
+            'performance_rating' => 'Poor',
+            'bidang_tugas' => 'TAN',
+        ]);
+
+        EmployeeAssessment::create([
+            'employee_nik' => $employee->nik,
+            'tanggal_pelaksanaan' => '2025-05-01',
+            'expired_at' => '2028-05-01',
+            'skor' => 4.10,
+            'kategori_hasil' => 'Disarankan',
+        ]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
+
+        $response->assertOk()
+            ->assertSee('id="tab-penilaian"', false)
+            ->assertSee('id="panel-penilaian"', false)
+            ->assertSee('id="tab-pelatihan"', false)
+            ->assertSee('id="panel-pelatihan"', false)
+            ->assertDontSee('Pelatihan &amp; Kinerja', false)
+            ->assertDontSee('Pelatihan & Kinerja')
+            ->assertDontSee('&amp;amp;', false)
+            ->assertDontSee('&AMP;')
+            ->assertSee('Skor CLI &amp; 9-Box', false)
+            ->assertSee('73,19')
+            ->assertSee('text-danger-700', false)
+            ->assertSee('Evaluasi Kinerja &amp; 9-Box Tahunan', false);
+
+        // When penilaian.view permission is revoked, Penilaian tab and confidential data are omitted while Pelatihan remains visible.
+        Gate::define(HrisPermission::PENILAIAN_VIEW, fn () => false);
+
+        $restricted = $this->actingAs($this->admin)->get(route('admin.employees.show', $employee->nik));
+
+        $restricted->assertOk()
+            ->assertDontSee('id="tab-penilaian"', false)
+            ->assertDontSee('id="panel-penilaian"', false)
+            ->assertDontSee('73,19')
+            ->assertSee('id="tab-pelatihan"', false)
+            ->assertSee('id="panel-pelatihan"', false);
+    }
+
+    public function test_profile_shows_empty_evaluation_cta_and_personal_learning_summary(): void
+    {
+        $employee = Employee::factory()->create();
+        $other = Employee::factory()->create();
+
+        $training1 = Training::create([
+            'judul' => 'Pelatihan Agronomi',
+            'jenis' => 'Teknis Kelapa Sawit',
+            'metode' => 'Klasikal (Tatap Muka)',
+            'tanggal_mulai' => '2026-01-10',
+            'tanggal_akhir' => '2026-01-12', // 3 days * 8 jam = 24 JPL
+            'biaya_tiket_peserta' => 0,
+            'biaya_pelatihan' => 0,
+            'penyelenggara' => 'Pusat Riset',
+            'nomor_surat' => 'ST/01/2026',
+            'tanggal_surat' => '2026-01-02',
+            'keterangan' => '',
+            'bidang_pelatihan' => 'TAN',
+            'jam_belajar_per_hari' => 8,
+            'jumlah_man_hours' => 48, // 2 participants total
+        ]);
+        $training1->employees()->attach($employee->nik, ['sertifikat' => 'sertifikat/agronomi.pdf']);
+        $training1->employees()->attach($other->nik);
+
+        $training2 = Training::create([
+            'judul' => 'Pelatihan K3',
+            'jenis' => 'K3 & Sustainability',
+            'metode' => 'In-House Training',
+            'tanggal_mulai' => '2026-02-05',
+            'tanggal_akhir' => '2026-02-06', // 2 days * 6 jam = 12 JPL
+            'biaya_tiket_peserta' => 0,
+            'biaya_pelatihan' => 0,
+            'penyelenggara' => 'Internal',
+            'nomor_surat' => 'ST/02/2026',
+            'tanggal_surat' => '2026-02-01',
+            'keterangan' => '',
+            'bidang_pelatihan' => 'UMU',
+            'jam_belajar_per_hari' => 6,
+            'jumlah_man_hours' => 12,
+        ]);
+        $training2->employees()->attach($employee->nik);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
+
+        $response->assertOk()
+            ->assertSee('Tambah Evaluasi')
+            ->assertSee(route('admin.evaluations.create', $employee->nik), false)
+            ->assertSee('Belum ada riwayat evaluasi tahunan.')
+            ->assertSee('Total Jam Pembelajaran (JPL)')
+            ->assertSee('36') // 24 + 12 personal JPL (not 48 + 12 aggregate)
+            ->assertSee('Sertifikat Terunggah')
+            ->assertSee('50%')
+            ->assertSee('dari 2 pelatihan')
+            ->assertSee('Kelola Pelatihan');
+
+        $html = $response->getContent();
+        $pelatihanPanel = strstr($html, 'id="panel-pelatihan"');
+        $this->assertNotFalse($pelatihanPanel);
+        $this->assertStringNotContainsString('text-teal-700', $pelatihanPanel);
+        $this->assertStringNotContainsString('text-earth-700', $pelatihanPanel);
+        $this->assertStringNotContainsString('text-info-700', $pelatihanPanel);
+    }
+
+    public function test_penilaian_summary_falls_back_to_latest_calibrated_9box_and_surfaces_expired_assessment(): void
+    {
+        $employee = Employee::factory()->create([
+            'level' => Employee::LEVEL_KARPEL,
+            'rm_level' => 'RM-4',
+        ]);
+
+        // Newest year (2025) has APMS score only, CLI and 9-Box not calibrated yet.
+        Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 100.25,
+            'performance_rating' => 'Above Target',
+            'bidang_tugas' => 'UMU',
+        ]);
+
+        // Prior year (2024) carries the latest calibrated CLI & 9-Box.
+        Evaluation::create([
+            'employee_nik' => $employee->nik,
+            'tahun' => 2024,
+            'sistem_kinerja' => 'SMKBK',
+            'skor_smkbk_9box' => 101.56,
+            'performance_rating' => 'Outstanding',
+            'skor_cli_9box' => 88.34,
+            'kategori_9box' => 'Promotable 3',
+            'bidang_tugas' => 'UMU',
+        ]);
+
+        // Expired competency assessment.
+        EmployeeAssessment::create([
+            'employee_nik' => $employee->nik,
+            'tanggal_pelaksanaan' => '2023-05-15',
+            'expired_at' => '2026-05-15',
+            'skor' => 2.78,
+            'kategori_hasil' => 'Masih Dapat Disarankan',
+            'keterangan_kompetensi' => '14 Kompetensi',
+        ]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
+
+        $response->assertOk()
+            ->assertDontSee('&amp;amp;', false)
+            ->assertSee('Skor APMS (2025)')
+            ->assertSee('100,25')
+            ->assertSee('Above Target')
+            ->assertSee('Skor CLI &amp; 9-Box (2024)', false)
+            ->assertSee('88,34')
+            ->assertSee('Promotable 3')
+            ->assertSee('Periode 2025 belum dikategorikan')
+            ->assertSee('Asesmen Kompetensi')
+            ->assertSee('2,78')
+            ->assertSee('Kedaluwarsa')
+            ->assertSee('15 Mei 2026')
+            ->assertSee('border-danger-200/80', false);
+    }
+
+    public function test_profile_hero_follows_ssot_hierarchy_and_exception_driven_status(): void
+    {
+        $employee = Employee::factory()->create([
+            'nama' => 'ADHITYA YUDA ANGGARA',
+            'jabatan' => 'Asisten Personalia & Manajemen Kinerja',
+            'unit_kerja' => 'Bagian Sumber Daya Manusia',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'golongan' => 'IIIC/04',
+            'jalur_masuk' => 'Reguler',
+            'tmt_bekerja' => '2012-06-01',
+            'tanggal_berakhir_sanksi' => now()->addMonths(3)->toDateString(),
+        ]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $employee->nik));
+
+        $response->assertOk()
+            // Avatar 80px rounded-full without unconditional "Karyawan Aktif" dot.
+            ->assertSee('w-20 h-20 rounded-full', false)
+            ->assertDontSee('title="Karyawan Aktif"', false)
+            // Tier 2 RM Band chip + Tier 1 active sanction exception, no "Jalur: Reguler" or warning golongan soup.
+            ->assertSee('RM-3')
+            ->assertSee('Masa Sanksi')
+            ->assertDontSee('Jalur: Reguler')
+            ->assertDontSee('bg-warning-50 text-warning-800 border border-warning-200">Gol.', false)
+            // Tier 4 neutral Bidang micro-chip + neutral Golongan + Indonesian TMT date.
+            ->assertSee('UMU')
+            ->assertSee('Gol. IIIC/04')
+            ->assertSee('TMT 01 Jun 2012')
+            // Hero overflow menu ("Aksi Profil") with Edit & Berhentikan + primary Ajukan Mutasi.
+            ->assertSee('Aksi Profil')
+            ->assertSee('Edit Profil')
+            ->assertSee('Berhentikan Karyawan')
+            ->assertSee('Ajukan Mutasi')
+            // Tab Penilaian creation buttons use soft variant with sm size.
+            ->assertSee('bg-primary-50 hover:bg-primary-100', false);
+    }
+
+    public function test_profile_tabs_biodata_kepegawaian_and_pelatihan_follow_ssot_standards(): void
+    {
+        Carbon::setTestNow('2026-12-01');
+
+        try {
+            // Active employee far from BUP: birth 1985-05-15 -> BUP 2041-05-01 (computed even if stored date is null).
+            $activeEmployee = Employee::factory()->create([
+                'jabatan' => 'Asisten Personalia & Manajemen Kinerja',
+                'unit_kerja' => 'Bagian Sumber Daya Manusia',
+                'level' => 'Karpim',
+                'rm_level' => 'RM-3',
+                'status_karyawan' => 'Tetap (PKWTT)',
+                'status_penugasan' => 'Definitif',
+                'jalur_masuk' => 'Reguler',
+                'golongan' => 'IIIC/04',
+                'job_grade' => '13',
+                'person_grade' => '13',
+                'tanggal_lahir' => '1985-05-15',
+                'tmt_bekerja' => '2012-06-01',
+                'tmt_unit_kerja' => '2024-06-01',
+                'tanggal_pensiun' => null,
+            ]);
+
+            $response = $this->actingAs($this->admin)->get(route('admin.employees.show', $activeEmployee->nik));
+
+            $response->assertOk()
+                // Tab 1: Indonesian birth date + tabular-nums + UU PDP confidentiality footer.
+                ->assertSee('15 Mei 1985')
+                ->assertSee('Data identitas kependudukan dan susunan keluarga (PTKP) bersifat rahasia sesuai pedoman perlindungan data kepegawaian.')
+                // Tab 2: Bidang Fungsional, RM Band chip, employment/assignment status, neutral recruitment channel (no text-teal-800).
+                ->assertSee('UMU (Umum &amp; SDM)', false)
+                ->assertSee('RM-3')
+                ->assertSee('Tetap (PKWTT)')
+                ->assertSee('Definitif')
+                ->assertDontSee('text-teal-800', false)
+                ->assertDontSee('fa-route', false)
+                // Tab 2: monospaced grade/golongan & effective computed BUP date (1st of birth month + 56y) with neutral color when far in future.
+                ->assertSee('font-mono tabular-nums">IIIC/04', false)
+                ->assertSee('01 Mei 2041')
+                ->assertDontSee('text-warning-700 tabular-nums', false)
+                // Tab 2: Tenure badges (Masa Kerja & Masa Dinas Unit).
+                ->assertSee('14 th 6 bln')
+                ->assertSee('2 th 6 bln')
+                // Tab 3: Unified p-6 sm:p-8 section card shell & shared callout for Jabatan Definitif Saat Ini.
+                ->assertSee('Jabatan Definitif Saat Ini')
+                // Tab 5: No redundant fa-certificate pill header while summary strip remains intact.
+                ->assertDontSee('fa-certificate', false)
+                ->assertSee('Total Jam Pembelajaran (JPL)');
+
+            // Verify unified tab bar count pills (no info/surface-200 badge soup) and unified Tab 3 card padding.
+            $html = $response->getContent();
+            $tabListStart = strpos($html, 'role="tablist"');
+            $tabListEnd = strpos($html, '<!-- TAB 1: BIODATA PRIBADI -->');
+            $this->assertNotFalse($tabListStart);
+            $this->assertNotFalse($tabListEnd);
+            $tabListHtml = substr($html, $tabListStart, $tabListEnd - $tabListStart);
+            $this->assertStringNotContainsString('bg-info-100', $tabListHtml);
+            $this->assertStringNotContainsString('bg-surface-200', $tabListHtml);
+
+            $riwayatStart = strpos($html, 'id="panel-riwayat"');
+            $riwayatEnd = strpos($html, '<!-- TAB 4: PENILAIAN');
+            $this->assertNotFalse($riwayatStart);
+            $this->assertNotFalse($riwayatEnd);
+            $riwayatHtml = substr($html, $riwayatStart, $riwayatEnd - $riwayatStart);
+            $this->assertStringContainsString('p-6 sm:p-8 space-y-5', $riwayatHtml);
+            $this->assertStringContainsString('role="status"', $riwayatHtml);
+
+            // Verify fallback computation when stored tanggal_pensiun is NULL in DB.
+            Employee::where('nik', $activeEmployee->nik)->update(['tanggal_pensiun' => null]);
+            $this->actingAs($this->admin)->get(route('admin.employees.show', $activeEmployee->nik))
+                ->assertOk()
+                ->assertSee('01 Mei 2041');
+
+            // Approaching pension + sanction + separation archive edge cases.
+            $separatedEmployee = Employee::factory()->create([
+                'jabatan' => 'Staf Sumber Daya Manusia',
+                'unit_kerja' => 'Bagian Sumber Daya Manusia',
+                'level' => 'Karpel',
+                'rm_level' => 'RM-5',
+                'status_karyawan' => 'Kontrak (PKWT)',
+                'tanggal_berakhir_kontrak' => '2027-03-31',
+                'tanggal_lahir' => '1971-04-15',
+                'tanggal_pensiun' => '2027-04-15',
+                'tanggal_berakhir_sanksi' => '2026-12-31',
+            ]);
+
+            $pensionWarningResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $separatedEmployee->nik));
+            $pensionWarningResponse->assertOk()
+                ->assertSee('text-warning-700 tabular-nums', false)
+                ->assertSee('Menjelang Pensiun')
+                ->assertSee('Kontrak s.d. 31 Mar 2027')
+                ->assertSee('Masa Sanksi Indisipliner')
+                ->assertSee('Masa Sanksi');
+
+            $separatedEmployee->update([
+                'tanggal_berhenti' => '2026-11-30',
+                'alasan_berhenti' => 'Pensiun Dini',
+                'nomor_sk_berhenti' => 'SK-99/SDM/2026',
+                'tanggal_sk_berhenti' => '2026-11-25',
+            ]);
+
+            $archiveResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $separatedEmployee->nik));
+            $archiveResponse->assertOk()
+                ->assertSee('Catatan Sanksi &amp; Pemberhentian', false)
+                ->assertSee('Pensiun Dini')
+                ->assertSee('30 November 2026')
+                ->assertSee('SK-99/SDM/2026')
+                ->assertSee('Tgl. SK 25 Nov 2026')
+                // Separated employees no longer trigger active Menjelang Pensiun/BUP exception badges.
+                ->assertDontSee('Menjelang Pensiun');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_pelatihan_tab_displays_karpim_pldp_compliance_status(): void
+    {
+        $karpim = Employee::factory()->create([
+            'jabatan' => 'Kepala Sub Bagian Pajak & Asuransi',
+            'unit_kerja' => 'Bagian Akuntansi & Keuangan',
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-2',
+        ]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $pendingResponse = $this->actingAs($maker)->get(route('admin.employees.show', $karpim->nik));
+        $pendingResponse->assertOk()
+            ->assertSee('Kepatuhan Kepemimpinan (PLDP II)')
+            ->assertSee('Belum tercatat PLDP II pada riwayat pelatihan untuk jenjang jabatan RM-2.');
+
+        $pldpTraining = Training::create([
+            'judul' => 'Plantation Leadership Development Program II',
+            'jenis' => 'Kepemimpinan',
+            'metode' => 'Klasikal (Tatap Muka)',
+            'klasifikasi_sertifikasi' => 'PLDP 2',
+            'tanggal_mulai' => '2025-07-01',
+            'tanggal_akhir' => '2025-07-05',
+            'biaya_tiket_peserta' => 0,
+            'biaya_pelatihan' => 0,
+            'penyelenggara' => 'LPP Agro Nusantara',
+            'nomor_surat' => 'ST/PLDP/2025',
+            'tanggal_surat' => '2025-06-20',
+            'keterangan' => '',
+            'bidang_pelatihan' => 'UMU',
+            'jam_belajar_per_hari' => 8,
+            'jumlah_man_hours' => 40,
+        ]);
+        $pldpTraining->employees()->attach($karpim->nik);
+
+        $compliantResponse = $this->actingAs($maker)->get(route('admin.employees.show', $karpim->nik));
+        $compliantResponse->assertOk()
+            ->assertSee('Kepatuhan Kepemimpinan (PLDP II)')
+            ->assertSee('Telah memenuhi PLDP II (2025) untuk jenjang jabatan RM-2.');
+    }
+
+    public function test_penilaian_tab_caps_danger_kpi_cards_to_at_most_one_per_row(): void
+    {
+        $karpim = Employee::factory()->create([
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-2',
+        ]);
+
+        Evaluation::create([
+            'employee_nik' => $karpim->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 55.00,
+            'performance_rating' => 'Poor',
+            'skor_cli_9box' => 58.00,
+            'kategori_9box' => 'Unfit',
+            'bidang_tugas' => 'KEU',
+        ]);
+
+        EmployeeAssessment::create([
+            'employee_nik' => $karpim->nik,
+            'tanggal_pelaksanaan' => '2022-04-01',
+            'expired_at' => '2025-04-01',
+            'skor' => 2.10,
+            'kategori_hasil' => 'Belum Disarankan',
+        ]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $karpim->nik));
+        $response->assertOk()
+            ->assertSee('Poor')
+            ->assertSee('Unfit')
+            ->assertSee('Kedaluwarsa');
+
+        $html = $response->getContent();
+        $start = strpos($html, 'aria-label="Ringkasan penilaian karyawan"');
+        $end = strpos($html, 'Evaluasi Kinerja &amp; 9-Box Tahunan');
+        $this->assertNotFalse($start);
+        $this->assertNotFalse($end);
+
+        $kpiGroupHtml = substr($html, $start, $end - $start);
+        $this->assertSame(1, substr_count($kpiGroupHtml, 'tracking-wide truncate leading-tight text-danger-700'));
+        $this->assertSame(2, substr_count($kpiGroupHtml, 'tracking-wide truncate leading-tight text-warning-700'));
     }
 }

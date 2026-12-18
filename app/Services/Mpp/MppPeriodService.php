@@ -10,9 +10,11 @@ use App\Models\MppPeriodMember;
 use App\Models\User;
 use App\Services\Formasi\FormasiCatalog;
 use App\Services\ManPowerPlanningService;
+use App\Support\HrisPermission;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Satu-satunya jalur tulis periode bulanan MPP: rekam draf, tutup, dan buka kembali. Setiap perubahan
@@ -65,6 +67,10 @@ class MppPeriodService
      */
     public function capture(int $year, int $month, ?User $user): MppPeriod
     {
+        if ($user !== null) {
+            Gate::forUser($user)->authorize(HrisPermission::MPP_MANAGE);
+        }
+
         $this->assertClosable($year, $month);
 
         // Instans baru: ManPowerPlanningService menyimpan pembacaan karyawan selama hidupnya, sedangkan
@@ -148,6 +154,8 @@ class MppPeriodService
      */
     public function close(int $year, int $month, ?string $note, User $user, ?string $expectedCapturedAt = null): MppPeriod
     {
+        Gate::forUser($user)->authorize(HrisPermission::MPP_APPROVE);
+
         $this->assertClosable($year, $month);
 
         $note = trim((string) $note);
@@ -186,6 +194,8 @@ class MppPeriodService
      */
     public function reopen(int $year, int $month, ?string $reason, User $user): MppPeriod
     {
+        Gate::forUser($user)->authorize(HrisPermission::MPP_APPROVE);
+
         $this->assertWithinPlanningYears($year);
 
         $reason = trim((string) $reason);
@@ -244,8 +254,7 @@ class MppPeriodService
                 'unit_kerja' => $member->unit_kerja,
                 'golongan' => $member->golongan ?? $emp?->golongan ?? '—',
                 'tanggal_penempatan' => $this->planning->dateLabel($member->tanggal_penempatan),
-                'tanggal_mbt' => $this->planning->dateLabel($member->tanggal_mbt),
-                'tanggal_pensiun' => $emp ? $this->planning->dateLabel($emp->effective_tanggal_pensiun) : '—',
+                'tanggal_pensiun' => $this->planning->dateLabel($member->tanggal_pensiun ?? $emp?->effective_tanggal_pensiun),
                 'status_karyawan' => $emp ? ($emp->status_karyawan ?? 'Aktif') : '—',
             ];
         })->all();
@@ -262,8 +271,9 @@ class MppPeriodService
 
     private function assertWithinPlanningYears(int $year): void
     {
-        if ($year < ManPowerPlanningService::PLANNING_YEAR_MIN || $year > ManPowerPlanningService::PLANNING_YEAR_MAX) {
-            throw new MppPeriodRuleViolationException('Tahun perencanaan harus antara '.ManPowerPlanningService::PLANNING_YEAR_MIN.' dan '.ManPowerPlanningService::PLANNING_YEAR_MAX.'.');
+        $maxYear = ManPowerPlanningService::maxPlanningYear();
+        if ($year < ManPowerPlanningService::PLANNING_YEAR_MIN || $year > $maxYear) {
+            throw new MppPeriodRuleViolationException('Tahun perencanaan harus antara '.ManPowerPlanningService::PLANNING_YEAR_MIN.' dan '.$maxYear.'.');
         }
     }
 

@@ -28,7 +28,7 @@ class PoolPositionsTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->kalbar = Unit::create(['nama' => 'Group Manager Kalbar', 'kode' => 'Group', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)', 'is_active' => true, 'urutan' => 1]);
     }
 
@@ -276,9 +276,17 @@ class PoolPositionsTest extends TestCase
 
     public function test_unknown_view_and_oversized_search_are_discarded(): void
     {
+        $advisor = $this->pool('Advisor RM-2');
+        $this->open($advisor);
+
+        $this->screen()
+            ->set('search', 'Advisor ')
+            ->assertSet('search', 'Advisor ')
+            ->assertSee('Advisor RM-2');
+
         $this->screen()
             ->set('view', 'grid')->assertSet('view', 'jabatan')
-            ->set('search', '  '.str_repeat('a', 150).'  ')->assertSet('search', str_repeat('a', 100));
+            ->set('search', str_repeat('a', 150))->assertSet('search', str_repeat('a', 100));
     }
 
     public function test_the_screen_uses_business_wording_only(): void
@@ -296,5 +304,134 @@ class PoolPositionsTest extends TestCase
             $this->assertStringNotContainsString('domain.md', $html);
             $this->assertStringNotContainsString('pegawai', $html);
         }
+    }
+
+    public function test_open_dialog_only_lists_units_compatible_with_pool_position(): void
+    {
+        $bagian = Unit::create(['nama' => 'Bagian Keuangan', 'kode' => 'Bagian', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)', 'is_active' => true, 'urutan' => 2]);
+        $kebun = Unit::create(['nama' => 'Kebun Inti Gunung Meliau', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 3]);
+        $pks = Unit::create(['nama' => 'PKS Gunung Meliau', 'kode' => 'PKS', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 4]);
+
+        $maskep = $this->pool('Masinis Kepala Diperbantukan', true, 'RM-2');
+
+        $component = $this->screen()
+            ->call('startOpen', $maskep->id)
+            ->assertSet('openingPositionId', $maskep->id)
+            ->assertSee('Cakupan unit yang sesuai: Pabrik (PKS/PKR).');
+
+        $openableIds = $component->viewData('openableUnits')->pluck('id')->all();
+
+        $this->assertSame([$pks->id], $openableIds);
+        $this->assertNotContains($bagian->id, $openableIds);
+        $this->assertNotContains($kebun->id, $openableIds);
+    }
+
+    public function test_ckp_transitional_pool_position_can_be_created_and_opened_on_a_unit(): void
+    {
+        $this->screen()
+            ->call('openCreate')
+            ->set('newNama', 'Calon Karyawan Pimpinan (CKP)')
+            ->set('newJenis', 'ckp')
+            ->assertSet('newRm', 'RM-3')
+            ->call('saveCreate')
+            ->assertHasNoErrors()
+            ->assertSee('Calon Karyawan Pimpinan (CKP)')
+            ->assertSee('CKP (Transisi)');
+
+        $ckp = Position::where('nama', 'Calon Karyawan Pimpinan (CKP)')->firstOrFail();
+        $this->assertTrue($ckp->is_ckp);
+        $this->assertSame('Karpim', $ckp->level);
+        $this->assertSame('RM-3', $ckp->rm_level);
+
+        $this->screen()
+            ->call('startOpen', $ckp->id)
+            ->set('openUnitId', $this->kalbar->id)
+            ->call('saveOpen')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, DB::table('position_unit')->where('unit_id', $this->kalbar->id)->where('position_id', $ckp->id)->where('kuota', 0)->count());
+    }
+
+    public function test_daftar_jabatan_stays_compact_and_jumps_to_per_unit_with_derived_bidang(): void
+    {
+        $kebun = Unit::create(['nama' => 'Kebun Parindu', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 2]);
+        $pks = Unit::create(['nama' => 'PKS Gunung Meliau', 'kode' => 'PKS', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 3]);
+
+        $ckp = Position::create([
+            'nama' => 'Calon Karyawan Pimpinan (CKP)',
+            'bidang' => 'UMU',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'is_active' => true,
+            'is_overflow' => true,
+            'is_diperban' => false,
+            'is_ckp' => true,
+        ]);
+        $this->open($ckp, $kebun);
+        $this->open($ckp, $pks);
+
+        $this->screen()
+            ->assertSee('2 unit')
+            ->assertDontSee('Kebun Parindu')
+            ->assertSee('viewPositionUnits')
+            ->call('viewPositionUnits', $ckp->nama)
+            ->assertSet('view', PoolPositions::VIEW_UNIT)
+            ->assertSet('search', $ckp->nama)
+            ->assertSee('Kebun Parindu')
+            ->assertSee('PKS Gunung Meliau')
+            ->assertSee('TAN')
+            ->assertSee('TEK')
+            ->call('resetFilters')
+            ->assertSet('search', '');
+
+        $this->screen()
+            ->dispatch('open-pool-position-create')
+            ->assertSet('creating', true);
+    }
+
+    public function test_functional_ckp_positions_enforce_unit_type_compatibility(): void
+    {
+        $bagian = Unit::create(['nama' => 'Bagian Keuangan', 'kode' => 'Bagian', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)', 'is_active' => true, 'urutan' => 2]);
+        $kebun = Unit::create(['nama' => 'Kebun Inti Gunung Meliau', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 3]);
+        $pks = Unit::create(['nama' => 'PKS Gunung Meliau', 'kode' => 'PKS', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 4]);
+
+        $ckpAfdeling = Position::create([
+            'nama' => 'CKP Asisten Afdeling',
+            'bidang' => 'UMU',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'is_active' => true,
+            'is_overflow' => true,
+            'is_diperban' => false,
+            'is_ckp' => true,
+        ]);
+        $ckpPengolahan = Position::create([
+            'nama' => 'CKP Asisten Pengolahan',
+            'bidang' => 'UMU',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'is_active' => true,
+            'is_overflow' => true,
+            'is_diperban' => false,
+            'is_ckp' => true,
+        ]);
+
+        $afdelingOpenable = $this->screen()
+            ->call('startOpen', $ckpAfdeling->id)
+            ->assertSee('Cakupan unit yang sesuai: Kebun.')
+            ->viewData('openableUnits')
+            ->pluck('id')
+            ->all();
+        $this->assertContains($kebun->id, $afdelingOpenable);
+        $this->assertNotContains($pks->id, $afdelingOpenable);
+        $this->assertNotContains($bagian->id, $afdelingOpenable);
+
+        $pengolahanOpenable = $this->screen()
+            ->call('startOpen', $ckpPengolahan->id)
+            ->assertSee('Cakupan unit yang sesuai: Pabrik (PKS/PKR).')
+            ->viewData('openableUnits')
+            ->pluck('id')
+            ->all();
+        $this->assertSame([$pks->id], $pengolahanOpenable);
     }
 }

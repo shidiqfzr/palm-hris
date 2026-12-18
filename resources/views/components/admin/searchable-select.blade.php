@@ -77,14 +77,15 @@
         },
 
         get filteredOptions() {
-            if (!this.search || this.search.trim() === '') {
+            const tokens = String(this.search || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+            if (tokens.length === 0) {
                 return this.optionsList;
             }
-            let s = this.search.toLowerCase().trim();
-            return this.optionsList.filter(i =>
-                String(i.label).toLowerCase().includes(s) ||
-                String(i.value).toLowerCase().includes(s)
-            );
+            return this.optionsList.filter(i => {
+                const label = String(i.label).toLowerCase();
+                const value = String(i.value).toLowerCase();
+                return tokens.every(tok => label.includes(tok) || value.includes(tok));
+            });
         },
 
         selectOption(val) {

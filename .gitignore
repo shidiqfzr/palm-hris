@@ -34,3 +34,7 @@ yarn-error.log
 *.sql
 *.sql.gz
 *.dump
+
+# Local agent notes & debug logs
+/memory
+debug.log

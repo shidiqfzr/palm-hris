@@ -3,7 +3,7 @@
     <x-admin.flash />
 
     <x-admin.approval-policy-notice :active="true">
-        <x-slot:enabled>Riwayat hasil rekonstruksi baru tersimpan setelah disetujui admin lain, dan pengajuan yang tidak diputuskan dalam {{ $approvalTtlDays }} hari kedaluwarsa otomatis.</x-slot:enabled>
+        <x-slot:enabled>Riwayat hasil rekonstruksi baru tersimpan setelah disetujui Kepala Bagian SDM, dan pengajuan yang tidak diputuskan dalam {{ $approvalTtlDays }} hari kedaluwarsa otomatis.</x-slot:enabled>
         Riwayat yang sudah tersimpan dapat dibatalkan dalam {{ $undoWindowDays }} hari, selama riwayatnya belum berubah.
     </x-admin.approval-policy-notice>
 

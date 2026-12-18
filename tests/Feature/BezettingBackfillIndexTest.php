@@ -21,7 +21,7 @@ class BezettingBackfillIndexTest extends TestCase
 
     public function test_the_page_lists_runs_in_business_wording_without_internal_terms(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->bezettingScenario();
         $this->stagedBezettingRun($admin);
 
@@ -36,7 +36,7 @@ class BezettingBackfillIndexTest extends TestCase
 
     public function test_the_page_teaches_how_many_files_to_upload_and_the_whole_workflow(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
 
         $this->actingAs($admin)->get(route('admin.employees.bezetting.index'))
             ->assertOk()
@@ -45,7 +45,7 @@ class BezettingBackfillIndexTest extends TestCase
             ->assertSee('Bulan berurutan')
             ->assertSee('Mulai dari yang terbaru')
             ->assertSee('Alur kerja Rekonstruksi Riwayat Karir')
-            ->assertSee('Persetujuan admin lain')
+            ->assertSee('Persetujuan Kepala Bagian SDM')
             ->assertSee('bukan SK mutasi')
             ->assertDontSee('DOMAIN.md')
             ->assertDontSee('SSOT');
@@ -53,7 +53,7 @@ class BezettingBackfillIndexTest extends TestCase
 
     public function test_uploading_workbooks_stages_a_run_and_opens_it(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->bezettingScenario();
 
         Livewire::actingAs($admin)->test(BezettingBackfillIndex::class)
@@ -74,7 +74,7 @@ class BezettingBackfillIndexTest extends TestCase
     {
         // Real Bezetting files are binary .xls (OLE container). Livewire detects their type from the first bytes as
         // application/x-ole-storage, which the plain "mimes:xls" rule rejected.
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->bezettingScenario();
 
         // In tests Livewire uses the fake's declared type instead of reading the file, so declare what it detects in production.
@@ -90,7 +90,7 @@ class BezettingBackfillIndexTest extends TestCase
 
     public function test_a_word_document_renamed_to_xls_is_refused_by_the_content_check(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
 
         Livewire::actingAs($admin)->test(BezettingBackfillIndex::class)
             ->set('files', [UploadedFile::fake()->createWithContent('Bez Januari 2025.xls', 'bukan lembar kerja')])
@@ -102,7 +102,7 @@ class BezettingBackfillIndexTest extends TestCase
 
     public function test_a_file_that_is_not_excel_or_a_duplicate_period_is_refused_with_a_safe_message(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
 
         Livewire::actingAs($admin)->test(BezettingBackfillIndex::class)
             ->set('files', [UploadedFile::fake()->create('Bez Januari 2025.pdf', 10, 'application/pdf')])
@@ -124,7 +124,7 @@ class BezettingBackfillIndexTest extends TestCase
 
     public function test_uploading_more_than_12_files_is_rejected_and_upload_guidance_is_visible(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kasubbag_sdm']);
 
         $this->assertSame(12, config('hris.bezetting.max_files'));
 

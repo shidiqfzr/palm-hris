@@ -5,9 +5,13 @@ namespace App\Livewire\Admin;
 use App\Exceptions\MutasiIntegrityException;
 use App\Exceptions\MutasiRuleViolationException;
 use App\Livewire\Forms\MutasiForm;
+use App\Models\Employee;
 use App\Models\JobHistory;
+use App\Models\MutasiChainProposal;
 use App\Services\Data\MutasiRequest;
+use App\Services\Mutasi\ChainProposalService;
 use App\Services\Mutasi\DispensasiBasis;
+use App\Services\Mutasi\MutasiGovernanceGuard;
 use App\Services\Mutasi\TalentProfileBuilder;
 use App\Services\MutasiService;
 use App\Support\HrisPermission;
@@ -16,6 +20,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -24,6 +29,24 @@ class MutasiProcess extends Component
     use WithFileUploads;
 
     public MutasiForm $form;
+
+    // ── Usulan (saved draft / four-eyes approval) ──────────────────────────
+    #[Locked]
+    public ?int $proposalId = null;
+
+    #[Locked]
+    public string $prefillUnit = '';
+
+    #[Locked]
+    public string $prefillJabatan = '';
+
+    public bool $targetManuallyChanged = false;
+
+    public bool $showRejectModal = false;
+
+    public string $rejectReason = '';
+
+    public string $notice = '';
 
     // ── Review Summary Modal (DESIGN.md) ──────────────────────────────────
     public bool $showSummaryModal = false;
@@ -54,23 +77,110 @@ class MutasiProcess extends Component
     public bool $showTalentDrawer = false;
 
     /**
-     * A single mutation takes effect at once and shows personal data, so it needs the permission to issue an SK
-     * (mutasi.approve), not just to prepare one. Checked on every request, because route middleware is not
-     * re-applied to Livewire update requests.
+     * Changes placements and shows personal data: check the permission on every request, because route
+     * middleware is not re-applied to Livewire update requests. Preparers draft and submit proposals;
+     * approvers review and decide them (SECURITY.md §3, config('hris.permissions')).
      */
     public function boot(): void
     {
-        abort_unless(Gate::allows(HrisPermission::MUTASI_APPROVE), 403, 'Unauthorized.');
+        abort_unless(
+            Gate::any([HrisPermission::MUTASI_PREPARE, HrisPermission::MUTASI_APPROVE]),
+            403,
+            'Unauthorized.'
+        );
     }
 
-    public function mount(?string $jabatan = null, ?string $unit = null, ?string $nik = null): void
+    /** Can start/edit a single mutation directly (makers always; approvers when four-eyes approval is off). */
+    private function canCompose(): bool
     {
+        return Gate::allows(HrisPermission::MUTASI_PREPARE)
+            || (! ChainProposalService::requiresApproval() && Gate::allows(HrisPermission::MUTASI_APPROVE));
+    }
+
+    /** Its maker sees a proposal; so does every approver, once it has been submitted. */
+    private function canView(MutasiChainProposal $proposal): bool
+    {
+        $user = auth()->user();
+
+        return (int) $proposal->created_by === (int) $user->id
+            || ($proposal->submitted_at !== null && $user->can(HrisPermission::MUTASI_APPROVE));
+    }
+
+    #[Computed]
+    public function proposal(): ?MutasiChainProposal
+    {
+        return $this->proposalId ? MutasiChainProposal::with('events')->find($this->proposalId) : null;
+    }
+
+    /**
+     * Inputs are locked when the user may not prepare, or when a loaded proposal is not an editable draft
+     * of this user (pending, executed, expired, or someone else's).
+     */
+    #[Computed]
+    public function isLocked(): bool
+    {
+        if (! $this->canCompose()) {
+            return true;
+        }
+
+        $proposal = $this->proposal;
+
+        return $proposal !== null
+            && (! $proposal->isEditable() || (int) $proposal->created_by !== (int) auth()->id());
+    }
+
+    /**
+     * What the primary action does: 'approve' (checker decides a pending proposal), 'submit' (maker submits
+     * for four-eyes approval), 'execute' (policy off and user holds mutasi.approve), or 'none'.
+     */
+    #[Computed]
+    public function reviewMode(): string
+    {
+        $proposal = $this->proposal;
+        if ($proposal?->isPending()) {
+            return ChainProposalService::canDecide($proposal, auth()->user()) ? 'approve' : 'none';
+        }
+        if ($this->isLocked) {
+            return 'none';
+        }
+        if (ChainProposalService::requiresApproval() || ! Gate::allows(HrisPermission::MUTASI_APPROVE)) {
+            return 'submit';
+        }
+
+        return Gate::allows(HrisPermission::MUTASI_APPROVE) ? 'execute' : 'none';
+    }
+
+    /** Refuse any change to form inputs while the proposal is locked. */
+    public function updating(string $property): void
+    {
+        if (str_starts_with($property, 'form.')) {
+            $this->assertUnlocked();
+        }
+    }
+
+    private function assertUnlocked(): void
+    {
+        unset($this->isLocked, $this->proposal);
+        abort_if($this->isLocked, 403, 'Usulan ini terkunci dan tidak dapat diubah.');
+    }
+
+    public function mount(?string $jabatan = null, ?string $unit = null, ?string $nik = null, ?int $usulan = null): void
+    {
+        if ($usulan) {
+            $proposal = MutasiChainProposal::where('type', MutasiChainProposal::TYPE_SINGLE)->find($usulan);
+            abort_unless($proposal && $this->canView($proposal), 404);
+            $this->proposalId = $proposal->id;
+            $this->loadProposalState($proposal);
+
+            return;
+        }
+
+        abort_unless($this->canCompose(), 403, 'Unauthorized.');
+
         $this->form->initDefaults();
 
-        if ($nik) {
-            $this->form->employeeNik = $nik;
-            $this->updatedEmployeeNik($nik); // Trigger the employee info load
-        }
+        $this->prefillUnit = (string) ($unit ?? '');
+        $this->prefillJabatan = (string) ($jabatan ?? '');
 
         // Deep-link pre-fill from vacancy monitoring page
         if ($jabatan) {
@@ -78,6 +188,11 @@ class MutasiProcess extends Component
         }
         if ($unit) {
             $this->form->targetUnitKerja = $unit;
+        }
+
+        if ($nik) {
+            $this->form->employeeNik = $nik;
+            $this->updatedEmployeeNik($nik); // Trigger the employee info load
         }
 
         if ($jabatan && $unit) {
@@ -102,6 +217,8 @@ class MutasiProcess extends Component
 
     public function updatedJenisMutasi(): void
     {
+        $this->targetManuallyChanged = true;
+
         if (in_array($this->form->jenisMutasi, ['SANKSI_INDISIPLINER', 'PENUGASAN_KHUSUS'])) {
             $this->form->statusJabatan = 'Definitif';
             $this->form->tmtAkhirEstimasi = '';
@@ -124,6 +241,32 @@ class MutasiProcess extends Component
     {
         $nik = $value ?? $this->form->employeeNik;
         $this->employeeDetails = $this->resolveEmployee($nik);
+        $hasActivePrefill = $this->hasActivePrefill();
+
+        if ($hasActivePrefill) {
+            $this->form->targetUnitKerja = $this->prefillUnit;
+            $this->form->targetJabatan = $this->prefillJabatan;
+            $this->resetErrorBag();
+            $this->form->swapConfirmed = false;
+            $this->showSummaryModal = false;
+
+            if ($this->employeeDetails) {
+                $this->form->newGolongan = $this->employeeDetails['golongan'] ?? '';
+                $this->form->newJobGrade = (string) ($this->employeeDetails['job_grade'] ?? '');
+                $this->form->jenisMutasi = $this->service()->inferMutasiType(
+                    (string) ($this->employeeDetails['rm_level'] ?? ''),
+                    (string) ($this->employeeDetails['unit_kerja'] ?? ''),
+                    $this->prefillJabatan,
+                    $this->prefillUnit
+                );
+                $this->runAnalysis();
+            } else {
+                $this->clearAnalysisState();
+            }
+
+            return;
+        }
+
         if ($this->employeeDetails) {
             $this->form->newGolongan = $this->employeeDetails['golongan'] ?? '';
             $this->form->newJobGrade = (string) ($this->employeeDetails['job_grade'] ?? '');
@@ -145,20 +288,50 @@ class MutasiProcess extends Component
     {
         $this->form->resetEmployee();
         $this->employeeDetails = null;
+        if ($this->hasActivePrefill()) {
+            $this->clearAnalysisState();
+
+            return;
+        }
         $this->resetTarget();
     }
 
     public function updatedTargetJabatan(): void
     {
+        $this->targetManuallyChanged = true;
         $this->resetErrorBag(); // a new formasi invalidates errors raised for the previous one
+        $this->form->swapConfirmed = false;
+        $this->runAnalysis();
+    }
+
+    public function updatedStatusJabatan(): void
+    {
+        $this->resetErrorBag();
         $this->form->swapConfirmed = false;
         $this->runAnalysis();
     }
 
     public function updatedTargetUnitKerja(): void
     {
+        $this->targetManuallyChanged = true;
         $this->resetTarget(resetUnit: false);
         $this->runTenureAnalysis();
+    }
+
+    private function hasActivePrefill(): bool
+    {
+        return $this->prefillUnit !== '' && $this->prefillJabatan !== '' && ! $this->targetManuallyChanged;
+    }
+
+    private function clearAnalysisState(): void
+    {
+        $this->tenureAnalysis = null;
+        $this->targetAnalysis = null;
+        $this->promotionAnalysis = null;
+        $this->occupantTenureAnalysis = null;
+        $this->isSwapAllowed = true;
+        $this->swapIncompatibilityMessage = null;
+        $this->showSummaryModal = false;
     }
 
     private function resetTarget(bool $resetUnit = true): void
@@ -189,6 +362,13 @@ class MutasiProcess extends Component
         $this->runTenureAnalysis();
         $this->runPromotionAnalysis();
 
+        if ($this->isSelfMutation) {
+            $this->addError('employeeNik', MutasiGovernanceGuard::SELF_MUTATION_MESSAGE);
+            $this->addError('form.employeeNik', MutasiGovernanceGuard::SELF_MUTATION_MESSAGE);
+
+            throw ValidationException::withMessages(['employeeNik' => [MutasiGovernanceGuard::SELF_MUTATION_MESSAGE]]);
+        }
+
         try {
             return $this->form->validateForm(
                 promotionAnalysis: $this->promotionAnalysis,
@@ -211,6 +391,13 @@ class MutasiProcess extends Component
         }
     }
 
+    /** True when the logged-in HR operator is attempting to mutate themselves (conflict of interest). */
+    #[Computed]
+    public function isSelfMutation(): bool
+    {
+        return MutasiGovernanceGuard::isSelfMutation($this->form->employeeNik, auth()->user());
+    }
+
     /**
      * Why this placement cannot proceed as a single SK, or null when it can.
      * Drives the disabled state of the SK section and primary action; the real guard stays in MutasiForm::validateForm().
@@ -219,6 +406,7 @@ class MutasiProcess extends Component
     public function blockingReason(): ?string
     {
         return match (true) {
+            $this->isSelfMutation => MutasiGovernanceGuard::SELF_MUTATION_MESSAGE,
             (bool) ($this->employeeDetails['is_retired'] ?? false) => 'Karyawan telah melewati batas usia pensiun dan tidak dapat dimutasi.',
             ($this->targetAnalysis['type'] ?? null) === 'same' => 'Karyawan sudah menjabat pada formasi dan unit kerja yang sama.',
             ($this->targetAnalysis['type'] ?? null) === 'reserved',
@@ -296,6 +484,16 @@ class MutasiProcess extends Component
 
     public function openSummaryModal(): void
     {
+        if (! in_array($this->reviewMode, ['submit', 'approve', 'execute'], true)) {
+            abort(403, 'Unauthorized.');
+        }
+
+        if ($this->reviewMode === 'approve') {
+            $proposal = $this->proposal;
+            abort_unless($proposal, 404);
+            $this->loadProposalState($proposal);
+        }
+
         if ($this->validateFormData()) {
             $this->showSummaryModal = true;
         }
@@ -323,59 +521,48 @@ class MutasiProcess extends Component
         $this->selectedTalentData = null;
     }
 
-    public function submitMutasi(MutasiService $service): void
+    public function submitMutasi(MutasiService $service, ChainProposalService $proposals): void
     {
-        if (! $this->validateFormData()) {
-            return;
-        }
-
-        $this->confirmSubmitMutasi($service);
+        match ($this->reviewMode) {
+            'submit' => $this->submitForApproval($proposals),
+            'approve' => $this->approveProposal($proposals),
+            'execute' => $this->executeDirectFlow($proposals),
+            default => abort(403, 'Unauthorized.'),
+        };
     }
 
-    public function confirmSubmitMutasi(MutasiService $service): void
+    public function confirmSubmitMutasi(MutasiService $service, ChainProposalService $proposals): void
     {
+        $this->submitMutasi($service, $proposals);
+    }
+
+    private function executeDirectFlow(ChainProposalService $proposals): void
+    {
+        $this->assertUnlocked();
+        abort_unless($this->reviewMode === 'execute', 403, 'Unauthorized.');
+
         if (! $this->validateFormData()) {
             $this->showSummaryModal = false;
 
             return;
         }
 
-        // Handle PDF SK upload to PRIVATE storage (SECURITY.md §4.4)
-        $fileSkPath = null;
+        $header = $this->headerData();
         if ($this->form->fileSk) {
-            $fileSkPath = $this->form->fileSk->store('dokumen_sk', 'local');
+            $header['file_sk'] = $proposals->storeFile($this->form->fileSk);
         }
 
-        // Consolidate dispensation data
-        $isDispensasi = $this->form->dispensasiTenure;
-        $alasanDispensasi = $isDispensasi && $this->form->alasanDispensasiTenure
-            ? "Masa Dinas: {$this->form->alasanDispensasiTenure}"
-            : null;
-
-        $request = new MutasiRequest(
-            employeeNik: $this->form->employeeNik,
-            targetJabatan: $this->form->targetJabatan,
-            targetUnitKerja: $this->form->targetUnitKerja,
-            tmtAwal: $this->form->tmtAwal,
-            jenisMutasi: $this->form->jenisMutasi,
-            nomorSk: $this->form->nomorSk,
-            tanggalSk: $this->form->tanggalSk,
-            catatan: $this->form->catatan,
-            tanggalBerakhirSanksi: $this->form->isTargetDiperban ? $this->form->tanggalBerakhirSanksi : null,
-            statusJabatan: $this->form->statusJabatan,
-            tmtAkhirEstimasi: in_array($this->form->statusJabatan, ['Pj', 'Plt']) ? $this->form->tmtAkhirEstimasi : null,
-            fileSk: $fileSkPath,
-            createdBy: auth()->id(),
-            isDispensasi: $isDispensasi,
-            alasanDispensasi: $alasanDispensasi,
-            newGolongan: $this->form->newGolongan,
-            newJobGrade: $this->form->newJobGrade,
-            dispensasiPromosi: $this->form->dispensasiPromosi && $this->promotionIsUnmet(),
-            alasanDispensasiPromosi: $this->form->alasanDispensasiPromosi,
-        );
+        $fileSkPath = $header['file_sk'] ?? $this->proposal?->file_sk;
+        $request = $this->buildMutasiRequest($fileSkPath, auth()->id());
 
         try {
-            $result = $service->processMutasi($request);
+            $result = $proposals->executeSingleDirect(
+                $this->proposal,
+                auth()->user(),
+                $header,
+                $this->singleInputData(),
+                $request
+            );
         } catch (MutasiRuleViolationException|MutasiIntegrityException $e) {
             $this->showSummaryModal = false;
             $this->addError('form.employeeNik', $e->getMessage());
@@ -384,18 +571,176 @@ class MutasiProcess extends Component
             return;
         }
 
-        $msg = match ($result['type']) {
-            'swap' => "Sukses! {$result['employee']} dan {$result['displaced']} berhasil bertukar jabatan.",
-            'transfer' => "Sukses! {$result['employee']} berhasil dimutasi ke {$result['to_jabatan']} di {$result['to_unit']}.",
-            default => 'Mutasi berhasil diproses.',
-        };
+        $this->finishWithSuccess($result);
+    }
 
-        if (Carbon::parse($this->form->tmtAwal)->isFuture()) {
-            $msg .= ' (TMT Efektif mulai '.Carbon::parse($this->form->tmtAwal)->translatedFormat('d F Y').').';
+    /** Save the current inputs as a draft (field formats only; nothing is executed). */
+    public function saveDraft(ChainProposalService $proposals): void
+    {
+        $this->assertUnlocked();
+        $this->resetErrorBag();
+        $this->validate($this->draftRules(), $this->draftMessages());
+
+        $isNew = $this->proposalId === null;
+        $proposal = $this->persistDraft($proposals);
+
+        $this->notice = 'Draf usulan tersimpan pada '.now()->translatedFormat('d M Y H:i').'. Lanjutkan kapan saja dari tab Usulan Mutasi.';
+        if ($isNew) {
+            $this->js('history.replaceState(null, "", '.json_encode(route('admin.mutasi.create', ['usulan' => $proposal->id])).')');
+        }
+    }
+
+    /** Maker-checker: save the latest inputs and submit them for another approver to decide. */
+    public function submitForApproval(ChainProposalService $proposals): void
+    {
+        $this->assertUnlocked();
+        abort_unless($this->reviewMode === 'submit', 403, 'Unauthorized.');
+
+        if (! $this->validateFormData()) {
+            $this->showSummaryModal = false;
+
+            return;
         }
 
-        session()->flash('mutasi_success', $msg);
-        $this->redirect(route('admin.mutasi.index', ['tab' => 'history']), navigate: false);
+        try {
+            $proposal = $this->persistDraft($proposals);
+            $proposals->submit($proposal, auth()->user());
+        } catch (MutasiRuleViolationException $e) {
+            $this->showSummaryModal = false;
+            $this->addError('form.employeeNik', $e->getMessage());
+            $this->addError('employeeNik', $e->getMessage());
+
+            return;
+        }
+
+        session()->flash('mutasi_success', 'Usulan mutasi tunggal telah diajukan dan menunggu persetujuan Kepala Bagian SDM.');
+        $this->redirect(route('admin.mutasi.create', ['usulan' => $proposal->id]), navigate: false);
+    }
+
+    /** The maker pulls a pending proposal back to draft. */
+    public function withdrawProposal(ChainProposalService $proposals): void
+    {
+        $proposal = $this->proposal;
+        abort_unless($proposal, 404);
+
+        try {
+            $proposals->withdraw($proposal, auth()->user());
+        } catch (MutasiRuleViolationException $e) {
+            $this->addError('form.employeeNik', $e->getMessage());
+            $this->addError('employeeNik', $e->getMessage());
+
+            return;
+        }
+
+        session()->flash('mutasi_success', 'Usulan ditarik kembali menjadi draf dan dapat diubah.');
+        $this->redirect(route('admin.mutasi.create', ['usulan' => $proposal->id]), navigate: false);
+    }
+
+    /**
+     * The checker approves: inputs are reloaded from the database (never from client state),
+     * every check runs again on current data, and the SK is issued only if the submitted fingerprint matches.
+     */
+    public function approveProposal(ChainProposalService $proposals): void
+    {
+        unset($this->proposal, $this->isLocked, $this->reviewMode);
+        $proposal = $this->proposal;
+        abort_unless($proposal, 404);
+
+        if ($this->reviewMode !== 'approve') {
+            $this->showSummaryModal = false;
+            $this->addError('form.employeeNik', 'Usulan ini tidak dapat Anda setujui. Usulan harus diputuskan oleh Kepala Bagian SDM lain yang berwenang.');
+            $this->addError('employeeNik', 'Usulan ini tidak dapat Anda setujui. Usulan harus diputuskan oleh Kepala Bagian SDM lain yang berwenang.');
+
+            return;
+        }
+
+        $this->loadProposalState($proposal);
+        if (! $this->validateFormData()) {
+            $this->showSummaryModal = false;
+
+            return;
+        }
+
+        $request = $this->buildMutasiRequest(
+            $proposal->file_sk,
+            $proposal->submitted_by ?? auth()->id()
+        );
+
+        try {
+            $result = $proposals->approveSingle(
+                $proposal,
+                auth()->user(),
+                $this->singleInputData(),
+                $request
+            );
+        } catch (MutasiRuleViolationException|MutasiIntegrityException $e) {
+            $this->showSummaryModal = false;
+            $this->addError('form.employeeNik', $e->getMessage());
+            $this->addError('employeeNik', $e->getMessage());
+
+            return;
+        }
+
+        $this->finishWithSuccess($result);
+    }
+
+    public function openRejectModal(): void
+    {
+        $this->resetErrorBag('rejectReason');
+        $this->rejectReason = '';
+        $this->showRejectModal = true;
+    }
+
+    public function closeRejectModal(): void
+    {
+        $this->showRejectModal = false;
+    }
+
+    /** The checker returns the proposal to its maker with a reason. */
+    public function rejectProposal(ChainProposalService $proposals): void
+    {
+        $proposal = $this->proposal;
+        abort_unless($proposal, 404);
+
+        $this->validate(
+            ['rejectReason' => 'required|string|min:'.ChainProposalService::MIN_REASON_LENGTH.'|max:1000'],
+            [
+                'rejectReason.required' => 'Alasan pengembalian wajib diisi.',
+                'rejectReason.min' => 'Alasan pengembalian minimal '.ChainProposalService::MIN_REASON_LENGTH.' karakter agar penyusun tahu apa yang perlu diperbaiki.',
+            ]
+        );
+
+        try {
+            $proposals->reject($proposal, auth()->user(), $this->rejectReason);
+        } catch (MutasiRuleViolationException $e) {
+            $this->showRejectModal = false;
+            $this->addError('form.employeeNik', $e->getMessage());
+            $this->addError('employeeNik', $e->getMessage());
+
+            return;
+        }
+
+        session()->flash('mutasi_notice', 'Usulan dikembalikan kepada penyusun untuk direvisi.');
+        $this->redirect(route('admin.mutasi.index', ['tab' => 'usulan']), navigate: false);
+    }
+
+    /** Delete a draft that was never submitted. */
+    public function discardDraft(ChainProposalService $proposals): void
+    {
+        $proposal = $this->proposal;
+        abort_unless($proposal, 404);
+
+        try {
+            $proposals->discard($proposal, auth()->user());
+        } catch (MutasiRuleViolationException $e) {
+            $this->addError('form.employeeNik', $e->getMessage());
+            $this->addError('employeeNik', $e->getMessage());
+
+            return;
+        }
+
+        session()->flash('mutasi_notice', 'Draf usulan dihapus.');
+        $this->redirect(route('admin.mutasi.index', ['tab' => 'usulan']), navigate: false);
     }
 
     // ── Render ─────────────────────────────────────────────────────────────
@@ -416,6 +761,152 @@ class MutasiProcess extends Component
     private function service(): MutasiService
     {
         return app(MutasiService::class);
+    }
+
+    /** Restore SK header and form inputs from a stored proposal; every analysis is recomputed on current data. */
+    private function loadProposalState(MutasiChainProposal $proposal): void
+    {
+        $header = ChainProposalService::headerOf($proposal);
+        $input = (array) $proposal->payload;
+
+        $this->form->resetErrorBag();
+        $this->form->nomorSk = $header['nomor_sk'];
+        $this->form->tanggalSk = $header['tanggal_sk'];
+        $this->form->tmtAwal = $header['tmt_awal'];
+        $this->form->catatan = $header['catatan'];
+        $this->form->fileSk = null;
+
+        $this->form->employeeNik = (string) ($input['employee_nik'] ?? '');
+        $this->form->jenisMutasi = (string) ($input['jenis_mutasi'] ?? 'MUTASI_UNIT') ?: 'MUTASI_UNIT';
+        $this->form->targetUnitKerja = (string) ($input['target_unit_kerja'] ?? '');
+        $this->form->targetJabatan = (string) ($input['target_jabatan'] ?? '');
+        $this->form->statusJabatan = (string) ($input['status_jabatan'] ?? 'Definitif') ?: 'Definitif';
+
+        $this->employeeDetails = $this->resolveEmployee($this->form->employeeNik);
+        $this->runAnalysis();
+
+        // Re-apply stored inputs so saved overrides (golongan, dispensation, swap confirmation) match the submitted digest
+        $this->form->tmtAkhirEstimasi = (string) ($input['tmt_akhir_estimasi'] ?? '');
+        $this->form->tanggalBerakhirSanksi = (string) ($input['tanggal_berakhir_sanksi'] ?? '');
+        $this->form->newGolongan = (string) ($input['new_golongan'] ?? '');
+        $this->form->newJobGrade = (string) ($input['new_job_grade'] ?? '');
+        $this->form->alasanDispensasiDireksi = (string) ($input['alasan_dispensasi_direksi'] ?? '');
+        $this->form->tanggalDispensasiDireksi = (string) ($input['tanggal_dispensasi_direksi'] ?? '');
+        $this->form->swapConfirmed = ($input['swap_confirmed'] ?? '0') === '1';
+    }
+
+    /** @return array{nomor_sk: string, tanggal_sk: string, tmt_awal: string, catatan: string} */
+    private function headerData(): array
+    {
+        return [
+            'nomor_sk' => $this->form->nomorSk,
+            'tanggal_sk' => $this->form->tanggalSk,
+            'tmt_awal' => $this->form->tmtAwal,
+            'catatan' => $this->form->catatan,
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function singleInputData(): array
+    {
+        return [
+            'employee_nik' => $this->form->employeeNik,
+            'jenis_mutasi' => $this->form->jenisMutasi,
+            'target_unit_kerja' => $this->form->targetUnitKerja,
+            'target_jabatan' => $this->form->targetJabatan,
+            'status_jabatan' => $this->form->statusJabatan,
+            'tmt_akhir_estimasi' => $this->form->tmtAkhirEstimasi,
+            'tanggal_berakhir_sanksi' => $this->form->tanggalBerakhirSanksi,
+            'new_golongan' => (string) ($this->form->newGolongan ?? ''),
+            'new_job_grade' => (string) ($this->form->newJobGrade ?? ''),
+            'alasan_dispensasi_direksi' => $this->form->alasanDispensasiDireksi,
+            'tanggal_dispensasi_direksi' => $this->form->tanggalDispensasiDireksi,
+            'swap_confirmed' => $this->form->swapConfirmed ? '1' : '0',
+        ];
+    }
+
+    private function persistDraft(ChainProposalService $proposals): MutasiChainProposal
+    {
+        $header = $this->headerData();
+        if ($this->form->fileSk) {
+            $header['file_sk'] = $proposals->storeFile($this->form->fileSk);
+        }
+
+        $proposal = $proposals->saveSingleDraft($this->proposal, $header, $this->singleInputData(), auth()->user());
+        $this->proposalId = $proposal->id;
+        $this->form->fileSk = null;
+        unset($this->proposal, $this->isLocked, $this->reviewMode);
+
+        return $proposal;
+    }
+
+    private function buildMutasiRequest(?string $fileSkPath, int $createdBy): MutasiRequest
+    {
+        $isDispensasi = $this->form->dispensasiTenure;
+        $alasanDispensasi = $isDispensasi && $this->form->alasanDispensasiTenure
+            ? "Masa Dinas: {$this->form->alasanDispensasiTenure}"
+            : null;
+
+        return new MutasiRequest(
+            employeeNik: $this->form->employeeNik,
+            targetJabatan: $this->form->targetJabatan,
+            targetUnitKerja: $this->form->targetUnitKerja,
+            tmtAwal: $this->form->tmtAwal,
+            jenisMutasi: $this->form->jenisMutasi,
+            nomorSk: $this->form->nomorSk,
+            tanggalSk: $this->form->tanggalSk,
+            catatan: $this->form->catatan,
+            tanggalBerakhirSanksi: $this->form->isTargetDiperban ? $this->form->tanggalBerakhirSanksi : null,
+            statusJabatan: $this->form->statusJabatan,
+            tmtAkhirEstimasi: in_array($this->form->statusJabatan, ['Pj', 'Plt']) ? $this->form->tmtAkhirEstimasi : null,
+            fileSk: $fileSkPath,
+            createdBy: $createdBy,
+            isDispensasi: $isDispensasi,
+            alasanDispensasi: $alasanDispensasi,
+            newGolongan: $this->form->newGolongan,
+            newJobGrade: $this->form->newJobGrade,
+            dispensasiPromosi: $this->form->dispensasiPromosi && $this->promotionIsUnmet(),
+            alasanDispensasiPromosi: $this->form->alasanDispensasiPromosi,
+        );
+    }
+
+    /** @return array<string, string> */
+    private function draftRules(): array
+    {
+        return [
+            'form.nomorSk' => 'nullable|string|max:100',
+            'form.tanggalSk' => 'nullable|date',
+            'form.tmtAwal' => 'nullable|date',
+            'form.catatan' => 'nullable|string|max:500',
+            'form.fileSk' => 'nullable|file|mimes:pdf|max:5120',
+            'form.tmtAkhirEstimasi' => 'nullable|date',
+            'form.tanggalBerakhirSanksi' => 'nullable|date',
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function draftMessages(): array
+    {
+        return [
+            'form.fileSk.mimes' => 'Berkas SK harus berupa dokumen PDF.',
+            'form.fileSk.max' => 'Ukuran berkas SK maksimal 5 MB.',
+        ];
+    }
+
+    private function finishWithSuccess(array $result): void
+    {
+        $msg = match ($result['type']) {
+            'swap' => "Sukses! {$result['employee']} dan {$result['displaced']} berhasil bertukar jabatan.",
+            'transfer' => "Sukses! {$result['employee']} berhasil dimutasi ke {$result['to_jabatan']} di {$result['to_unit']}.",
+            default => 'Mutasi berhasil diproses.',
+        };
+
+        if (Carbon::parse($this->form->tmtAwal)->isFuture()) {
+            $msg .= ' (TMT Efektif mulai '.Carbon::parse($this->form->tmtAwal)->translatedFormat('d F Y').').';
+        }
+
+        session()->flash('mutasi_success', $msg);
+        $this->redirect(route('admin.mutasi.index', ['tab' => 'history']), navigate: false);
     }
 
     private function getFilteredJabatanList(MutasiService $service)
@@ -469,7 +960,8 @@ class MutasiProcess extends Component
 
         $service = $this->service();
         // The employee's own scheduled booking of this formasi must not block them.
-        $analysis = $service->analyzeTarget($this->form->targetJabatan, $this->form->targetUnitKerja, array_filter([$this->form->employeeNik]));
+        $isDefinitif = $this->form->statusJabatan === Employee::STATUS_DEFINITIF;
+        $analysis = $service->analyzeTarget($this->form->targetJabatan, $this->form->targetUnitKerja, array_filter([$this->form->employeeNik]), $isDefinitif);
 
         $occupant = $analysis['occupant'];
         $occupantRm = $occupant ? $service->resolveEmployeeRm($occupant) : null;
@@ -488,7 +980,7 @@ class MutasiProcess extends Component
                 } elseif ($this->form->jenisMutasi === 'DEMOSI') {
                     $this->swapIncompatibilityMessage = "Formasi target saat ini diduduki oleh {$occupant->nama} ({$empBRm}). Penempatan Demosi pada formasi yang masih terisi tidak dapat diproses melalui Mutasi Tunggal.";
                 } else {
-                    $this->swapIncompatibilityMessage = "Tukar jabatan (Swap) tidak diizinkan antar eselon yang berbeda. Karyawan asal berada pada tingkat {$empARm}, sedangkan pejabat saat ini berada pada tingkat {$empBRm}.";
+                    $this->swapIncompatibilityMessage = "Tukar jabatan (Swap) tidak diizinkan antar RM Band yang berbeda. Karyawan asal berada pada {$empARm}, sedangkan pejabat saat ini berada pada {$empBRm}.";
                 }
             }
 
@@ -505,6 +997,11 @@ class MutasiProcess extends Component
                     $this->employeeDetails['unit_kerja']
                 );
             }
+        } elseif (($analysis['type'] ?? null) === 'occupied') {
+            $this->isSwapAllowed = false;
+            $this->swapIncompatibilityMessage = ($analysis['kuota'] ?? 1) === 0
+                ? 'Formasi target memiliki kuota 0 pada Master Formasi dan tidak memiliki kursi kosong untuk penempatan baru.'
+                : 'Formasi target saat ini sedang dijabat oleh pemegang sementara (Pj/Plt) sehingga belum memiliki kursi kosong. Selesaikan penugasan sementara lebih dulu sebelum menempatkan pejabat baru.';
         }
 
         $occupantTenureText = null;
@@ -516,6 +1013,7 @@ class MutasiProcess extends Component
             // a formasi promised by a scheduled mutation is reserved even while its incumbent still sits in it
             'type' => ($analysis['is_reserved'] ?? false) ? 'reserved' : $analysis['type'],
             'is_reserved' => $analysis['is_reserved'] ?? false,
+            'acting_holders' => $analysis['acting_holders'] ?? [],
             'reserved_occupant' => ! empty($analysis['reserved_occupant']) ? [
                 'nik' => $analysis['reserved_occupant']->nik,
                 'nama' => $analysis['reserved_occupant']->nama,

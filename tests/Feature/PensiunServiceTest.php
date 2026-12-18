@@ -52,7 +52,7 @@ class PensiunServiceTest extends TestCase
     {
         $employee = Employee::factory()->create([
             'unit_kerja' => $this->unit->nama, 'jabatan' => 'Manajer Uji', 'status_penugasan' => 'Definitif',
-            'tanggal_lahir' => $tanggalLahir, 'tanggal_pensiun' => null, 'tanggal_mbt' => null,
+            'tanggal_lahir' => $tanggalLahir, 'tanggal_pensiun' => null,
             'tanggal_dalam_jabatan' => '2020-01-01',
         ]);
 
@@ -138,7 +138,7 @@ class PensiunServiceTest extends TestCase
 
     public function test_the_employee_list_shows_active_employees_by_default_and_the_archive_on_request(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $retired = $this->holder('1970-08-15');
         $active = $this->holder('1990-01-01');
         $this->service()->processDue();
@@ -170,7 +170,7 @@ class PensiunServiceTest extends TestCase
     public function test_an_approved_extension_beyond_bup_keeps_the_employee_active(): void
     {
         $extended = $this->holder('1970-08-15');
-        $extended->update(['tanggal_pensiun' => '2027-08-01', 'tanggal_mbt' => '2027-02-01']);
+        $extended->update(['tanggal_pensiun' => '2027-08-01']);
 
         $this->assertSame([], $this->service()->dueEmployees()->pluck('nik')->all());
         $this->assertNull($extended->fresh()->tanggal_berhenti);
@@ -178,7 +178,7 @@ class PensiunServiceTest extends TestCase
 
     public function test_sk_can_follow_an_automatic_separation_and_is_audited(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $retired = $this->holder('1970-08-15');
         $this->service()->processDue();
 
@@ -197,7 +197,7 @@ class PensiunServiceTest extends TestCase
 
     public function test_admin_can_separate_an_employee_for_another_reason_with_sk(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $employee = $this->holder('1990-01-01');
 
         $this->actingAs($admin)->post(route('admin.employees.separate', $employee), [
@@ -215,7 +215,7 @@ class PensiunServiceTest extends TestCase
 
     public function test_a_separated_employee_without_sk_gets_a_notice_and_a_dialog_instead_of_an_inline_form(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $employee = $this->holder('1990-01-01');
         $employee->forceFill(['tanggal_berhenti' => '2026-11-01', 'alasan_berhenti' => 'Pensiun', 'nomor_sk_berhenti' => null])->save();
 
@@ -231,7 +231,7 @@ class PensiunServiceTest extends TestCase
 
     public function test_separation_refuses_a_future_effective_date_so_nothing_changes_early(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $employee = $this->holder('1990-01-01');
         $jobsBefore = $employee->activeJobs()->count();
 
@@ -251,7 +251,7 @@ class PensiunServiceTest extends TestCase
 
     public function test_separation_dated_today_or_earlier_is_accepted(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $employee = $this->holder('1990-01-01');
 
         $this->actingAs($admin)->post(route('admin.employees.separate', $employee), [
@@ -264,7 +264,7 @@ class PensiunServiceTest extends TestCase
 
     public function test_separation_rejects_an_unknown_reason_and_non_admins(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $staff = User::factory()->create(['role' => 'user']);
         $employee = $this->holder('1990-01-01');
         $payload = ['alasan' => 'Cuti Panjang', 'tanggal_berhenti' => '2026-11-01'];
@@ -314,7 +314,7 @@ class PensiunServiceTest extends TestCase
 
     public function test_the_profile_page_offers_the_separation_dialog_with_its_impact(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $employee = $this->holder('1990-01-01');
         JobHistory::create(['employee_nik' => $employee->nik, 'jabatan' => 'Manajer Uji', 'unit_kerja' => 'Unit Lain', 'tmt_awal' => '2026-12-15', 'is_applied' => false]);
 
@@ -323,6 +323,9 @@ class PensiunServiceTest extends TestCase
             ->assertSee('Berhentikan '.$employee->nama.'?')
             ->assertSee('Dampak pemberhentian')
             ->assertSee('1 mutasi terjadwal dibatalkan')
-            ->assertSee('role="dialog"', false);
+            ->assertSee('role="dialog"', false)
+            ->assertSee('@click="separateOpen = true"', false)
+            ->assertSee('x-show="separateOpen"', false)
+            ->assertSee('x-show="menuOpen"', false);
     }
 }

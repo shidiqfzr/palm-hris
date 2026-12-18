@@ -1511,9 +1511,9 @@
     {
         "nama": "PMO Investasi Tanaman Wilayah Kalbar",
         "kode": "PMO",
-        "wilayah": "Regional Office (Kantor Direksi Pontianak)",
+        "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 12,
+        "urutan": 28,
         "positions": [
             {
                 "nama": "Head of PMO Investasi Tanaman Wilayah Kalbar",
@@ -1555,9 +1555,9 @@
     {
         "nama": "PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng",
         "kode": "PMO",
-        "wilayah": "Regional Office (Kantor Direksi Pontianak)",
+        "wilayah": "Wilayah Kalimantan Timur",
         "is_active": true,
-        "urutan": 13,
+        "urutan": 47,
         "aliases": [
             "PROJECT MANAGEMENT OFFICE (PMO) INVESTASI TANAMAN WILAYAH KALTIM & KALSEL-TENG",
             "PMO INVESTASI TANAMAN WILAYAH KALTIM & KALSEL-TENG"
@@ -1619,7 +1619,7 @@
         "kode": "PMO",
         "wilayah": "Regional Office (Kantor Direksi Pontianak)",
         "is_active": true,
-        "urutan": 14,
+        "urutan": 12,
         "aliases": [
             "PROJECT MANAGEMENT OFFICE (PMO) BATU BARA DAN BISNIS LAINNYA"
         ],
@@ -1673,7 +1673,7 @@
         "kode": "Unit Group",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 16,
+        "urutan": 14,
         "aliases": [
             "Group Manager Kalbar"
         ],
@@ -1720,7 +1720,7 @@
         "kode": "Unit Group",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 30,
+        "urutan": 29,
         "aliases": [
             "Group Manager Kalselteng"
         ],
@@ -1767,7 +1767,7 @@
         "kode": "Unit Group",
         "wilayah": "Wilayah Kalimantan Timur",
         "is_active": true,
-        "urutan": 41,
+        "urutan": 40,
         "aliases": [
             "Group Manager Kaltim"
         ],
@@ -1821,7 +1821,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 34,
+        "urutan": 33,
         "positions": [
             {
                 "nama": "Manajer",
@@ -1886,7 +1886,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 31,
+        "urutan": 30,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2007,7 +2007,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 19,
+        "urutan": 17,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2093,7 +2093,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 17,
+        "urutan": 15,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2200,7 +2200,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Timur",
         "is_active": true,
-        "urutan": 44,
+        "urutan": 43,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2272,7 +2272,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 20,
+        "urutan": 18,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2365,7 +2365,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 28,
+        "urutan": 26,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2451,7 +2451,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 37,
+        "urutan": 36,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2523,7 +2523,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 24,
+        "urutan": 22,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2602,7 +2602,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 32,
+        "urutan": 31,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2667,7 +2667,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 26,
+        "urutan": 24,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2753,7 +2753,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 35,
+        "urutan": 34,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2818,7 +2818,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 40,
+        "urutan": 39,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2862,7 +2862,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 21,
+        "urutan": 19,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2941,7 +2941,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 23,
+        "urutan": 21,
         "positions": [
             {
                 "nama": "Manajer",
@@ -2978,7 +2978,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Timur",
         "is_active": true,
-        "urutan": 42,
+        "urutan": 41,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3078,7 +3078,7 @@
         "kode": "Kebun",
         "wilayah": "Wilayah Kalimantan Timur",
         "is_active": true,
-        "urutan": 43,
+        "urutan": 42,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3171,7 +3171,7 @@
         "kode": "Kebun-PKS",
         "wilayah": "Wilayah Kalimantan Timur",
         "is_active": true,
-        "urutan": 47,
+        "urutan": 46,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3264,7 +3264,7 @@
         "kode": "PKR",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 38,
+        "urutan": 37,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3308,7 +3308,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 18,
+        "urutan": 16,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3359,7 +3359,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 29,
+        "urutan": 27,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3410,7 +3410,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Timur",
         "is_active": true,
-        "urutan": 45,
+        "urutan": 44,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3468,7 +3468,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 25,
+        "urutan": 23,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3519,7 +3519,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 33,
+        "urutan": 32,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3570,7 +3570,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 27,
+        "urutan": 25,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3628,7 +3628,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 36,
+        "urutan": 35,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3679,7 +3679,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Barat",
         "is_active": true,
-        "urutan": 22,
+        "urutan": 20,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3730,7 +3730,7 @@
         "kode": "PKS",
         "wilayah": "Wilayah Kalimantan Timur",
         "is_active": true,
-        "urutan": 46,
+        "urutan": 45,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3781,7 +3781,7 @@
         "kode": "Proyek",
         "wilayah": "Wilayah Kalimantan Selatan/Tengah",
         "is_active": true,
-        "urutan": 39,
+        "urutan": 38,
         "positions": [
             {
                 "nama": "Manajer",
@@ -3811,13 +3811,13 @@
         "kode": "Tim",
         "wilayah": "Regional Office (Kantor Direksi Pontianak)",
         "is_active": true,
-        "urutan": 15,
+        "urutan": 13,
         "positions": [
             {
                 "nama": "Lead of ERP SAP",
                 "bidang": "KEU",
                 "level": "Karpim",
-                "rm_level": "RM-1",
+                "rm_level": "RM-2",
                 "kuota": 1
             },
             {

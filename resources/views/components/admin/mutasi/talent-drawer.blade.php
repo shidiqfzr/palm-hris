@@ -74,63 +74,59 @@
                             </div>
                         </div>
 
-                        <!-- Parameter Badges (RM Band, Golongan, Grade, Strata) -->
-                        <div class="pt-2 border-t border-surface-200/60 flex items-center gap-2 flex-wrap text-[11px]">
-                            <span class="px-2 py-0.5 rounded-md font-bold bg-primary-100 text-primary-800 border border-primary-200">
-                                {{ $data['level'] }}
-                            </span>
-                            <span class="px-2 py-0.5 rounded-md font-bold bg-surface-100 text-surface-800 border border-surface-200">
-                                {{ $data['rm_level'] }}
-                            </span>
-                            <span class="px-2 py-0.5 rounded-md font-bold bg-surface-100 text-surface-700 border border-surface-200">
-                                Gol. {{ $data['golongan'] ?: '—' }}
-                            </span>
+                        <!-- Metadata Baris Tunggal (RM Band, Golongan, Grade, Bidang) -->
+                        <div class="pt-2 border-t border-surface-200/60 flex items-center gap-2 flex-wrap text-xs text-surface-700">
+                            <span class="font-semibold text-surface-900">{{ $data['rm_level'] }}</span>
+                            <span class="text-surface-400" aria-hidden="true">&middot;</span>
+                            <span>Gol. {{ $data['golongan'] ?: '—' }}</span>
                             @if (!empty($data['person_grade']) || !empty($data['job_grade']))
-                                <span class="px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold bg-surface-100 text-surface-600 border border-surface-200">
-                                    PG: {{ $data['person_grade'] ?: '—' }} | JG: {{ $data['job_grade'] ?: '—' }}
-                                </span>
+                                <span class="text-surface-400" aria-hidden="true">&middot;</span>
+                                <span class="font-mono text-[11px] text-surface-600">PG {{ $data['person_grade'] ?: '—' }} / JG {{ $data['job_grade'] ?: '—' }}</span>
                             @endif
-                            <span class="px-2 py-0.5 rounded-md font-semibold bg-info-50 text-info-800 border border-info-200">
-                                Bidang {{ $data['bidang'] }}
-                            </span>
+                            <span class="text-surface-400" aria-hidden="true">&middot;</span>
+                            <span>Bidang {{ $data['bidang'] }}</span>
                         </div>
                     </div>
 
                     <!-- 2. Matriks Talenta 9-Box & Evaluasi Kinerja (Holding Standard) -->
                     <div class="p-4 bg-white rounded-2xl border border-surface-200 shadow-2xs space-y-3.5">
-                        <div class="flex items-center justify-between pb-2.5 border-b border-surface-100">
-                            <div class="flex items-center gap-2">
-                                <span class="w-6 h-6 rounded-lg bg-primary-100 text-primary-800 flex items-center justify-center text-xs">
-                                    <i class="fas fa-th-large" aria-hidden="true"></i>
-                                </span>
-                                <h4 class="text-xs font-bold text-surface-900 tracking-wide uppercase">
-                                    Pemetaan Matriks 9-Box Talenta
-                                </h4>
-                            </div>
-                            <span class="text-[10px] font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-full border border-primary-200">
-                                Standar BUMN
+                        <div class="flex items-center gap-2 pb-2.5 border-b border-surface-100">
+                            <span class="w-6 h-6 rounded-lg bg-primary-100 text-primary-800 flex items-center justify-center text-xs">
+                                <i class="fas fa-th-large" aria-hidden="true"></i>
                             </span>
+                            <h4 class="text-xs font-bold text-surface-900">
+                                Pemetaan Matriks 9-Box Talenta
+                            </h4>
                         </div>
 
                         <!-- Kuadran 9-Box Banner -->
-                        <div class="p-3 rounded-xl bg-gradient-to-r from-primary-50 to-teal-50/60 border border-primary-200/80 flex items-center justify-between">
+                        <div class="p-3 rounded-xl bg-primary-50 border border-primary-200/80 flex items-center justify-between">
                             <div>
-                                <span class="text-[10px] text-primary-700 font-bold uppercase tracking-wider block">Kuadran Pemetaan:</span>
+                                <span class="text-[10px] text-primary-700 font-bold uppercase tracking-wider block">
+                                    Kuadran Pemetaan{{ !empty($data['tahun_evaluasi']) ? ' (Tahun '.$data['tahun_evaluasi'].')' : '' }}:
+                                </span>
                                 <div class="text-sm font-extrabold text-primary-950 mt-0.5">
-                                    {{ $data['kategori_9box'] ?: 'Belum Masuk Pemetaan Asesmen' }}
+                                    {{ $data['kategori_9box'] ?: 'Belum Masuk Pemetaan' }}
                                 </div>
+                                @if (!empty($data['performance_rating']))
+                                    <div class="text-[11px] font-semibold text-primary-800 mt-0.5">
+                                        Rating: {{ $data['performance_rating'] }}
+                                    </div>
+                                @endif
                             </div>
                             <div class="w-9 h-9 rounded-xl bg-primary-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
                                 <i class="fas fa-star" aria-hidden="true"></i>
                             </div>
                         </div>
 
-                        <!-- Parameter Skor Kinerja (SMKBK) & Potensi (CLI) -->
+                        <!-- Parameter Skor Kinerja (SMK-BK / APMS) & Potensi (CLI) -->
                         <div class="grid grid-cols-2 gap-3 text-xs">
                             <div class="p-3 bg-surface-50 rounded-xl border border-surface-200/80">
-                                <span class="text-[10px] text-surface-500 font-semibold block">Skor Kinerja (SMKBK)</span>
+                                <span class="text-[10px] text-surface-500 font-semibold block">
+                                    Skor Kinerja ({{ ($data['sistem_kinerja'] ?? 'SMKBK') === 'APMS' ? 'APMS' : 'SMK-BK' }})
+                                </span>
                                 <div class="text-base font-bold text-surface-900 mt-1">
-                                    {{ $data['skor_kinerja'] ? number_format((float) $data['skor_kinerja'], 2) : '—' }}
+                                    {{ $data['skor_kinerja'] !== null ? number_format((float) $data['skor_kinerja'], 2) : '—' }}
                                 </div>
                                 <span class="text-[10px] text-surface-500 block mt-0.5">Capaian KPI Tahunan</span>
                             </div>
@@ -138,27 +134,44 @@
                             <div class="p-3 bg-surface-50 rounded-xl border border-surface-200/80">
                                 <span class="text-[10px] text-surface-500 font-semibold block">Skor Potensi (CLI)</span>
                                 <div class="text-base font-bold text-surface-900 mt-1">
-                                    {{ $data['skor_potensi'] ? number_format((float) $data['skor_potensi'], 2) : '—' }}
+                                    {{ $data['skor_potensi'] !== null ? number_format((float) $data['skor_potensi'], 2) : '—' }}
                                 </div>
                                 <span class="text-[10px] text-surface-500 block mt-0.5">Capacity &amp; Leadership</span>
                             </div>
                         </div>
 
-                        <!-- Lembaga & Validitas Asesmen -->
-                        @if (!empty($data['lembaga_asesmen']) || !empty($data['tanggal_asesmen_formatted']))
-                            <div class="text-[11px] bg-surface-50/60 p-2.5 rounded-xl border border-surface-200/70 space-y-1">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-surface-500">Lembaga Asesmen:</span>
-                                    <span class="font-bold text-surface-800">{{ $data['lembaga_asesmen'] ?: 'Internal Assessment Center' }}</span>
+                        <!-- Lembaga, Hasil & Validitas Asesmen -->
+                        @if (!empty($data['lembaga_asesmen']) || !empty($data['tanggal_asesmen_formatted']) || !empty($data['kategori_asesmen']))
+                            <div class="text-[11px] bg-surface-50/60 p-2.5 rounded-xl border border-surface-200/70 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-surface-500">Asesmen Kompetensi:</span>
+                                    <span class="font-bold text-surface-800 text-right">
+                                        {{ $data['kategori_asesmen'] ?: ($data['lembaga_asesmen'] ?: 'Tercatat') }}
+                                    </span>
                                 </div>
-                                <div class="flex items-center justify-between">
+                                @if ($data['skor_asesmen'] !== null || !empty($data['keterangan_kompetensi']))
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-surface-500">Skor / Cakupan:</span>
+                                        <span class="font-semibold text-surface-700">
+                                            {{ $data['skor_asesmen'] !== null ? number_format((float) $data['skor_asesmen'], 2) : '—' }}
+                                            @if (!empty($data['keterangan_kompetensi']))
+                                                · {{ $data['keterangan_kompetensi'] }}
+                                            @endif
+                                        </span>
+                                    </div>
+                                @endif
+                                <div class="flex items-center justify-between gap-2">
                                     <span class="text-surface-500">Masa Berlaku:</span>
-                                    @if ($data['is_asesmen_expired'])
-                                        <span class="font-bold text-danger-700 bg-danger-50 px-1.5 py-0.2 rounded border border-danger-200">
+                                    @if (($data['asesmen_status'] ?? 'unknown') === 'expired')
+                                        <span class="font-bold text-danger-700 bg-danger-50 px-1.5 py-0.5 rounded border border-danger-200">
                                             Kedaluwarsa ({{ $data['expired_asesmen_formatted'] }})
                                         </span>
+                                    @elseif (($data['asesmen_status'] ?? 'unknown') === 'expiring_soon')
+                                        <span class="font-bold text-warning-800 bg-warning-50 px-1.5 py-0.5 rounded border border-warning-200">
+                                            Segera Kedaluwarsa ({{ $data['expired_asesmen_formatted'] }})
+                                        </span>
                                     @elseif (!empty($data['expired_asesmen_formatted']))
-                                        <span class="font-bold text-primary-700">
+                                        <span class="font-bold text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200">
                                             Aktif s.d. {{ $data['expired_asesmen_formatted'] }}
                                         </span>
                                     @else
@@ -171,18 +184,13 @@
 
                     <!-- 3. Kepatuhan Masa Dinas (Tenure Governance) -->
                     <div class="p-4 bg-white rounded-2xl border border-surface-200 shadow-2xs space-y-3.5">
-                        <div class="flex items-center justify-between pb-2.5 border-b border-surface-100">
-                            <div class="flex items-center gap-2">
-                                <span class="w-6 h-6 rounded-lg bg-info-100 text-info-800 flex items-center justify-center text-xs">
-                                    <i class="fas fa-business-time" aria-hidden="true"></i>
-                                </span>
-                                <h4 class="text-xs font-bold text-surface-900 tracking-wide uppercase">
-                                    Masa Dinas &amp; Batas Usia Kerja
-                                </h4>
-                            </div>
-                            <span class="text-[10px] font-semibold text-info-700 bg-info-50 px-2 py-0.5 rounded-full border border-info-200">
-                                Regulasi SDM
+                        <div class="flex items-center gap-2 pb-2.5 border-b border-surface-100">
+                            <span class="w-6 h-6 rounded-lg bg-info-100 text-info-800 flex items-center justify-center text-xs">
+                                <i class="fas fa-business-time" aria-hidden="true"></i>
                             </span>
+                            <h4 class="text-xs font-bold text-surface-900">
+                                Masa Dinas &amp; Batas Usia Kerja
+                            </h4>
                         </div>
 
                         <div class="grid grid-cols-2 gap-3 text-xs">
@@ -221,7 +229,7 @@
                             </div>
                         </div>
 
-                        <!-- Usia & Proyeksi Pensiun (56 Th) / MBT (H-6 bulan) -->
+                        <!-- Usia & Proyeksi Pensiun (56 Th) -->
                         <div class="p-3 rounded-xl bg-surface-50 border border-surface-200/80 space-y-1.5 text-[11px]">
                             <div class="flex items-center justify-between">
                                 <span class="text-surface-500">Usia Karyawan:</span>
@@ -242,18 +250,13 @@
 
                     <!-- 4. Riwayat Pelatihan & Sertifikasi L&D -->
                     <div class="p-4 bg-white rounded-2xl border border-surface-200 shadow-2xs space-y-3.5">
-                        <div class="flex items-center justify-between pb-2.5 border-b border-surface-100">
-                            <div class="flex items-center gap-2">
-                                <span class="w-6 h-6 rounded-lg bg-earth-100 text-earth-800 flex items-center justify-center text-xs">
-                                    <i class="fas fa-graduation-cap" aria-hidden="true"></i>
-                                </span>
-                                <h4 class="text-xs font-bold text-surface-900 tracking-wide uppercase">
-                                    Pengembangan &amp; Pelatihan (L&amp;D)
-                                </h4>
-                            </div>
-                            <span class="text-[10px] font-semibold text-earth-700 bg-earth-50 px-2 py-0.5 rounded-full border border-earth-200">
-                                Kompetensi
+                        <div class="flex items-center gap-2 pb-2.5 border-b border-surface-100">
+                            <span class="w-6 h-6 rounded-lg bg-earth-100 text-earth-800 flex items-center justify-center text-xs">
+                                <i class="fas fa-graduation-cap" aria-hidden="true"></i>
                             </span>
+                            <h4 class="text-xs font-bold text-surface-900">
+                                Pengembangan &amp; Pelatihan (L&amp;D)
+                            </h4>
                         </div>
 
                         @if (!empty($data['trainings']) && count($data['trainings']) > 0)

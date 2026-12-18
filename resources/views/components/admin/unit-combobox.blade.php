@@ -68,11 +68,16 @@
 
             // Filter by search query
             if (this.search && this.search !== this.selectedUnit) {
-                const query = this.search.toLowerCase().trim();
-                list = list.filter(u => 
-                    u.nama.toLowerCase().includes(query) || 
-                    (u.wilayah && u.wilayah.toLowerCase().includes(query))
-                );
+                const tokens = String(this.search).toLowerCase().trim().split(/\s+/).filter(Boolean);
+                if (tokens.length > 0) {
+                    list = list.filter(u =>
+                        [u.nama, u.wilayah].some(field => {
+                            if (!field) return false;
+                            const text = String(field).toLowerCase();
+                            return tokens.every(tok => text.includes(tok));
+                        })
+                    );
+                }
             }
 
             return list;

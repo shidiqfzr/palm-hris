@@ -3,6 +3,9 @@
 // Data uji E2E: satu impor tersimpan sebagian dengan alasan baris dilewati yang realistis (tanpa data pribadi).
 use App\Models\Employee;
 use App\Models\EmployeeImportLog;
+use App\Models\User;
+
+$actor = User::query()->where('username', '99000002')->firstOrFail();
 
 $errors = [];
 $templates = [
@@ -20,9 +23,9 @@ foreach ($templates as [$count, $message]) {
 }
 
 $log = EmployeeImportLog::create([
-    'user_id' => 1,
-    'user_name' => 'Admin User',
-    'user_email' => 'admin@example.com',
+    'user_id' => $actor->id,
+    'user_name' => $actor->name,
+    'user_email' => $actor->email,
     'file_name' => 'karyawan_import_bez_oktober_2026.xlsx',
     'file_size' => 87_860,
     'file_sha256' => hash('sha256', 'e2e-fixture'),

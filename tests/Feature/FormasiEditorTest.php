@@ -5,11 +5,16 @@ namespace Tests\Feature;
 use App\Exports\FormasiExport;
 use App\Livewire\Admin\Master\FormasiEditor;
 use App\Models\Employee;
+use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\Position;
+use App\Models\StructureDecree;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Formasi\MasterFormasiService;
+use App\Services\JobVacancyService;
+use App\Services\Structure\StructureAsOfService;
+use App\Services\Structure\StructureReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -27,7 +32,7 @@ class FormasiEditorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->unit = Unit::create(['nama' => 'Kebun Editor Uji', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 1]);
     }
 
@@ -373,7 +378,8 @@ class FormasiEditorTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.master.formasi.show', $this->unit))
             ->assertOk()
             ->assertSee('Formasi Jabatan — Kebun Editor Uji')
-            ->assertSee('Kembali ke Daftar Unit')
+            ->assertDontSee('Kembali ke Daftar Unit')
+            ->assertSee('Tambah Jabatan')
             ->assertSee(route('admin.master.formasi.index'), false);
 
         $this->actingAs($this->admin)->get(route('admin.master.formasi.index', ['unit' => $this->unit->id]))
@@ -466,7 +472,6 @@ class FormasiEditorTest extends TestCase
             'golongan' => 'IVB/06',
             'status_karyawan' => 'Tetap (PKWTT)',
             'tanggal_pensiun' => '2030-02-01',
-            'tanggal_mbt' => '2029-02-01',
         ]);
 
         $html = $this->editor()->call('viewOccupants', $seatId)
@@ -475,7 +480,6 @@ class FormasiEditorTest extends TestCase
             ->assertSee('Bidang TAN')
             ->assertSee('IVB/06')
             ->assertSee('Tetap (PKWTT)')
-            ->assertSee('01 Feb 2029')
             ->assertSee('01 Feb 2030')
             ->assertDontSee('Lihat Profil')
             ->assertSee('Tutup Panel')
@@ -583,7 +587,7 @@ class FormasiEditorTest extends TestCase
             ->assertDontSee('Total Kuota')
             ->assertSee('1 formasi melebihi kuota');
 
-        $this->assertSame(['units' => 1, 'seats' => 1, 'kuota' => 1, 'filled' => 2, 'over' => 1, 'vacant' => 0, 'vacant_formasi' => 0], $component->instance()->overviewStats);
+        $this->assertSame(['units' => 1, 'non_operational' => 0, 'seats' => 1, 'kuota' => 1, 'filled' => 2, 'over' => 1, 'vacant' => 0, 'vacant_formasi' => 0], $component->instance()->overviewStats);
     }
 
     public function test_add_dialog_is_one_form_with_name_suggestions_and_no_separate_create_button(): void
@@ -596,7 +600,8 @@ class FormasiEditorTest extends TestCase
         DB::table('position_unit')->insert(['unit_id' => $sibling->id, 'position_id' => $suggested->id, 'kuota' => 1, 'bidang' => 'TAN', 'created_at' => now(), 'updated_at' => now()]);
 
         $this->editor()
-            ->call('openAddSeat')
+            ->dispatch('open-formasi-add-seat')
+            ->assertSet('addingSeat', true)
             ->assertSee('Tambah Jabatan ke Formasi')
             ->assertSeeHtml('role="combobox"')
             ->assertDontSeeHtml('<datalist')
@@ -861,5 +866,201 @@ class FormasiEditorTest extends TestCase
             ->assertOk()
             ->assertSee('Aksi Unit')
             ->assertDontSee('Setiap perubahan dicatat pada riwayat perubahan master');
+    }
+
+    public function test_non_operational_unit_filters_badges_banner_and_export_work_as_expected(): void
+    {
+        Excel::fake();
+        Excel::matchByRegex();
+
+        $nonOp = Unit::create([
+            'nama' => 'Proyek Pemeliharaan Aset',
+            'kode' => 'Proyek',
+            'wilayah' => 'Wilayah Kalimantan Selatan/Tengah',
+            'is_active' => true,
+            'operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL,
+            'urutan' => 5,
+        ]);
+        $closed = Unit::create([
+            'nama' => 'Kebun Ditutup Penuh',
+            'kode' => 'Kebun',
+            'wilayah' => 'Wilayah Kalimantan Timur',
+            'is_active' => false,
+            'operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL,
+            'urutan' => 6,
+        ]);
+
+        // Filter Non-Operasional hanya menampilkan unit aktif berstatus non_operasional.
+        Livewire::actingAs($this->admin)->test(FormasiEditor::class)
+            ->set('statusFilter', 'non_operational')
+            ->assertSee('Proyek Pemeliharaan Aset')
+            ->assertSee('Non-Operasional')
+            ->assertDontSee('Kebun Editor Uji')
+            ->assertDontSee('Kebun Ditutup Penuh')
+            ->call('exportFormasi');
+
+        Excel::assertDownloaded('/^Formasi_Unit_PTPN4_Reg5_\d{8}_\d{6}\.xlsx$/', function (FormasiExport $export) {
+            $this->assertSame(['Proyek Pemeliharaan Aset'], $export->collection()->pluck(1)->all());
+            $this->assertSame('Non-Operasional', $export->collection()->first()[3]);
+
+            return true;
+        });
+
+        // Filter Aktif (Beroperasi) tidak mencampurkan unit Non-Operasional maupun unit Nonaktif.
+        Livewire::actingAs($this->admin)->test(FormasiEditor::class)
+            ->set('statusFilter', 'active')
+            ->assertSee('Kebun Editor Uji')
+            ->assertDontSee('Proyek Pemeliharaan Aset')
+            ->assertDontSee($closed->nama);
+
+        // Layar detail unit Non-Operasional menampilkan banner penjelasan dan opsi aksi operasional.
+        Livewire::actingAs($this->admin)->test(FormasiEditor::class, ['unitId' => $nonOp->id])
+            ->assertSee('Unit Kerja Non-Operasional (Pemeliharaan Aset)')
+            ->assertSee('pemeliharaan unit dan aset');
+    }
+
+    public function test_acting_job_history_holder_from_another_position_syncs_seat_status_unit_overview_and_occupants_drawer(): void
+    {
+        $position = $this->position('Manajer', 'Karpim', 'RM-1');
+        $seatId = $this->seat($position, 1, 'TEK');
+
+        $originUnit = Unit::create([
+            'nama' => 'Kebun Asal Plt',
+            'kode' => 'Kebun',
+            'wilayah' => 'Wilayah Kalimantan Selatan/Tengah',
+            'is_active' => true,
+            'urutan' => 2,
+        ]);
+
+        $employee = Employee::factory()->create([
+            'nama' => 'DARYONO',
+            'unit_kerja' => $originUnit->nama,
+            'jabatan' => 'Manajer',
+            'status_penugasan' => 'Definitif',
+            'golongan' => 'IVA/02',
+            'status_karyawan' => 'Tetap (PKWTT)',
+        ]);
+
+        JobHistory::create([
+            'employee_nik' => $employee->nik,
+            'jabatan' => 'Manajer',
+            'unit_kerja' => $this->unit->nama,
+            'status_penugasan' => 'Plt',
+            'jenis_mutasi' => 'PENUGASAN_SEMENTARA',
+            'tmt_awal' => now()->subMonth()->toDateString(),
+            'tmt_akhir' => null,
+            'is_applied' => true,
+        ]);
+
+        // 1. Layar unit: status menjadi Diisi Pj/Plt (bukan Kosong) dan Terisi menunjukkan 0 definitif + 1 Pj/Plt.
+        $unitComponent = $this->editor()
+            ->assertSee('Diisi Pj/Plt')
+            ->assertSee('1 Pj/Plt')
+            ->assertSee('Definitif · 1 Pj/Plt aktif');
+
+        $seat = $unitComponent->instance()->seats->firstWhere('id', $seatId);
+        $this->assertNotNull($seat);
+        $this->assertSame('acting', $seat->state);
+        $this->assertSame(0, $seat->filled);
+        $this->assertSame(1, $seat->acting);
+        $this->assertSame(1, $seat->total_holders);
+        $this->assertSame(1, $seat->vacant_slots);
+
+        // 2. Drawer Pemegang Jabatan memuat pejabat Plt beserta status Plt & unit asalnya, tanpa membocorkan teks NIK.
+        $unitComponent->call('viewOccupants', $seatId)
+            ->assertSee('DARYONO')
+            ->assertSee('Plt')
+            ->assertSee($originUnit->nama)
+            ->assertSee('0 definitif dari 1 kuota · 1 Pj/Plt')
+            ->assertDontSeeText($employee->nik);
+
+        $log = MasterAuditLog::where('action', 'seat_access.view_occupants')->sole();
+        $this->assertSame(1, $log->new_values['jumlah_baris']);
+
+        // 3. Layar daftar unit juga menampilkan indikator Pj/Plt dan kekosongan definitif yang sinkron.
+        $overviewComponent = Livewire::actingAs($this->admin)->test(FormasiEditor::class)
+            ->assertSee('1 Pj/Plt');
+
+        $overviewRow = $overviewComponent->instance()->unitOverview->firstWhere('id', $this->unit->id);
+        $this->assertNotNull($overviewRow);
+        $this->assertSame(0, $overviewRow->filled);
+        $this->assertSame(1, $overviewRow->acting);
+        $this->assertSame(1, $overviewRow->vacant);
+    }
+
+    public function test_cross_module_sync_invariant_between_formasi_editor_job_vacancy_and_structure_as_of(): void
+    {
+        $manajer = $this->position('Manajer', 'Karpim', 'RM-1');
+        $asisten = $this->position('Asisten Mutu', 'Karpim', 'RM-3');
+        $pjsPos = $this->position('Asisten Teknik', 'Karpim', 'RM-3');
+        $this->seat($manajer, 1, 'TEK');
+        $this->seat($asisten, 1, 'TEK');
+        $this->seat($pjsPos, 1, 'TEK');
+
+        $origin = Unit::create([
+            'nama' => 'Kebun Asal Sync',
+            'kode' => 'Kebun',
+            'wilayah' => 'Wilayah Kalimantan Barat',
+            'is_active' => true,
+            'urutan' => 2,
+        ]);
+
+        // 1. Definitif holder on unit (with matching open JobHistory).
+        $defEmp = Employee::factory()->create(['unit_kerja' => $this->unit->nama, 'jabatan' => $asisten->nama, 'status_penugasan' => 'Definitif']);
+
+        // 2. Direct acting holder on employees table (Pjs) + matching open JobHistory.
+        $pjsEmp = Employee::factory()->create(['unit_kerja' => $this->unit->nama, 'jabatan' => $pjsPos->nama, 'status_penugasan' => 'Pejabat Sementara (Pjs)']);
+
+        // 3. Cross-unit Plt holder on Manajer (origin on employees, Plt open JobHistory on $this->unit).
+        $pltEmp = Employee::factory()->create(['unit_kerja' => $origin->nama, 'jabatan' => $manajer->nama, 'status_penugasan' => 'Definitif']);
+
+        JobHistory::withTrashed()->whereIn('employee_nik', [$defEmp->nik, $pjsEmp->nik, $pltEmp->nik])->forceDelete();
+        JobHistory::create(['employee_nik' => $defEmp->nik, 'unit_kerja' => $this->unit->nama, 'jabatan' => $asisten->nama, 'status_penugasan' => 'Definitif', 'tmt_awal' => now()->subMonths(2)->toDateString(), 'is_applied' => true]);
+        JobHistory::create(['employee_nik' => $pjsEmp->nik, 'unit_kerja' => $this->unit->nama, 'jabatan' => $pjsPos->nama, 'status_penugasan' => 'Pejabat Sementara (Pjs)', 'tmt_awal' => now()->subMonths(2)->toDateString(), 'is_applied' => true]);
+        JobHistory::create(['employee_nik' => $pltEmp->nik, 'unit_kerja' => $origin->nama, 'jabatan' => $manajer->nama, 'status_penugasan' => 'Definitif', 'tmt_awal' => now()->subMonths(6)->toDateString(), 'is_applied' => true]);
+        JobHistory::create(['employee_nik' => $pltEmp->nik, 'unit_kerja' => $this->unit->nama, 'jabatan' => $manajer->nama, 'status_penugasan' => 'Plt', 'tmt_awal' => now()->subMonth()->toDateString(), 'is_applied' => true]);
+
+        // 4. Snapshot applied SK today so StructureAsOfService matches live DB.
+        StructureDecree::create([
+            'sk_number' => 'SK/SYNC/2026',
+            'title' => 'SK Uji Sinkronisasi',
+            'sk_date' => now()->toDateString(),
+            'effective_date' => now()->toDateString(),
+            'status' => StructureDecree::STATUS_APPLIED,
+            'applied_at' => now(),
+            'snapshot' => app(StructureReader::class)->current(),
+            'source_path' => 'decrees/sync.xlsx',
+            'source_sha256' => str_repeat('a', 64),
+        ]);
+
+        $editorSeats = $this->editor()->instance()->seats->keyBy('jabatan');
+        $editorOverview = Livewire::actingAs($this->admin)->test(FormasiEditor::class)->instance()->unitOverview->firstWhere('id', $this->unit->id);
+        $vacancySeats = app(JobVacancyService::class)->getFormasiSeats(unitKerja: $this->unit->nama)->keyBy('jabatan');
+        $asOfReport = app(StructureAsOfService::class)->report(now());
+        $asOfSeats = collect($asOfReport['rows'])->where('unit', $this->unit->nama)->keyBy('jabatan');
+        $asOfUnit = collect($asOfReport['units'])->firstWhere('unit', $this->unit->nama);
+
+        foreach (['Manajer', 'Asisten Mutu', 'Asisten Teknik'] as $jabatan) {
+            $e = $editorSeats[$jabatan];
+            $v = $vacancySeats[$jabatan];
+            $s = $asOfSeats[$jabatan];
+
+            $this->assertSame($v->kuota, $e->kuota, "Kuota mismatch for {$jabatan}");
+            $this->assertSame($v->filled, $e->filled, "Filled mismatch for {$jabatan}");
+            $this->assertSame($v->acting, $e->acting, "Acting mismatch for {$jabatan}");
+            $this->assertSame($v->vacant_slots, $e->vacant_slots, "Vacant mismatch for {$jabatan}");
+            $this->assertSame($v->status, $e->state, "State mismatch for {$jabatan}");
+
+            $this->assertSame($v->filled, $s['holder_count'], "StructureAsOf definitive mismatch for {$jabatan}");
+            $this->assertSame($v->acting, $s['acting_count'], "StructureAsOf acting mismatch for {$jabatan}");
+        }
+
+        $this->assertSame(1, $editorOverview->filled);
+        $this->assertSame(2, $editorOverview->acting);
+        $this->assertSame(2, $editorOverview->vacant);
+        $this->assertSame($editorOverview->filled, $asOfUnit['filled']);
+        $this->assertSame($editorOverview->acting, $asOfUnit['acting']);
+
+        $this->artisan('hris:audit-sync')->assertExitCode(0);
     }
 }

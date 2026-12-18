@@ -1,10 +1,10 @@
 @php
-    $fieldClass = 'w-full px-3 py-2 bg-surface-50/70 border border-surface-200 rounded-xl text-xs font-medium text-surface-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition';
+    $fieldClass = 'w-full px-3.5 py-2.5 min-h-[40px] bg-surface-50/70 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition';
 @endphp
 <div class="space-y-6">
     @if ($notice)
-        <div role="status" class="flex items-start gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
-            <i class="fas fa-circle-check mt-0.5" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
+            <i class="fas fa-circle-check shrink-0" aria-hidden="true"></i>
             <span>{{ $notice }}</span>
         </div>
     @endif
@@ -19,10 +19,21 @@
             $overQuota = $seats->where('over_quota', true)->count();
         @endphp
 
+        @if ($unit->isNonOperational())
+            <div role="status" class="flex items-baseline gap-2.5 p-4 bg-warning-50 text-warning-900 border border-warning-200 rounded-xl shadow-xs text-sm">
+                <i class="fas fa-shield-halved shrink-0 text-warning-700" aria-hidden="true"></i>
+                <div>
+                    <p class="font-semibold">Unit Kerja Non-Operasional (Pemeliharaan Aset)</p>
+                    <p class="text-xs text-warning-800">Unit ini tidak beroperasi secara komersial, namun tetap aktif secara administratif agar karyawan penanggung jawab pemeliharaan unit dan aset tetap terkelola pada formasi dan modul Mutasi.</p>
+                </div>
+            </div>
+        @endif
+
         <!-- Ringkasan -->
+        @php $actingTotal = (int) $seats->sum('acting') @endphp
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
             <x-admin.kpi-card title="Jumlah Jabatan" :value="$seats->count()" :subtitle="'Total kuota '.number_format((int) $seats->sum('kuota'), 0, ',', '.')" icon="fas fa-briefcase" theme="primary" />
-            <x-admin.kpi-card title="Terisi" :value="$seats->sum('filled')" subtitle="Karyawan menempati formasi" icon="fas fa-user-check" theme="teal" />
+            <x-admin.kpi-card title="Terisi" :value="$seats->sum('filled')" :subtitle="$actingTotal > 0 ? 'Definitif · '.$actingTotal.' Pj/Plt aktif' : 'Karyawan menempati formasi'" icon="fas fa-user-check" theme="teal" />
             @php $vacantSlots = (int) $seats->sum('vacant_slots') @endphp
             <x-admin.kpi-card title="Kosong" :value="$vacantSlots" subtitle="Kuota belum terisi" icon="fas fa-user-clock" :theme="$vacantSlots > 0 ? 'warning' : 'neutral'" :active="$seatStatusFilter === 'vacant'"
                 role="button" tabindex="0" aria-pressed="{{ $seatStatusFilter === 'vacant' ? 'true' : 'false' }}" wire:click="toggleVacantFilter" wire:keydown.enter="toggleVacantFilter" wire:keydown.space.prevent="toggleVacantFilter" />
@@ -36,8 +47,8 @@
 
         <!-- Formasi jabatan: judul, pencarian, filter, dan tabel dalam satu kartu (pola yang sama dengan daftar unit dan modul Karyawan) -->
         <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden">
-            <div wire:loading.delay wire:target="seatQuery,rmFilter,bidangFilter,seatStatusFilter,toggleOverQuotaFilter,toggleVacantFilter,resetSeatFilters,sortBy" class="w-full h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
-            {{-- Shared toolbar and header; Tambah Jabatan and Ekspor Excel sit in the header with the list they act on. --}}
+            <div wire:loading.delay wire:target="seatQuery,rmFilter,bidangFilter,seatStatusFilter,toggleOverQuotaFilter,toggleVacantFilter,resetSeatFilters,sortBy" class="w-full h-1 bg-primary-600 motion-safe:animate-pulse"></div>
+            {{-- Shared toolbar and header; primary Tambah Jabatan CTA sits in module-header while Ekspor Excel stays on the table header. --}}
             <x-admin.table.toolbar
                 table-id="formasi-seats"
                 search-model="seatQuery"
@@ -47,52 +58,53 @@
                 :has-active-filters="$this->hasSeatFilters()"
                 :search="$seatQuery"
                 search-placeholder="Cari nama jabatan..." />
-            <x-admin.table.header :title="'Formasi Jabatan — '.$unit->nama" :paginator="$pagedSeats" noun="Jabatan" :export="true" export-action="exportFormasi">
-                <x-slot:actions>
-                    <x-admin.button size="sm" icon="fas fa-plus" wire:click="openAddSeat">Tambah Jabatan</x-admin.button>
-                </x-slot:actions>
-            </x-admin.table.header>
+            <x-admin.table.header :title="'Formasi Jabatan — '.$unit->nama" :paginator="$pagedSeats" noun="Jabatan" :export="true" export-action="exportFormasi" />
 
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="bg-surface-50 border-b border-surface-200">
-                            <x-admin.table.th sortable field="jabatan" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Jabatan</x-admin.table.th>
-                            <x-admin.table.th sortable field="rm_level" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">RM Band</x-admin.table.th>
-                            <x-admin.table.th sortable field="bidang" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Bidang</x-admin.table.th>
-                            <x-admin.table.th sortable field="kuota" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Kuota</x-admin.table.th>
-                            <x-admin.table.th sortable field="filled" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Terisi</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Status</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5 text-right">Aksi</x-admin.table.th>
+                            <x-admin.table.th sortable field="jabatan" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Jabatan</x-admin.table.th>
+                            <x-admin.table.th sortable field="rm_level" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">RM Band</x-admin.table.th>
+                            <x-admin.table.th sortable field="bidang" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Bidang</x-admin.table.th>
+                            <x-admin.table.th sortable field="kuota" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Kuota</x-admin.table.th>
+                            <x-admin.table.th sortable field="filled" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Terisi</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Status</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4 text-right">Aksi</x-admin.table.th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-surface-200 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="sortBy,seatQuery,rmFilter,bidangFilter,seatStatusFilter,startUpdateSeat,startRemoveSeat,confirm">
+                    <tbody class="divide-y divide-surface-100 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="sortBy,seatQuery,rmFilter,bidangFilter,seatStatusFilter,startUpdateSeat,startRemoveSeat,confirm">
                         @forelse ($pagedSeats as $seat)
                             <tr class="hover:bg-surface-50/75 transition" wire:key="seat-{{ $seat->id }}">
-                                <td class="py-3.5 px-5 font-semibold text-surface-900">
+                                <td class="py-3 px-4 font-semibold text-surface-900">
                                     {{ $seat->jabatan }}
                                     @unless ($seat->position_active)
                                         <span class="ml-1 inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold bg-surface-100 text-surface-600">Nonaktif</span>
                                     @endunless
                                 </td>
-                                <td class="py-3.5 px-5">
+                                <td class="py-3 px-4">
                                     <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($seat->rm_level) }}">{{ $seat->rm_level ?? '-' }}</span>
                                 </td>
-                                <td class="py-3.5 px-5 text-surface-600">{{ $seat->bidang ?? '-' }}</td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $seat->kuota }}</td>
-                                <td class="py-3.5 px-5 tabular-nums">
-                                    @if ($seat->filled > 0)
-                                        <button type="button" wire:click="viewOccupants({{ $seat->id }})" wire:loading.attr="disabled" wire:loading.class="opacity-50 cursor-wait" wire:target="viewOccupants({{ $seat->id }})" aria-label="Lihat {{ $seat->filled }} karyawan pada formasi {{ $seat->jabatan }}"
-                                            class="font-semibold text-primary-700 underline decoration-dotted underline-offset-2 hover:text-primary-900 cursor-pointer rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ $seat->filled }}</button>
+                                <td class="py-3 px-4 text-surface-600">{{ $seat->bidang ?? '-' }}</td>
+                                <td class="py-3 px-4 font-mono tabular-nums">{{ $seat->kuota }}</td>
+                                <td class="py-3 px-4 font-mono tabular-nums">
+                                    @if ($seat->total_holders > 0)
+                                        <button type="button" wire:click="viewOccupants({{ $seat->id }})" wire:loading.attr="disabled" wire:loading.class="opacity-50 cursor-wait" wire:target="viewOccupants({{ $seat->id }})" aria-label="Lihat {{ $seat->total_holders }} pemegang pada formasi {{ $seat->jabatan }}"
+                                            class="group text-left font-semibold text-primary-700 hover:text-primary-900 cursor-pointer rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                                            <span class="underline decoration-dotted underline-offset-2">{{ $seat->filled }}</span>
+                                            @if ($seat->acting > 0)
+                                                <span class="block font-sans text-[11px] font-medium text-warning-800 group-hover:text-warning-900">{{ $seat->acting }} Pj/Plt</span>
+                                            @endif
+                                        </button>
                                     @else
                                         {{ $seat->filled }}
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-5">
+                                <td class="py-3 px-4">
                                     {{-- Status dan labelnya berasal dari JobVacancyService, sama dengan tab Sebaran Formasi. --}}
                                     <x-admin.master.seat-status :status="$seat->state" :label="\App\Services\JobVacancyService::SEAT_STATUS_LABELS[$seat->state]" />
                                 </td>
-                                <td class="py-3.5 px-5 text-right">
+                                <td class="py-3 px-4 text-right">
                                     <x-admin.row-menu :label="$seat->jabatan">
                                         <x-admin.master.menu-item icon="fas fa-sliders" wire:click="openEditSeat({{ $seat->id }})">Ubah Kuota &amp; Bidang</x-admin.master.menu-item>
                                         <x-admin.master.menu-item icon="fas fa-pencil-alt" :action="$dialogs->editPosition($seat, $unit)">Ubah Jabatan</x-admin.master.menu-item>
@@ -137,8 +149,8 @@
         @endphp
         @php $unregistered = $this->unregisteredEmployeeUnits @endphp
         @if ($unregistered->isNotEmpty())
-            <div role="status" class="flex items-start gap-2.5 p-4 bg-warning-50 text-warning-800 border border-warning-200 rounded-xl shadow-xs text-sm">
-                <i class="fas fa-triangle-exclamation mt-0.5" aria-hidden="true"></i>
+            <div role="status" class="flex items-baseline gap-2.5 p-4 bg-warning-50 text-warning-800 border border-warning-200 rounded-xl shadow-xs text-sm">
+                <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>
                 <div class="space-y-1">
                     <p class="font-semibold">{{ number_format($unregistered->sum('total')) }} karyawan tercatat pada {{ $unregistered->count() }} unit kerja yang belum terdaftar di Master Unit, sehingga tidak terhitung pada kolom Terisi.</p>
                     <p class="text-xs">
@@ -151,7 +163,7 @@
 
         <!-- Ringkasan lintas unit -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
-            <x-admin.kpi-card title="Unit Kerja" :value="$stats['units']" subtitle="Unit terdaftar" icon="fas fa-building" theme="teal" />
+            <x-admin.kpi-card title="Unit Kerja" :value="$stats['units']" :subtitle="$stats['non_operational'] > 0 ? $stats['non_operational'].' unit non-operasional' : 'Unit terdaftar'" icon="fas fa-building" theme="teal" />
             <x-admin.kpi-card title="Formasi Jabatan" :value="$stats['seats']" :subtitle="'Total kuota '.number_format((int) $stats['kuota'], 0, ',', '.')" icon="fas fa-briefcase" theme="primary" />
             <x-admin.kpi-card title="Terisi" :value="$stats['filled']" :badge="$stats['kuota'] > 0 ? round($stats['filled'] / $stats['kuota'] * 100).'%' : null" :subtitle="$stats['over'].' formasi melebihi kuota'" icon="fas fa-user-check" theme="primary" />
             <x-admin.kpi-card title="Formasi Kosong" :value="$stats['vacant_formasi']" :subtitle="$stats['vacant'].' kuota kosong'" icon="fas fa-user-clock" :theme="$stats['vacant'] > 0 ? 'warning' : 'neutral'" :href="route('admin.master.sebaran.index', ['status' => 'kosong'])" />
@@ -159,7 +171,7 @@
 
         <!-- Daftar unit: pencarian, filter, dan tabel dalam satu kartu (pola yang sama dengan modul Karyawan) -->
         <div class="bg-white rounded-2xl border border-surface-200 shadow-xs overflow-hidden">
-            <div wire:loading.delay wire:target="unitQuery,wilayahFilter,statusFilter,resetUnitFilters,sortBy" class="w-full h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
+            <div wire:loading.delay wire:target="unitQuery,wilayahFilter,statusFilter,resetUnitFilters,sortBy" class="w-full h-1 bg-primary-600 motion-safe:animate-pulse"></div>
             {{-- Shared toolbar and header; Ekspor Excel sits in the header like every other table (exportFormasi). --}}
             <x-admin.table.toolbar
                 table-id="formasi-units"
@@ -176,34 +188,39 @@
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="bg-surface-50 border-b border-surface-200">
-                            <x-admin.table.th sortable field="nama" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Unit Kerja</x-admin.table.th>
-                            <x-admin.table.th sortable field="wilayah" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Wilayah</x-admin.table.th>
-                            <x-admin.table.th sortable field="seats" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Jabatan</x-admin.table.th>
-                            <x-admin.table.th sortable field="kuota" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Kuota</x-admin.table.th>
-                            <x-admin.table.th sortable field="filled" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Terisi</x-admin.table.th>
-                            <x-admin.table.th sortable field="vacant" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3.5 px-5">Kosong</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5 text-right">Aksi</x-admin.table.th>
+                            <x-admin.table.th sortable field="nama" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Unit Kerja</x-admin.table.th>
+                            <x-admin.table.th sortable field="wilayah" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Wilayah</x-admin.table.th>
+                            <x-admin.table.th sortable field="seats" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Jabatan</x-admin.table.th>
+                            <x-admin.table.th sortable field="kuota" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Kuota</x-admin.table.th>
+                            <x-admin.table.th sortable field="filled" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Terisi</x-admin.table.th>
+                            <x-admin.table.th sortable field="vacant" :sort-field="$sortField" :sort-direction="$sortDirection" class="py-3 px-4">Kosong</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4 text-right">Aksi</x-admin.table.th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-surface-200 text-surface-800">
+                    <tbody class="divide-y divide-surface-100 text-surface-800">
                         @forelse ($this->pagedOverview as $row)
                             <tr class="hover:bg-surface-50/75 transition" wire:key="overview-{{ $row->id }}">
-                                <td class="py-3.5 px-5 font-semibold text-surface-900">
+                                <td class="py-3 px-4 font-semibold text-surface-900">
                                     <a href="{{ route('admin.master.formasi.show', $row->id) }}" wire:navigate class="hover:text-primary-700 transition">{{ $row->nama }}</a>
-                                    @unless ($row->is_active)
+                                    @if (! $row->is_active)
                                         <span class="ml-1 inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold bg-surface-100 text-surface-600">Nonaktif</span>
-                                    @endunless
+                                    @elseif ($row->operational_status === \App\Models\Unit::OPERATIONAL_NON_OPERATIONAL)
+                                        <span class="ml-1 inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold bg-warning-50 text-warning-800 border border-warning-200">Non-Operasional</span>
+                                    @endif
                                 </td>
-                                <td class="py-3.5 px-5 text-surface-600">{{ $row->wilayah }}</td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $row->seats }}</td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $row->kuota }}</td>
-                                <td class="py-3.5 px-5 tabular-nums">
+                                <td class="py-3 px-4 text-surface-600">{{ $row->wilayah }}</td>
+                                <td class="py-3 px-4 font-mono tabular-nums">{{ $row->seats }}</td>
+                                <td class="py-3 px-4 font-mono tabular-nums">{{ $row->kuota }}</td>
+                                <td class="py-3 px-4 font-mono tabular-nums">
                                     {{ $row->filled }}
+                                    @if ($row->acting > 0)
+                                        <span class="block font-sans text-[11px] text-warning-800">{{ $row->acting }} Pj/Plt</span>
+                                    @endif
                                     @if ($row->over > 0)
                                         <span class="ml-1 inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-danger-50 text-danger-700 border border-danger-200">{{ $row->over }} melebihi</span>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-5 tabular-nums">
+                                <td class="py-3 px-4 font-mono tabular-nums">
                                     @if ($row->vacant > 0)
                                         <a href="{{ route('admin.master.sebaran.index', ['tampilan' => 'unit', 'unit' => $row->nama, 'status' => 'kosong']) }}" wire:navigate aria-label="Lihat {{ $row->vacant }} kuota kosong pada {{ $row->nama }}"
                                             class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-warning-50 text-warning-800 border border-warning-200 hover:bg-warning-100 transition">{{ $row->vacant }} kosong</a>
@@ -211,11 +228,14 @@
                                         <span class="text-surface-400">0</span>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-5 text-right">
+                                <td class="py-3 px-4 text-right">
                                     @php $unitModel = $unitModels[$row->id]; @endphp
                                     <x-admin.row-menu :label="'unit '.$row->nama">
                                         <x-admin.master.menu-item icon="fas fa-sitemap" :href="route('admin.master.formasi.show', $row->id)">Kelola Formasi</x-admin.master.menu-item>
                                         <x-admin.master.menu-item icon="fas fa-pencil-alt" :action="$dialogs->editUnit($unitModel)">Ubah Unit</x-admin.master.menu-item>
+                                        @if ($row->is_active)
+                                            <x-admin.master.menu-item icon="fas fa-shield-halved" :action="$dialogs->toggleOperationalStatus($unitModel)">{{ $row->operational_status === \App\Models\Unit::OPERATIONAL_NON_OPERATIONAL ? 'Aktifkan Operasional' : 'Tetapkan Non-Operasional' }}</x-admin.master.menu-item>
+                                        @endif
                                         <x-admin.master.menu-item :icon="$row->is_active ? 'fas fa-ban' : 'fas fa-circle-check'" :action="$dialogs->toggleUnit($unitModel)">{{ $row->is_active ? 'Nonaktifkan Unit' : 'Aktifkan Unit' }}</x-admin.master.menu-item>
                                         <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated :action="$dialogs->deleteUnit($unitModel)">Hapus Unit</x-admin.master.menu-item>
                                     </x-admin.row-menu>
@@ -299,8 +319,12 @@
                 get suggestions() {
                     const term = this.nama.trim().toLowerCase();
                     if (term.length < 2) { return []; }
+                    const tokens = term.split(/\s+/).filter(Boolean);
                     return Object.values(this.catalog)
-                        .filter(item => item.nama.toLowerCase().includes(term))
+                        .filter(item => {
+                            const name = item.nama.toLowerCase();
+                            return tokens.every(tok => name.includes(tok));
+                        })
                         .slice(0, 8);
                 },
                 pick(item) { this.nama = item.nama; this.suggestOpen = false; this.activeIndex = -1; },
@@ -346,20 +370,23 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label for="formasi-add-rm" class="block text-xs font-bold text-surface-700 mb-1.5">RM Band</label>
-                        <select id="formasi-add-rm" x-model="rm" x-bind:disabled="!!match" class="{{ $fieldClass }} disabled:opacity-60 disabled:cursor-not-allowed">
-                            @foreach ($rmOptions as $option)
-                                <option value="{{ $option['value'] }}">{{ $option['label'] }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.listbox
+                            id="formasi-add-rm"
+                            label="RM Band"
+                            x-model="rm"
+                            disabled-expr="!!match"
+                            :options="$rmOptions"
+                        />
                     </div>
                     <div>
                         <label for="formasi-add-bidang" class="block text-xs font-bold text-surface-700 mb-1.5">Bidang <span class="text-danger-700" aria-hidden="true">*</span></label>
-                        <select id="formasi-add-bidang" x-model="bidang" class="{{ $fieldClass }}">
-                            <option value="">— Pilih bidang —</option>
-                            @foreach ($bidangList as $code => $label)
-                                <option value="{{ $code }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.listbox
+                            id="formasi-add-bidang"
+                            label="Bidang"
+                            x-model="bidang"
+                            placeholder="— Pilih bidang —"
+                            :options="$bidangList"
+                        />
                     </div>
                 </div>
                 <div class="w-1/2 pr-1.5">
@@ -386,12 +413,13 @@
                 <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label for="formasi-edit-bidang" class="block text-xs font-bold text-surface-700 mb-1.5">Bidang</label>
-                                <select id="formasi-edit-bidang" x-model="bidang" class="{{ $fieldClass }}">
-                                    <option value="">—</option>
-                                    @foreach ($bidangList as $code => $label)
-                                        <option value="{{ $code }}">{{ $label }}</option>
-                                    @endforeach
-                                </select>
+                                <x-admin.listbox
+                                    id="formasi-edit-bidang"
+                                    label="Bidang"
+                                    x-model="bidang"
+                                    placeholder="—"
+                                    :options="$bidangList"
+                                />
                             </div>
                             <div>
                                 <label for="formasi-edit-kuota" class="block text-xs font-bold text-surface-700 mb-1.5">Kuota</label>
@@ -414,7 +442,7 @@
             close-action="closeOccupants"
             :employees="$this->occupants"
             :count="count($this->occupants)"
-            :subtitle="$occupantSeat->jabatan.' — '.$occupantSeat->filled.' dari '.$occupantSeat->kuota.' kuota terisi'"
+            :subtitle="$occupantSeat->acting > 0 ? $occupantSeat->jabatan.' — '.$occupantSeat->filled.' definitif dari '.$occupantSeat->kuota.' kuota · '.$occupantSeat->acting.' Pj/Plt' : $occupantSeat->jabatan.' — '.$occupantSeat->filled.' dari '.$occupantSeat->kuota.' kuota terisi'"
             empty-text="Belum ada karyawan pada jabatan ini">
             <x-slot:badges>
                 <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($occupantSeat->rm_level) }}">{{ $occupantSeat->rm_level ?? '-' }}</span>
@@ -422,10 +450,10 @@
                     <span class="px-2 py-0.5 rounded-md font-semibold text-[10px] bg-surface-200/80 text-surface-800">Bidang {{ $occupantSeat->bidang }}</span>
                 @endif
             </x-slot:badges>
-            @if ($occupantSeat->filled > count($this->occupants))
+            @if ($occupantSeat->total_holders > count($this->occupants))
                 <x-slot:header>
                     <p class="text-[11px] text-warning-800 bg-warning-50 border border-warning-200/80 rounded-lg px-3 py-2" role="status">
-                        Menampilkan {{ count($this->occupants) }} dari {{ $occupantSeat->filled }} karyawan. Gunakan Daftar Karyawan untuk melihat seluruhnya.
+                        Menampilkan {{ count($this->occupants) }} dari {{ $occupantSeat->total_holders }} karyawan. Gunakan Daftar Karyawan untuk melihat seluruhnya.
                     </p>
                 </x-slot:header>
             @endif

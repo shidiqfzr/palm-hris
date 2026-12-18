@@ -28,7 +28,7 @@ class MutasiChainProcessTest extends TestCase
     {
         parent::setUp();
 
-        $this->adminUser = User::factory()->create(['role' => 'admin']);
+        $this->adminUser = User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     public function test_can_render_chain_mutasi_page(): void
@@ -291,8 +291,8 @@ class MutasiChainProcessTest extends TestCase
         $component->set('nodes.0.jenis_mutasi', 'DEMOSI');
         $positionsDemosi = $component->instance()->getAvailableTargetPositionsForNode(0);
         $this->assertEmpty($positionsDemosi);
-        $component->assertSee('Tidak Ada Formasi Eselon Sesuai di Unit Ini')
-            ->assertSee('Tidak ditemukan formasi yang memenuhi kualifikasi tingkat eselon');
+        $component->assertSee('Tidak Ada Formasi RM Band Sesuai di Unit Ini')
+            ->assertSee('Tidak ditemukan formasi yang memenuhi kualifikasi RM Band');
     }
 
     public function test_ordered_flow_nodes_orders_by_causal_domino_path(): void
@@ -1088,8 +1088,9 @@ class MutasiChainProcessTest extends TestCase
     {
         config(['hris.mutasi_chain.require_approval' => true]);
         [$a, $b, $c] = $this->makeRotationEmployees();
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm', 'name' => 'Penyusun Usulan']);
 
-        $this->buildRotation(Livewire::actingAs($this->adminUser)->test(MutasiChainProcess::class), $a, $b, $c)
+        $this->buildRotation(Livewire::actingAs($maker)->test(MutasiChainProcess::class), $a, $b, $c)
             ->assertSet('reviewMode', 'submit')
             ->assertSee('Tinjau &amp; Ajukan Persetujuan', false)
             ->call('openReviewModal')
@@ -1104,11 +1105,11 @@ class MutasiChainProcessTest extends TestCase
         $this->assertSame('Asisten Meliau', $a->refresh()->jabatan, 'Submitting must not move anyone.');
 
         // The maker sees a locked proposal and may only withdraw it; the server refuses any change
-        $makerView = fn () => Livewire::actingAs($this->adminUser)->test(MutasiChainProcess::class, ['usulan' => $proposal->id]);
+        $makerView = fn () => Livewire::actingAs($maker)->test(MutasiChainProcess::class, ['usulan' => $proposal->id]);
         $makerView()
             ->assertSet('isLocked', true)
             ->assertSet('reviewMode', 'none')
-            ->assertSee('Menunggu persetujuan admin lain')
+            ->assertSee('Menunggu persetujuan Kepala Bagian SDM')
             ->assertSee('Tarik Usulan')
             ->assertDontSee('Simpan Draf')
             ->assertSeeHtml('<fieldset disabled');
@@ -1117,8 +1118,8 @@ class MutasiChainProcessTest extends TestCase
         $makerView()->call('saveDraft')->assertForbidden();
         $this->assertSame('Asisten Belian', MutasiChainProposal::sole()->payload[0]['target_jabatan']);
 
-        // Another admin approves: the SK is issued from the stored inputs
-        $checker = User::factory()->create(['role' => 'admin', 'name' => 'Admin Penyetuju']);
+        // Approver (Kepala Bagian SDM) approves: the SK is issued from the stored inputs
+        $checker = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Penyetuju Usulan']);
         Livewire::actingAs($checker)
             ->test(MutasiChainProcess::class, ['usulan' => $proposal->id])
             ->assertSet('reviewMode', 'approve')
@@ -1142,8 +1143,9 @@ class MutasiChainProcessTest extends TestCase
     {
         config(['hris.mutasi_chain.require_approval' => true]);
         [$a, $b, $c] = $this->makeRotationEmployees();
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
 
-        $component = $this->buildRotation(Livewire::actingAs($this->adminUser)->test(MutasiChainProcess::class), $a, $b, $c)
+        $component = $this->buildRotation(Livewire::actingAs($maker)->test(MutasiChainProcess::class), $a, $b, $c)
             ->call('submitChain')
             ->assertHasErrors('chain_topology');
         $this->assertSame('Asisten Meliau', $a->refresh()->jabatan);
@@ -1151,7 +1153,7 @@ class MutasiChainProcessTest extends TestCase
         $component->call('submitForApproval');
         $proposal = MutasiChainProposal::sole();
 
-        Livewire::actingAs($this->adminUser)
+        Livewire::actingAs($maker)
             ->test(MutasiChainProcess::class, ['usulan' => $proposal->id])
             ->call('approveProposal')
             ->assertHasErrors('chain_topology');
@@ -1162,10 +1164,11 @@ class MutasiChainProcessTest extends TestCase
     {
         config(['hris.mutasi_chain.require_approval' => true]);
         [$a, $b, $c] = $this->makeRotationEmployees();
-        $this->buildRotation(Livewire::actingAs($this->adminUser)->test(MutasiChainProcess::class), $a, $b, $c)->call('submitForApproval');
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $this->buildRotation(Livewire::actingAs($maker)->test(MutasiChainProcess::class), $a, $b, $c)->call('submitForApproval');
         $proposal = MutasiChainProposal::sole();
 
-        $checker = User::factory()->create(['role' => 'admin']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
         Livewire::actingAs($checker)
             ->test(MutasiChainProcess::class, ['usulan' => $proposal->id])
             ->call('openRejectModal')
@@ -1180,7 +1183,7 @@ class MutasiChainProcessTest extends TestCase
 
         $this->assertSame(MutasiChainProposal::STATUS_REJECTED, $proposal->refresh()->status);
 
-        Livewire::actingAs($this->adminUser)
+        Livewire::actingAs($maker)
             ->test(MutasiChainProcess::class, ['usulan' => $proposal->id])
             ->assertSet('isLocked', false)
             ->assertSee('Dikembalikan untuk Revisi')
@@ -1199,7 +1202,7 @@ class MutasiChainProcessTest extends TestCase
         $this->buildRotation(Livewire::actingAs($this->adminUser)->test(MutasiChainProcess::class), $a, $b, $c)->call('saveDraft');
         $proposal = MutasiChainProposal::sole();
 
-        $otherAdmin = User::factory()->create(['role' => 'admin']);
+        $otherAdmin = User::factory()->create(['role' => 'kasubbag_sdm']);
         Livewire::actingAs($otherAdmin)
             ->test(MutasiChainProcess::class, ['usulan' => $proposal->id])
             ->assertNotFound();
@@ -1287,9 +1290,11 @@ class MutasiChainProcessTest extends TestCase
 
     public function test_a_role_that_may_only_approve_cannot_start_a_new_chain(): void
     {
-        config(['hris.permissions' => ['mutasi.prepare' => ['admin'], 'mutasi.approve' => ['admin', 'hr_manager']]]);
+        config(['hris.mutasi_chain.require_approval' => true]);
+        config(['hris.permissions' => ['mutasi.prepare' => ['kasubbag_sdm'], 'mutasi.approve' => ['kabag_sdm', 'hr_manager']]]);
         $manager = User::factory()->create(['role' => 'hr_manager']);
 
+        Livewire::actingAs($this->adminUser)->test(MutasiChainProcess::class)->assertForbidden();
         Livewire::actingAs($manager)->test(MutasiChainProcess::class)->assertForbidden();
     }
 
@@ -1301,21 +1306,138 @@ class MutasiChainProcessTest extends TestCase
         $this->actingAs($this->adminUser)
             ->get(route('admin.mutasi.index', ['tab' => 'usulan']))
             ->assertOk()
-            ->assertSee('Usulan Berantai')
-            ->assertSee('Susun Usulan Baru')
+            ->assertSee('Usulan Mutasi')
+            ->assertSee('Buat Mutasi Baru')
+            ->assertDontSee('Susun Usulan Baru')
+            ->assertDontSee('Usulan Tunggal')
             ->assertSeeLivewire('admin.mutasi-chain-proposal-table');
 
         Livewire::actingAs($this->adminUser)
             ->test(MutasiChainProposalTable::class)
             ->assertSee('SK/KOLEKTIF/2026/090')
+            ->assertSee('Berantai')
             ->assertSee('Draf')
             ->assertSee('Lanjutkan Penyusunan')
+            ->set('type', MutasiChainProposal::TYPE_SINGLE)
+            ->assertDontSee('SK/KOLEKTIF/2026/090')
+            ->set('type', MutasiChainProposal::TYPE_CHAIN)
+            ->assertSee('SK/KOLEKTIF/2026/090')
             ->set('status', 'pending')
             ->assertDontSee('SK/KOLEKTIF/2026/090');
 
-        // Another admin does not see someone else's unsubmitted draft
-        Livewire::actingAs(User::factory()->create(['role' => 'admin']))
+        // Another user does not see someone else's unsubmitted draft
+        Livewire::actingAs(User::factory()->create(['role' => 'kasubbag_sdm']))
             ->test(MutasiChainProposalTable::class)
             ->assertDontSee('SK/KOLEKTIF/2026/090');
+    }
+
+    public function test_chain_prefills_from_single_mutation_handoff(): void
+    {
+        $candidate = Employee::factory()->create([
+            'nik' => '13004853',
+            'nama' => 'Djoko Purwanto',
+            'jabatan' => 'Asisten Belian',
+            'unit_kerja' => 'Kebun Belian',
+            'rm_level' => 'RM-3',
+        ]);
+        $incumbent = Employee::factory()->create([
+            'nik' => '13004620',
+            'nama' => 'Donny Usman',
+            'jabatan' => 'Manajer Belian',
+            'unit_kerja' => 'Kebun Belian',
+            'rm_level' => 'RM-1',
+        ]);
+
+        $component = Livewire::actingAs($this->adminUser)->test(MutasiChainProcess::class, [
+            'prefill' => [
+                'nik' => $candidate->nik,
+                'target_unit' => 'Kebun Belian',
+                'target_jabatan' => 'Manajer Belian',
+                'jenis' => 'PROMOSI',
+                'incumbent_nik' => $incumbent->nik,
+            ],
+        ])->assertOk();
+
+        $nodes = $component->get('nodes');
+        $this->assertCount(2, $nodes);
+        $this->assertSame($candidate->nik, $nodes[0]['employee_nik']);
+        $this->assertSame('Kebun Belian', $nodes[0]['target_unit_kerja']);
+        $this->assertSame('Manajer Belian', $nodes[0]['target_jabatan']);
+        $this->assertSame('PROMOSI', $nodes[0]['jenis_mutasi']);
+        $this->assertSame($incumbent->nik, $nodes[1]['employee_nik']);
+    }
+
+    public function test_hr_operator_cannot_submit_chain_containing_themselves(): void
+    {
+        config(['hris.mutasi_chain.require_approval' => true]);
+
+        [$a, $b, $c] = $this->makeRotationEmployees();
+        $maker = User::factory()->create([
+            'role' => 'kasubbag_sdm',
+            'employee_nik' => $a->nik,
+        ]);
+
+        $this->buildRotation(Livewire::actingAs($maker)->test(MutasiChainProcess::class), $a, $b, $c)
+            ->assertSee('Tidak Dapat Memproses Mutasi Diri Sendiri')
+            ->call('submitForApproval')
+            ->assertHasErrors(['chain_topology']);
+
+        $this->assertDatabaseCount('mutasi_chain_proposals', 0);
+
+        // Single proposals cannot be loaded through the chain component
+        $single = MutasiChainProposal::create([
+            'type' => MutasiChainProposal::TYPE_SINGLE,
+            'status' => MutasiChainProposal::STATUS_DRAFT,
+            'payload' => ['employee_nik' => $b->nik],
+            'participant_count' => 1,
+            'created_by' => $maker->id,
+            'created_by_name' => $maker->name,
+        ]);
+
+        Livewire::actingAs($maker)->test(MutasiChainProcess::class, ['usulan' => $single->id])->assertNotFound();
+    }
+
+    public function test_chain_node_appointing_plt_holder_definitif_shows_acting_closure_notice_and_never_blank_occupant(): void
+    {
+        $originUnit = Unit::factory()->create(['nama' => 'Bagian Akuntansi & Keuangan']);
+        $targetUnit = Unit::factory()->create(['nama' => 'Bagian Sekretariat & Hukum']);
+        $posOrigin = Position::factory()->create(['nama' => 'Kepala Bagian Akuntansi & Keuangan', 'rm_level' => 'RM-1']);
+        $posTarget = Position::factory()->create(['nama' => 'Kepala Bagian Sekretariat & Hukum', 'rm_level' => 'RM-1']);
+        $originUnit->positions()->attach($posOrigin->id, ['kuota' => 1]);
+        $targetUnit->positions()->attach($posTarget->id, ['kuota' => 1]);
+
+        $emp = Employee::factory()->create([
+            'nik' => '13004837',
+            'nama' => 'HERRY WAHYUDI',
+            'jabatan' => 'Kepala Bagian Akuntansi & Keuangan',
+            'unit_kerja' => 'Bagian Akuntansi & Keuangan',
+            'rm_level' => 'RM-1',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        JobHistory::create([
+            'employee_nik' => $emp->nik,
+            'jabatan' => 'Kepala Bagian Sekretariat & Hukum',
+            'unit_kerja' => 'Bagian Sekretariat & Hukum',
+            'tmt_awal' => now()->subMonths(2)->toDateString(),
+            'tmt_akhir' => null,
+            'jenis_mutasi' => 'PENUGASAN',
+            'status_penugasan' => 'Plt',
+            'is_applied' => true,
+        ]);
+
+        Livewire::actingAs($this->adminUser)
+            ->test(MutasiChainProcess::class)
+            ->set('nodes.0.employee_nik', $emp->nik)
+            ->set('nodes.0.jenis_mutasi', 'MUTASI_UNIT')
+            ->set('nodes.0.target_unit_kerja', 'Bagian Sekretariat & Hukum')
+            ->set('nodes.0.target_jabatan', 'Kepala Bagian Sekretariat & Hukum')
+            ->assertSet('nodes.0.link_type', 'vacant')
+            ->assertSee('Pengisian Formasi Definitif (Menutup Penugasan Sementara)')
+            ->assertSee('Plt HERRY WAHYUDI (NIK: 13004837)')
+            ->assertDontSee('Saat ini diduduki oleh  (NIK: )')
+            ->set('nodes.0.status_jabatan', 'Plt')
+            ->assertSet('nodes.0.link_type', 'conflict')
+            ->assertSee('Formasi Belum Tersedia')
+            ->assertDontSee('Saat ini diduduki oleh  (NIK: )');
     }
 }

@@ -59,6 +59,8 @@ class FormasiCatalog
         $seats = DB::table('position_unit')
             ->join('positions', 'positions.id', '=', 'position_unit.position_id')
             ->join('units', 'units.id', '=', 'position_unit.unit_id')
+            ->where('units.is_active', true)
+            ->where('positions.is_active', true)
             ->get([
                 'units.nama as unit',
                 'positions.nama as jabatan',
@@ -84,5 +86,46 @@ class FormasiCatalog
 
         $this->seatBidang = $seatBidang;
         $this->standarFormasi = $matrix;
+    }
+
+    /**
+     * Daftar kursi struktural aktif (di luar jabatan penampungan) untuk satu RM Band,
+     * opsional disaring berdasarkan Bidang Fungsional.
+     *
+     * @return list<array{unit: string, jabatan: string, bidang: string, kuota: int}>
+     */
+    public function activeStructuralSeats(string $rmLevel, ?string $bidang = null): array
+    {
+        return DB::table('position_unit')
+            ->join('positions', 'positions.id', '=', 'position_unit.position_id')
+            ->join('units', 'units.id', '=', 'position_unit.unit_id')
+            ->where('units.is_active', true)
+            ->where('positions.is_active', true)
+            ->where('positions.rm_level', $rmLevel)
+            ->where('positions.is_overflow', false)
+            ->where('positions.is_diperban', false)
+            ->whereNotNull('position_unit.bidang')
+            ->when(
+                $bidang !== null && in_array($bidang, self::BIDANG, true),
+                fn ($query) => $query->where('position_unit.bidang', $bidang)
+            )
+            ->orderBy('position_unit.bidang')
+            ->orderBy('units.urutan')
+            ->orderBy('units.nama')
+            ->orderBy('positions.nama')
+            ->get([
+                'units.nama as unit',
+                'positions.nama as jabatan',
+                'position_unit.bidang',
+                'position_unit.kuota',
+            ])
+            ->map(fn (object $row): array => [
+                'unit' => (string) $row->unit,
+                'jabatan' => (string) $row->jabatan,
+                'bidang' => (string) $row->bidang,
+                'kuota' => (int) $row->kuota,
+            ])
+            ->values()
+            ->all();
     }
 }

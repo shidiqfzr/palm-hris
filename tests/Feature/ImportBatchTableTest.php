@@ -22,7 +22,7 @@ class ImportBatchTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->actingAs($this->admin);
     }
 

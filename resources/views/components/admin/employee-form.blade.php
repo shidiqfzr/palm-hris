@@ -14,7 +14,6 @@
     $levels = ['Karpim' => 'Karyawan Pimpinan', 'Karpel' => 'Karyawan Pelaksana'];
     $entryChannels = \App\Models\Employee::ENTRY_CHANNELS;
     $bupTahun = \App\Services\KepegawaianPolicy::BATAS_USIA_PENSIUN;
-    $mbtBulan = \App\Services\KepegawaianPolicy::MBT_BULAN_SEBELUM_PENSIUN;
     $bidangLabels = \App\Models\Position::BIDANG_LIST;
     $activeUnits = \App\Models\Unit::where('is_active', true)->orderBy('urutan')->orderBy('nama')->get();
     if ($activeUnits->isNotEmpty()) {
@@ -58,8 +57,9 @@
         statusKaryawan: '{{ $defaultStatusKaryawan }}',
         isEdit: {{ $employee ? 'true' : 'false' }},
         nikCheckUrl: '{{ route('admin.employees.checkNik') }}',
+        classifyUrl: '{{ route('admin.api.classify-position') }}',
+        unitPositionsUrl: '{{ route('admin.api.unit-positions') }}',
         bupTahun: @js($bupTahun),
-        mbtBulan: @js($mbtBulan),
         bidangLabels: @js($bidangLabels)
     })"
     @unit-selected.window="unitKerja = $event.detail.unit">
@@ -105,7 +105,7 @@
 
             <!-- Inline Modern Avatar Upload Bar -->
             <div class="p-4 sm:p-5 rounded-2xl bg-surface-50 border border-surface-200/80 flex flex-col sm:flex-row items-center gap-5">
-                <div class="relative group cursor-pointer shrink-0" @click="$refs.photoInput.click()">
+                <label for="photoTrigger" class="relative group cursor-pointer shrink-0 block">
                     <div class="w-24 h-24 rounded-2xl border-2 border-primary-500/30 shadow-sm overflow-hidden bg-white flex items-center justify-center transition group-hover:border-primary-500">
                         <template x-if="photoPreview">
                             <img :src="photoPreview" alt="Preview Foto" class="w-full h-full object-cover">
@@ -120,40 +120,31 @@
                     <div class="absolute -bottom-1 -right-1 w-7 h-7 rounded-xl bg-primary-600 text-white flex items-center justify-center text-xs shadow-md border-2 border-white group-hover:scale-110 transition">
                         <i class="fas fa-camera text-[10px]" aria-hidden="true"></i>
                     </div>
-                </div>
+                </label>
 
-                <div class="space-y-1.5 text-center sm:text-left flex-1 min-w-0">
-                    <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                        <h4 class="text-xs font-bold text-surface-800">Foto Profil Karyawan</h4>
-                    </div>
-                    <p class="text-xs text-surface-500 leading-relaxed max-w-xl">
-                        Unggah foto resmi berlatar belakang polos. Format <span class="font-semibold text-surface-700">JPG, PNG, atau WebP</span> (maks. 2 MB).
-                    </p>
-                    <div class="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                        <button type="button" id="photoTrigger"
-                                @click="$refs.photoInput.click()"
-                                class="px-3.5 py-1.5 rounded-xl border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 text-xs font-semibold transition cursor-pointer shadow-2xs inline-flex items-center gap-1.5">
-                            <i class="fas fa-upload text-[11px] text-primary-600" aria-hidden="true"></i>
-                            <span x-text="photoPreview ? 'Ganti Foto' : 'Pilih Foto'"></span>
-                        </button>
-                        <button type="button" 
-                                x-show="photoPreview" 
-                                x-cloak
+                <div class="space-y-2 flex-1 min-w-0 w-full">
+                    <x-admin.file-upload
+                        name="foto"
+                        id="photoTrigger"
+                        accept="image/jpeg,image/png,image/jpg,image/webp"
+                        error-key="foto"
+                        label="Foto Profil Karyawan"
+                        helper="(Opsional, latar belakang polos, JPG/PNG/WebP maks. 2 MB)"
+                        empty-text="Belum ada foto dipilih"
+                        button-text="Pilih Foto"
+                        icon="fas fa-camera"
+                        icon-active="text-primary-600"
+                        on-change="handlePhotoChange($event)"
+                    />
+                    <div x-show="photoPreview" x-cloak class="flex justify-center sm:justify-start">
+                        <button type="button"
                                 @click="removePhoto()"
                                 class="px-3 py-1.5 rounded-xl border border-danger-200 bg-white text-danger hover:bg-danger-50 text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5">
                             <i class="fas fa-trash-can text-[11px]" aria-hidden="true"></i>
-                            <span>Hapus</span>
+                            <span>Hapus Foto</span>
                         </button>
                     </div>
-                    @error('foto') <p class="text-danger-700 text-sm mt-1">{{ $message }}</p> @enderror
                 </div>
-
-                <input type="file" 
-                       name="foto" 
-                       x-ref="photoInput" 
-                       accept="image/jpeg,image/png,image/jpg,image/webp" 
-                       @change="handlePhotoChange($event)"
-                       class="hidden">
             </div>
 
             <!-- Form Fields Grid: 3-Columns Layout on Desktop -->
@@ -277,12 +268,8 @@
                         </x-slot>
                     </x-admin.form.input>
                     
-                    <!-- Contextual Live Pill Badges for MBT & BUP -->
+                    <!-- Contextual Live Pill Badge for BUP -->
                     <div x-show="tanggalLahir" x-cloak class="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning-50 text-warning-800 border border-warning-200 text-[10px] font-medium">
-                            <abbr title="Masa Bebas Tugas: {{ $mbtBulan }} bulan sebelum pensiun" class="font-bold no-underline cursor-help">MBT (H-{{ $mbtBulan }} bln):</abbr>
-                            <span class="font-mono" x-text="calculateMbt()"></span>
-                        </span>
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-50 text-primary-800 border border-primary-200 text-[10px] font-medium">
                             <abbr title="Batas Usia Pensiun: {{ $bupTahun }} tahun" class="font-bold no-underline cursor-help">BUP ({{ $bupTahun }}):</abbr>
                             <span class="font-mono" x-text="calculatePensiun()"></span>
@@ -300,12 +287,20 @@
                     />
                 </div>
 
-                <!-- Nama Universitas / Sekolah (Full width 3 cols) -->
-                <div class="sm:col-span-2 lg:col-span-3">
+                <!-- Nama Universitas / Sekolah & Jurusan -->
+                <div class="sm:col-span-2 lg:col-span-2">
                     <x-admin.form.input 
                         name="sekolah" 
                         label="Nama Universitas / Institusi Pendidikan" 
-                        placeholder="Contoh: Institut Pertanian Stiper (INSTIPER), Universitas Gadjah Mada, IPB"
+                        placeholder="Contoh: Universitas Tanjungpura, Institut Pertanian Stiper (INSTIPER), UGM"
+                    />
+                </div>
+
+                <div>
+                    <x-admin.form.input 
+                        name="jurusan" 
+                        label="Jurusan / Program Studi" 
+                        placeholder="Contoh: Teknik Informatika, Agronomi, Akuntansi"
                     />
                 </div>
             </div>
@@ -327,7 +322,7 @@
                     <!-- Level Karyawan -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
-                            <label id="levelLabel" class="block text-xs font-bold text-surface-700">Level Strata Karyawan <span class="text-danger">*</span></label>
+                            <label id="levelLabel" class="block text-xs font-bold text-surface-700">Strata Karyawan <span class="text-danger">*</span></label>
                             @if($employee)
                             <span class="text-[10px] text-surface-500"><i class="fas fa-lock text-[10px] mr-1" aria-hidden="true"></i>Terkunci</span>
                             @endif
@@ -422,23 +417,133 @@
                                    class="w-full pl-9 pr-3.5 py-2.5 bg-surface-100 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-500 cursor-not-allowed">
                             <input type="hidden" name="jabatan" value="{{ $employee->jabatan }}">
                             @else
-                            <select name="jabatan" 
-                                    id="jabatanInput" 
-                                    aria-required="true"
+                        <div x-data="{
+                                jabatanOpen: false,
+                                jabatanIdx: 0,
+                                jabatanPanelStyle: '',
+                                positionJabatanPanel() {
+                                    const rect = this.$refs.jabatanTrigger.getBoundingClientRect();
+                                    const height = this.$refs.jabatanPanel.offsetHeight || 240;
+                                    const panelWidth = Math.min(Math.max(rect.width, 240), window.innerWidth - 16);
+                                    const left = Math.max(8, Math.min(rect.left, window.innerWidth - panelWidth - 8));
+                                    const below = window.innerHeight - rect.bottom - 8;
+                                    const opensUp = below < height && rect.top - 8 > below;
+                                    const pos = opensUp
+                                        ? `bottom:${window.innerHeight - rect.top + 4}px`
+                                        : `top:${rect.bottom + 4}px`;
+                                    this.jabatanPanelStyle = `left:${left}px;min-width:${rect.width}px;max-width:${Math.min(Math.max(rect.width, 360), window.innerWidth - 16)}px;${pos}`;
+                                },
+                                scrollJabatan() {
+                                    this.$nextTick(() => {
+                                        const el = this.$refs.jabatanList?.querySelector(`[data-jabatan-index='${this.jabatanIdx}']`);
+                                        if (el) el.scrollIntoView({ block: 'nearest' });
+                                    });
+                                },
+                                openJabatanMenu(preferred = null) {
+                                    if (!unitKerja || !activePositionsList.length) return;
+                                    const currentIdx = activePositionsList.indexOf(jabatan);
+                                    this.jabatanIdx = preferred !== null ? preferred : (currentIdx >= 0 ? currentIdx : 0);
+                                    this.jabatanOpen = true;
+                                    this.jabatanPanelStyle = 'visibility:hidden';
+                                    this.$nextTick(() => {
+                                        this.positionJabatanPanel();
+                                        this.scrollJabatan();
+                                    });
+                                },
+                                closeJabatan(returnFocus = false) {
+                                    this.jabatanOpen = false;
+                                    if (returnFocus) this.$nextTick(() => this.$refs.jabatanTrigger?.focus());
+                                },
+                                chooseJabatan(pos) {
+                                    jabatan = pos;
+                                    if (this.$refs.jabatanNative) {
+                                        this.$refs.jabatanNative.value = pos;
+                                        this.$refs.jabatanNative.dispatchEvent(new Event('change', { bubbles: true }));
+                                    }
+                                    this.closeJabatan(true);
+                                },
+                                moveJabatan(step) {
+                                    if (!activePositionsList.length) return;
+                                    this.jabatanIdx = (this.jabatanIdx + step + activePositionsList.length) % activePositionsList.length;
+                                    this.scrollJabatan();
+                                }
+                            }"
+                            @keydown.escape="if (jabatanOpen) { $event.stopPropagation(); closeJabatan(true); }"
+                            @click.outside="if (jabatanOpen) closeJabatan()"
+                            @scroll.window.capture="if (jabatanOpen && $event.target !== $refs.jabatanList) closeJabatan()"
+                            @resize.window="if (jabatanOpen) positionJabatanPanel()">
+                            <select x-ref="jabatanNative"
+                                    name="jabatan"
+                                    id="jabatanInput-native"
+                                    aria-hidden="true"
+                                    tabindex="-1"
                                     x-model="jabatan"
                                     :disabled="!unitKerja || activePositionsList.length === 0"
-                                    required 
-                                    class="w-full pl-9 pr-8 py-2.5 rounded-lg text-xs sm:text-sm font-medium focus:outline-none focus-visible:ring-2 transition-all duration-300 appearance-none"
-                                    :class="!unitKerja ? 'bg-surface-100/70 border border-surface-200/60 text-surface-500 cursor-not-allowed' : '{{ $errors->has('jabatan') ? 'border-danger ring-2 ring-danger/20' : 'border-surface-200' }} bg-surface-50/70 border text-surface-800 focus:bg-white focus-visible:ring-primary-500/30 focus-visible:border-primary-500'">
-                                <option value="" disabled selected x-text="!unitKerja ? '-- Pilih Unit Kerja Terlebih Dahulu --' : (activePositionsList.length === 0 ? '-- Formasi Kosong / Memuat --' : '-- Pilih Formasi Jabatan --')"></option>
+                                    required
+                                    class="sr-only">
+                                <option value="" disabled x-text="!unitKerja ? '-- Pilih Unit Kerja Terlebih Dahulu --' : (activePositionsList.length === 0 ? '-- Formasi Kosong / Memuat --' : '-- Pilih Formasi Jabatan --')"></option>
                                 <template x-for="pos in activePositionsList" :key="pos">
                                     <option :value="pos" x-text="pos" :selected="jabatan === pos"></option>
                                 </template>
                             </select>
+
+                            <button type="button"
+                                    id="jabatanInput"
+                                    x-ref="jabatanTrigger"
+                                    data-form-select="jabatan"
+                                    role="combobox"
+                                    aria-haspopup="listbox"
+                                    aria-controls="jabatanInput-listbox"
+                                    aria-required="true"
+                                    :aria-expanded="jabatanOpen.toString()"
+                                    :disabled="!unitKerja || activePositionsList.length === 0"
+                                    @click="jabatanOpen ? closeJabatan() : openJabatanMenu()"
+                                    @keydown.arrow-down.prevent="jabatanOpen ? moveJabatan(1) : openJabatanMenu()"
+                                    @keydown.arrow-up.prevent="jabatanOpen ? moveJabatan(-1) : openJabatanMenu(activePositionsList.length - 1)"
+                                    @keydown.enter.prevent="jabatanOpen && activePositionsList[jabatanIdx] ? chooseJabatan(activePositionsList[jabatanIdx]) : openJabatanMenu()"
+                                    @keydown.space.prevent="jabatanOpen && activePositionsList[jabatanIdx] ? chooseJabatan(activePositionsList[jabatanIdx]) : openJabatanMenu()"
+                                    @keydown.tab="if (jabatanOpen) closeJabatan()"
+                                    class="w-full text-left pl-9 pr-8 py-2.5 min-h-[42px] rounded-lg text-xs sm:text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:border-primary-500 transition-all duration-300 cursor-pointer truncate"
+                                    :class="!unitKerja ? 'bg-surface-100/70 border border-surface-200/60 text-surface-500 cursor-not-allowed' : (jabatanOpen ? 'bg-white border border-primary-500 ring-2 ring-primary-500/30 text-surface-800' : '{{ $errors->has('jabatan') ? 'border-danger ring-2 ring-danger/20' : 'border-surface-200' }} bg-surface-50/70 border text-surface-800')">
+                                <span class="block truncate" x-text="jabatan ? jabatan : (!unitKerja ? '-- Pilih Unit Kerja Terlebih Dahulu --' : (activePositionsList.length === 0 ? '-- Formasi Kosong / Memuat --' : '-- Pilih Formasi Jabatan --'))"></span>
+                            </button>
+
                             <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-surface-500">
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
+                                <i class="fas fa-chevron-down text-[10px] transition-transform duration-150" :class="jabatanOpen ? 'rotate-180 text-primary-600' : ''" aria-hidden="true"></i>
                             </div>
-                            @endif
+
+                            <div x-show="jabatanOpen"
+                                x-cloak
+                                x-ref="jabatanPanel"
+                                :style="jabatanPanelStyle"
+                                x-transition:enter="transition ease-out duration-100"
+                                x-transition:enter-start="opacity-0 -translate-y-1 scale-95"
+                                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                                x-transition:leave="transition ease-in duration-75"
+                                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                                x-transition:leave-end="opacity-0 -translate-y-1 scale-95"
+                                class="fixed z-50 rounded-xl bg-white border border-surface-200 shadow-xl ring-1 ring-surface-900/5 overflow-hidden">
+                                <ul x-ref="jabatanList" id="jabatanInput-listbox" role="listbox" aria-label="Jabatan Formasi" class="max-h-60 overflow-y-auto py-1 scrollbar-soft divide-y divide-surface-50">
+                                    <template x-for="(pos, idx) in activePositionsList" :key="pos">
+                                        <li role="option"
+                                            :data-jabatan-index="idx"
+                                            :aria-selected="(jabatan === pos).toString()"
+                                            @click="chooseJabatan(pos)"
+                                            @mouseenter="jabatanIdx = idx"
+                                            class="px-3.5 py-2 text-xs sm:text-sm cursor-pointer transition flex items-center justify-between gap-2"
+                                            :class="jabatan === pos
+                                                ? 'bg-primary-100/70 text-primary-900 font-semibold'
+                                                : (jabatanIdx === idx
+                                                    ? 'bg-primary-50 text-primary-800 font-medium'
+                                                    : 'text-surface-700 hover:bg-primary-50 hover:text-primary-800')">
+                                            <span class="truncate" x-text="pos"></span>
+                                            <i x-show="jabatan === pos" class="fas fa-check text-primary-600 text-[10px] shrink-0" aria-hidden="true"></i>
+                                        </li>
+                                    </template>
+                                </ul>
+                            </div>
+                        </div>
+                        @endif
                         </div>
                         @error('jabatan') <p class="text-danger-700 text-sm mt-1">{{ $message }}</p> @enderror
                     </div>
@@ -467,23 +572,16 @@
 
                     <!-- Status Karyawan -->
                     <div>
-                        <div class="flex items-center mb-1.5">
-                            <label for="statusKaryawanInput" class="block text-xs font-bold text-surface-700">Status Kepegawaian <span class="text-danger">*</span></label>
-                        </div>
-                        <div class="relative">
-                            <span class="absolute left-3.5 inset-y-0 flex items-center text-xs text-surface-500">
-                                <i class="fas fa-id-badge" aria-hidden="true"></i>
-                            </span>
-                            <select name="status_karyawan" id="statusKaryawanInput" aria-required="true" x-model="statusKaryawan" required class="w-full pl-9 pr-8 py-2.5 bg-surface-50/70 border border-surface-200 text-surface-800 rounded-lg text-xs sm:text-sm font-medium focus:outline-none focus:bg-white focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:border-primary-500 transition-all duration-300 appearance-none">
-                                @foreach(\App\Models\Employee::EMPLOYMENT_STATUSES as $val => $label)
-                                    <option value="{{ $val }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-surface-500">
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                            </div>
-                        </div>
-                        @error('status_karyawan') <p class="text-danger-700 text-sm mt-1">{{ $message }}</p> @enderror
+                        <x-admin.form.select
+                            name="status_karyawan"
+                            label="Status Kepegawaian"
+                            icon="fas fa-id-badge"
+                            :options="\App\Models\Employee::EMPLOYMENT_STATUSES"
+                            :selected="old('status_karyawan', 'Tetap (PKWTT)')"
+                            :placeholder="null"
+                            x-model="statusKaryawan"
+                            required
+                        />
                     </div>
 
                     <!-- Tanggal Berakhir Kontrak (Hanya tampil jika PKWT / Calon) -->
@@ -503,7 +601,7 @@
                     <!-- Bidang Fungsional (Read Only / Auto-filled) -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
-                            <label class="block text-xs font-bold text-surface-700">Bidang Fungsional</label>
+                            <label for="bidangInput" class="block text-xs font-bold text-surface-700">Bidang Fungsional</label>
                             <span x-show="bidang && bidangFromFormasi" x-transition class="text-[10px] font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-md flex items-center gap-1 border border-primary-100">
                                 <i class="fas fa-check-circle text-[10px]" aria-hidden="true"></i> Master Formasi
                             </span>
@@ -516,6 +614,7 @@
                                 <i class="fas fa-sitemap" aria-hidden="true"></i>
                             </span>
                             <input type="text" 
+                                   id="bidangInput"
                                    readonly 
                                    :value="bidangLabel" 
                                    placeholder="Terisi otomatis..."
@@ -529,10 +628,10 @@
                         </p>
                     </div>
 
-                    <!-- Eselon / RM Band (Auto-filled Dropdown) -->
+                    <!-- RM Band (Auto-filled Dropdown) -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
-                            <label for="rmLevelInput" class="block text-xs font-bold text-surface-700">Eselon / <abbr title="Rentang Manajemen: tingkat band jabatan RM-1 sampai RM-7" class="no-underline cursor-help">RM</abbr> Band <span class="text-danger">*</span></label>
+                            <label for="rmLevelInput" class="block text-xs font-bold text-surface-700"><abbr title="Resource Management Band: klasifikasi jenjang jabatan RM-1 sampai RM-7" class="no-underline cursor-help">RM Band</abbr> <span class="text-danger">*</span></label>
                             <span x-show="computedRmBand && rmFromFormasi" x-transition class="text-[10px] font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-md flex items-center gap-1 border border-primary-100">
                                 <i class="fas fa-check-circle text-[10px]" aria-hidden="true"></i> Master Formasi
                             </span>
@@ -577,7 +676,7 @@
                 <div>
                     <x-admin.form.input 
                         name="golongan" 
-                        label="Golongan &amp; Berkala"
+                        label="Golongan & Berkala"
                         x-model="golongan"
                         ::placeholder="level === 'Karpim' ? 'Contoh: IIIA/00, IIID/02' : 'Contoh: IA/00, IID/00'"
                         ::class="isGolonganWarning ? 'bg-warning-50/50 border-warning text-warning-800 focus-visible:ring-warning/30 focus-visible:border-warning' : ''"
@@ -741,6 +840,10 @@
                 statusKaryawan: initialData.statusKaryawan,
                 isEdit: initialData.isEdit,
                 nikCheckUrl: initialData.nikCheckUrl,
+                classifyUrl: initialData.classifyUrl,
+                unitPositionsUrl: initialData.unitPositionsUrl,
+                bupTahun: initialData.bupTahun,
+                bidangLabels: initialData.bidangLabels || {},
                 nikStatus: 'idle',
                 nikShowUrl: '#',
                 nikTimer: null,
@@ -781,9 +884,11 @@
 
                 removePhoto() {
                     this.photoPreview = null;
-                    if (this.$refs.photoInput) {
-                        this.$refs.photoInput.value = '';
+                    const input = document.getElementById('photoTrigger');
+                    if (input) {
+                        input.value = '';
                     }
+                    this.$dispatch('clear-file-upload', 'photoTrigger');
                 },
 
                 serverBidang: '',
@@ -796,7 +901,7 @@
                 },
 
                 get bidangLabel() {
-                    return this.bidangLabels[this.serverBidang] || this.serverBidang;
+                    return this.serverBidang ? (this.bidangLabels?.[this.serverBidang] || this.serverBidang) : '';
                 },
 
                 get bidangColor() {
@@ -831,7 +936,12 @@
                     });
                     
                     try {
-                        const res = await fetch(`/admin/api/classify-position?${params.toString()}`);
+                        const res = await fetch(`${this.classifyUrl}?${params.toString()}`, {
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }
+                        });
                         if (!res.ok) throw new Error('API Error');
                         const data = await res.json();
                         
@@ -882,7 +992,7 @@
                         return;
                     }
                     try {
-                        const res = await fetch(`/admin/api/unit-positions?unit_name=${encodeURIComponent(this.unitKerja)}&level=${encodeURIComponent(this.level)}`, {
+                        const res = await fetch(`${this.unitPositionsUrl}?unit_name=${encodeURIComponent(this.unitKerja)}&level=${encodeURIComponent(this.level)}`, {
                             headers: {
                                 'Accept': 'application/json',
                                 'X-Requested-With': 'XMLHttpRequest'
@@ -891,6 +1001,9 @@
                         if (!res.ok) throw new Error('API Error');
                         const data = await res.json();
                         this.activePositionsList = data.positions || [];
+                        if (!this.isEdit && this.jabatan && !this.activePositionsList.includes(this.jabatan)) {
+                            this.jabatan = '';
+                        }
                     } catch (e) {
                         console.error('Gagal mengambil daftar jabatan unit', e);
                         this.activePositionsList = [];
@@ -912,17 +1025,6 @@
                     let year = parseInt(parts[0]) + this.bupTahun;
                     let month = parts[1];
                     return `01-${month}-${year}`;
-                },
-
-                calculateMbt() {
-                    if (!this.tanggalLahir) return null;
-                    let parts = this.tanggalLahir.split('-');
-                    if (parts.length !== 3) return null;
-                    // Pensiun = awal bulan lahir + BUP; MBT = MBT_BULAN_SEBELUM_PENSIUN bulan sebelumnya (nilai dari KepegawaianPolicy).
-                    let year = parseInt(parts[0]) + this.bupTahun;
-                    let month = parseInt(parts[1]) - this.mbtBulan;
-                    if (month < 1) { month += 12; year -= 1; }
-                    return `01-${String(month).padStart(2, '0')}-${year}`;
                 },
 
                 get isJobGradeWarning() {

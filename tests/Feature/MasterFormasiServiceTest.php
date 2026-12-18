@@ -27,7 +27,7 @@ class MasterFormasiServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->service = new MasterFormasiService;
     }
 
@@ -100,13 +100,36 @@ class MasterFormasiServiceTest extends TestCase
         $this->assertTrue($position->is_diperban);
     }
 
+    public function test_create_pool_position_for_ckp_sets_ckp_flag_and_karpim_rm3_level(): void
+    {
+        $position = $this->service->createPoolPosition([
+            'nama' => 'Calon Karyawan Pimpinan (CKP)',
+            'jenis' => 'ckp',
+            'rm_level' => 'RM-3',
+        ], $this->admin);
+
+        $this->assertTrue($position->is_overflow);
+        $this->assertFalse($position->is_diperban);
+        $this->assertTrue($position->is_ckp);
+        $this->assertSame('Karpim', $position->level);
+        $this->assertSame('RM-3', $position->rm_level);
+
+        $advisorRm4 = $this->service->createPoolPosition([
+            'nama' => 'Pool RM-4 Pelaksana',
+            'jenis' => 'advisor',
+            'rm_level' => 'RM-4',
+        ], $this->admin);
+        $this->assertSame('Karpel', $advisorRm4->level);
+    }
+
     public function test_create_pool_position_rejects_bad_input_and_duplicates(): void
     {
         $this->position('Sudah Ada');
 
         foreach ([
             [['nama' => '  ', 'jenis' => 'advisor', 'rm_level' => 'RM-2'], 'wajib diisi'],
-            [['nama' => 'Jenis Salah', 'jenis' => 'hukuman', 'rm_level' => 'RM-2'], 'Advisor atau Diperbantukan'],
+            [['nama' => 'Jenis Salah', 'jenis' => 'hukuman', 'rm_level' => 'RM-2'], 'Advisor, Diperbantukan, atau CKP (Transisi)'],
+            [['nama' => 'CKP RM Salah', 'jenis' => 'ckp', 'rm_level' => 'RM-4'], 'wajib RM-3'],
             [['nama' => 'RM Salah', 'jenis' => 'advisor', 'rm_level' => 'RM-7'], 'RM-1 sampai RM-4'],
             [['nama' => 'Sudah Ada', 'jenis' => 'advisor', 'rm_level' => 'RM-2'], 'sudah digunakan'],
             [['nama' => 'sudah ada', 'jenis' => 'advisor', 'rm_level' => 'RM-2'], 'sudah digunakan'],
@@ -261,6 +284,50 @@ class MasterFormasiServiceTest extends TestCase
         $this->service->openPoolPosition($unit, $advisor, $this->admin);
 
         $this->assertSame(2, DB::table('position_unit')->where('position_id', $manager->id)->value('kuota'));
+    }
+
+    public function test_open_pool_position_enforces_unit_type_compatibility(): void
+    {
+        $bagian = Unit::create(['nama' => 'Bagian Tanaman', 'kode' => 'Bagian', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)', 'is_active' => true, 'urutan' => 1]);
+        $kebun = Unit::create(['nama' => 'Kebun Inti Gunung Meliau', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 2]);
+        $pks = Unit::create(['nama' => 'PKS Gunung Meliau', 'kode' => 'PKS', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 3]);
+        $group = Unit::create(['nama' => 'Unit Group Kalimantan Barat', 'kode' => 'Unit Group', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 4]);
+
+        $seniorAdvisor = $this->service->createPoolPosition(['nama' => 'Senior Advisor', 'jenis' => 'advisor', 'rm_level' => 'RM-1'], $this->admin);
+        $kabagDip = $this->service->createPoolPosition(['nama' => 'Kepala Bagian Diperbantukan', 'jenis' => 'diperbantukan', 'rm_level' => 'RM-1'], $this->admin);
+        $manajerDip = $this->service->createPoolPosition(['nama' => 'Manajer Diperbantukan', 'jenis' => 'diperbantukan', 'rm_level' => 'RM-1'], $this->admin);
+        $gmDip = $this->service->createPoolPosition(['nama' => 'Group Manajer Diperbantukan', 'jenis' => 'diperbantukan', 'rm_level' => 'RM-1'], $this->admin);
+        $askepDip = $this->service->createPoolPosition(['nama' => 'Asisten Kepala Diperbantukan', 'jenis' => 'diperbantukan', 'rm_level' => 'RM-2'], $this->admin);
+        $maskepDip = $this->service->createPoolPosition(['nama' => 'Masinis Kepala Diperbantukan', 'jenis' => 'diperbantukan', 'rm_level' => 'RM-2'], $this->admin);
+
+        // Compatible pairs succeed
+        $this->service->openPoolPosition($bagian, $seniorAdvisor, $this->admin);
+        $this->service->openPoolPosition($kebun, $seniorAdvisor, $this->admin);
+        $this->service->openPoolPosition($bagian, $kabagDip, $this->admin);
+        $this->service->openPoolPosition($bagian, $manajerDip, $this->admin);
+        $this->service->openPoolPosition($kebun, $manajerDip, $this->admin);
+        $this->service->openPoolPosition($pks, $manajerDip, $this->admin);
+        $this->service->openPoolPosition($group, $gmDip, $this->admin);
+        $this->service->openPoolPosition($kebun, $askepDip, $this->admin);
+        $this->service->openPoolPosition($group, $askepDip, $this->admin);
+        $this->service->openPoolPosition($pks, $maskepDip, $this->admin);
+
+        // Incompatible pairs are rejected
+        foreach ([
+            [$kebun, $maskepDip],
+            [$bagian, $maskepDip],
+            [$kebun, $kabagDip],
+            [$kebun, $gmDip],
+            [$bagian, $askepDip],
+            [$group, $manajerDip],
+            [$pks, $askepDip],
+        ] as [$unit, $position]) {
+            $this->assertThrows(
+                fn () => $this->service->openPoolPosition($unit, $position, $this->admin),
+                FormasiRuleViolationException::class,
+                'tidak sesuai untuk unit'
+            );
+        }
     }
 
     /**
@@ -944,5 +1011,109 @@ class MasterFormasiServiceTest extends TestCase
 
         $this->assertDatabaseMissing('unit_aliases', ['alias_key' => UnitAlias::keyFor('Kebun Lama')]);
         $this->assertDatabaseHas('unit_aliases', ['alias_key' => UnitAlias::keyFor('Kebun Baru')]);
+    }
+
+    public function test_operational_status_allows_non_operational_unit_with_one_caretaker_while_blocking_full_deactivation(): void
+    {
+        $unit = $this->unit('Kebun Pemeliharaan Aset');
+        $position = $this->position('Asisten Pemeliharaan');
+        $this->seat($unit, $position, 2, 'TAN');
+        $this->employees($unit, $position, 1);
+
+        $impact = $this->service->previewImpact('unit.operational_status', [
+            'unit_id' => $unit->id,
+            'operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL,
+        ]);
+        $this->assertFalse($impact->blocked);
+        $this->assertNotEmpty($impact->warnings);
+
+        $this->service->setUnitOperationalStatus(
+            $unit,
+            Unit::OPERATIONAL_NON_OPERATIONAL,
+            'Unit tidak beroperasi komersial namun tetap dijaga 1 karyawan pemeliharaan aset',
+            $this->admin
+        );
+
+        $unit->refresh();
+        $this->assertTrue($unit->is_active);
+        $this->assertSame(Unit::OPERATIONAL_NON_OPERATIONAL, $unit->operational_status);
+        $this->assertTrue($unit->isNonOperational());
+        $this->assertSame('Non-Operasional', $unit->statusLabel());
+
+        $log = MasterAuditLog::where('action', 'unit.operational_status_changed')->latest('id')->firstOrFail();
+        $this->assertSame(['operational_status' => Unit::OPERATIONAL_ACTIVE], $log->old_values);
+        $this->assertSame(['operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL], $log->new_values);
+        $this->assertSame(['Status Operasional: Beroperasi → Non-Operasional (Pemeliharaan Aset)'], $log->changeSummary());
+
+        // Zero-orphan guard: unit Non-Operasional yang masih memiliki 1 karyawan tetap ditolak untuk dinonaktifkan (is_active = false).
+        $this->assertThrows(
+            fn () => $this->service->setUnitActive($unit, false, 'Mencoba menutup unit yang masih berpenghuni', $this->admin),
+            FormasiRuleViolationException::class,
+            '1 karyawan'
+        );
+
+        // Mengaktifkan kembali operasional unit.
+        $this->service->setUnitOperationalStatus($unit, Unit::OPERATIONAL_ACTIVE, 'Unit kembali beroperasi penuh sesuai penugasan', $this->admin);
+        $this->assertTrue($unit->fresh()->isOperational());
+    }
+
+    public function test_setting_operational_status_on_inactive_unit_is_blocked(): void
+    {
+        $unit = $this->unit('Kebun Ditutup');
+        $this->service->setUnitActive($unit, false, 'Unit ditutup tanpa karyawan aktif', $this->admin);
+
+        $this->assertSame(Unit::OPERATIONAL_NON_OPERATIONAL, $unit->fresh()->operational_status);
+        $this->assertThrows(
+            fn () => $this->service->setUnitOperationalStatus($unit->fresh(), Unit::OPERATIONAL_ACTIVE, 'Mencoba mengubah unit nonaktif', $this->admin),
+            FormasiRuleViolationException::class,
+            'nonaktif'
+        );
+    }
+
+    public function test_active_acting_job_history_blocks_seat_removal_and_unit_or_position_deactivation(): void
+    {
+        $origin = $this->unit('Kebun Asal Plt');
+        $target = $this->unit('PKS Target Plt');
+        $position = $this->position('Manajer', 'Karpim', 'RM-1');
+        $seatId = $this->seat($target, $position, 1, 'TEK');
+
+        $employee = Employee::factory()->create([
+            'unit_kerja' => $origin->nama,
+            'jabatan' => 'Manajer',
+            'status_penugasan' => 'Definitif',
+        ]);
+
+        JobHistory::create([
+            'employee_nik' => $employee->nik,
+            'jabatan' => $position->nama,
+            'unit_kerja' => $target->nama,
+            'status_penugasan' => 'Plt',
+            'jenis_mutasi' => 'PENUGASAN_SEMENTARA',
+            'tmt_awal' => now()->subWeek()->toDateString(),
+            'tmt_akhir' => null,
+            'is_applied' => true,
+        ]);
+
+        $this->assertThrows(
+            fn () => $this->service->removeSeat($seatId, 'Menghapus formasi dengan Plt aktif', $this->admin),
+            FormasiRuleViolationException::class,
+            'Pj/Plt'
+        );
+
+        $this->assertThrows(
+            fn () => $this->service->setUnitActive($target, false, 'Menonaktifkan unit dengan Plt aktif', $this->admin),
+            FormasiRuleViolationException::class,
+            'Pj/Plt'
+        );
+
+        $this->assertThrows(
+            fn () => $this->service->setPositionActive($position, false, 'Menonaktifkan jabatan dengan Plt aktif', $this->admin),
+            FormasiRuleViolationException::class,
+            'Pj/Plt'
+        );
+
+        $this->assertDatabaseHas('position_unit', ['id' => $seatId]);
+        $this->assertTrue($target->fresh()->is_active);
+        $this->assertTrue($position->fresh()->is_active);
     }
 }

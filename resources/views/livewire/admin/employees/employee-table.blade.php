@@ -27,11 +27,17 @@
             $expired = (int) ($kpi['expired'] ?? 0);
             $strip = [
                 'rangkap' => ['label' => 'Tugas Rangkap', 'icon' => 'fas fa-briefcase', 'count' => (int) ($kpi['rangkap'] ?? 0),
+                    'title' => 'Karyawan yang merangkap penugasan sementara (Plt/Pjs) di luar jabatan utama',
                     'on' => 'bg-info text-white border-info shadow-xs', 'off' => 'bg-white text-info-700 border-info-200 hover:bg-info-50', 'badge' => 'bg-info-100 text-info-800'],
-                'sanksi' => ['label' => 'Masa Sanksi (Diperban)', 'icon' => 'fas fa-gavel', 'count' => (int) ($kpi['sanksi'] ?? 0),
-                    'on' => 'bg-danger text-white border-danger shadow-xs', 'off' => 'bg-white text-danger-700 border-danger-200 hover:bg-danger-50', 'badge' => 'bg-danger-100 text-danger-800'],
-                'overflow' => ['label' => 'Jabatan Overflow (Advisor)', 'icon' => 'fas fa-layer-group', 'count' => (int) ($kpi['overflow'] ?? 0),
+                'overflow' => ['label' => 'Jabatan Fungsional', 'icon' => 'fas fa-layer-group', 'count' => (int) ($kpi['overflow'] ?? 0),
+                    'title' => 'Jabatan Penampungan Fungsional (Senior Advisor RM-1, Advisor RM-2, Junior Advisor RM-3)',
                     'on' => 'bg-surface-700 text-white border-surface-700 shadow-xs', 'off' => 'bg-white text-surface-700 border-surface-200 hover:bg-surface-100', 'badge' => 'bg-surface-200 text-surface-800'],
+                'sanksi' => ['label' => 'Diperbantukan', 'icon' => 'fas fa-gavel', 'count' => (int) ($kpi['sanksi'] ?? 0),
+                    'title' => 'Jabatan Penampungan Diperbantukan & Masa Sanksi Indisipliner',
+                    'on' => 'bg-danger text-white border-danger shadow-xs', 'off' => 'bg-white text-danger-700 border-danger-200 hover:bg-danger-50', 'badge' => 'bg-danger-100 text-danger-800'],
+                'ckp' => ['label' => 'CKP (Transisi)', 'icon' => 'fas fa-seedling', 'count' => (int) ($kpi['ckp'] ?? 0),
+                    'title' => 'Jabatan Penampungan CKP Transisi menuju penempatan definitif RM-3',
+                    'on' => 'bg-warning text-white border-warning shadow-xs', 'off' => 'bg-white text-warning-800 border-warning-200 hover:bg-warning-50', 'badge' => 'bg-warning-100 text-warning-800'],
             ];
         @endphp
 
@@ -88,13 +94,14 @@
         <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-surface-50 border border-surface-200/80 rounded-xl text-xs shadow-2xs">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="font-bold text-surface-700 flex items-center gap-1.5 mr-1">
-                    <i class="fas fa-shield-alt text-primary-600" aria-hidden="true"></i> Tata Kelola & Kasus Khusus:
+                    <i class="fas fa-shield-alt text-primary-600" aria-hidden="true"></i> Tata Kelola &amp; Jabatan Penampungan:
                 </span>
 
                 @foreach ($strip as $value => $chip)
                     @php $on = $statusKhusus === $value; @endphp
                     <button type="button" wire:key="kpi-strip-{{ $value }}"
                         wire:click.prevent="$set('statusKhusus', '{{ $on ? '' : $value }}')"
+                        title="{{ $chip['title'] }}"
                         aria-pressed="{{ $on ? 'true' : 'false' }}"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $on ? $chip['on'] : $chip['off'] }}">
                         <i class="{{ $chip['icon'] }} text-[11px]" aria-hidden="true"></i>
@@ -141,7 +148,7 @@
             :page-keys="$pageKeys" />
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
+            <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
                 <x-admin.table.head
                     :columns="$columns"
                     :sort-field="$sortField"
@@ -152,7 +159,7 @@
                     :selected="$selected"
                     :select-all-matching="$selectAllMatching" />
 
-                <tbody class="divide-y divide-surface-200 text-sm" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
+                <tbody class="divide-y divide-surface-100 text-surface-800" wire:loading.delay.remove wire:target="{{ $loadingTargets }}">
                     @forelse ($rows as $employee)
                         <x-admin.employee-table-row :employee="$employee" :term="$search"
                             :selected="$selectAllMatching || in_array((string) $employee->nik, $selected, true)"

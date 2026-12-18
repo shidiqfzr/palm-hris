@@ -88,6 +88,7 @@ class EmployeeImportDiffer
             'susunan_keluarga',
             'pendidikan_terakhir',
             'sekolah',
+            'jurusan',
             'jenis_kelamin',
             'jalur_masuk',
             'status_penugasan',

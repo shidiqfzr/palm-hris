@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\User;
+use App\Services\Auth\HrAccountLifecycleService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -141,6 +142,8 @@ class PensiunService
                 'nomor_sk_berhenti' => $nomorSk,
                 'tanggal_sk_berhenti' => $tanggalSk?->toDateString(),
             ]);
+
+            app(HrAccountLifecycleService::class)->revokeOnSeparation($locked, $actor);
 
             MasterAuditLog::record(
                 $actor,

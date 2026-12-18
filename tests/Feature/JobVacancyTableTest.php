@@ -25,7 +25,7 @@ class JobVacancyTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kabag_sdm']));
 
         // Critical (> 90 days), moderate (30-90 days) and recent (< 30 days) vacancies in two units.
         $this->makeVacancy('Jabatan Kritis Alfa', 'Unit Alfa', now()->subDays(200));
@@ -104,7 +104,12 @@ class JobVacancyTableTest extends TestCase
             ->assertSee('Jabatan Kritis Alfa')
             ->assertSee('Jabatan Sedang Beta');
 
-        $component->set('search', '  '.str_repeat('a', 150).'  ')->assertSet('search', str_repeat('a', 100));
+        $component->set('search', 'Jabatan Kritis ')
+            ->assertSet('search', 'Jabatan Kritis ')
+            ->assertSee('Jabatan Kritis Alfa')
+            ->assertDontSee('Jabatan Sedang Beta');
+
+        $component->set('search', str_repeat('a', 150))->assertSet('search', str_repeat('a', 100));
     }
 
     public function test_reset_clears_search_unit_and_severity(): void

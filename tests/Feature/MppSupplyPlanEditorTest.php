@@ -27,7 +27,7 @@ class MppSupplyPlanEditorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->create(['role' => 'admin']);
+        $this->user = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->storeMppSupplyPlan(2026);
     }
 
@@ -157,16 +157,21 @@ class MppSupplyPlanEditorTest extends TestCase
             ->assertSet('open', true);
     }
 
-    public function test_non_admin_cannot_open_or_save_the_editor(): void
+    public function test_non_maker_cannot_open_or_save_the_editor(): void
     {
         $staff = User::factory()->create(['role' => 'user']);
+        $approver = User::factory()->create(['role' => 'kabag_sdm']);
 
         Livewire::actingAs($staff)
+            ->test(MppSupplyPlanEditor::class)
+            ->assertForbidden();
+
+        Livewire::actingAs($approver)
             ->test(MppSupplyPlanEditor::class)
             ->dispatch('open-mpp-supply-plan-editor', year: 2026)
             ->assertForbidden();
 
-        Livewire::actingAs($staff)
+        Livewire::actingAs($approver)
             ->test(MppSupplyPlanEditor::class)
             ->call('save')
             ->assertForbidden();

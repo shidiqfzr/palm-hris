@@ -436,7 +436,7 @@ class ConcurrentJobTextParser
      */
     private function registerParsed(Employee $employee, array $parsed, string $segment): array
     {
-        $catatan = 'Tugas Rangkap via Excel Import: '.$segment;
+        $catatan = 'Tugas Rangkap via Impor Excel: '.$segment;
 
         $existingJob = JobHistory::where('employee_nik', $employee->nik)
             ->whereNull('tmt_akhir')

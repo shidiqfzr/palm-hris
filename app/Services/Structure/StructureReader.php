@@ -22,6 +22,7 @@ class StructureReader
                 'wilayah' => $unit->wilayah,
                 'urutan' => $unit->urutan,
                 'is_active' => (bool) $unit->is_active,
+                'operational_status' => $unit->operational_status ?? Unit::OPERATIONAL_ACTIVE,
                 'seats' => [],
             ];
         }

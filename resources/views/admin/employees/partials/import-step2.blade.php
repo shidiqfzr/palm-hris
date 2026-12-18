@@ -75,8 +75,8 @@
 
     <!-- Peringatan tinjauan: informatif, tidak menghalangi impor -->
     <div x-show="(validationSummary?.warning_count ?? 0) > 0" x-cloak role="status"
-        class="flex items-start gap-3 px-4 py-3 rounded-xl bg-warning-50 border border-warning-200 text-warning-800">
-        <i class="fas fa-circle-info mt-0.5 text-warning-700" aria-hidden="true"></i>
+        class="flex items-baseline gap-3 px-4 py-3 rounded-xl bg-warning-50 border border-warning-200 text-warning-800">
+        <i class="fas fa-circle-info shrink-0 text-warning-700" aria-hidden="true"></i>
         <p class="text-xs leading-relaxed">
             <span class="font-bold" x-text="validationSummary?.warning_count"></span> karyawan tercatat pada formasi yang sudah tidak sesuai Master Formasi
             (unit tidak aktif, jabatan tidak lagi tercantum, atau melebihi kuota). Impor tetap dapat dilanjutkan; tinjau melalui Master Formasi atau modul Mutasi.

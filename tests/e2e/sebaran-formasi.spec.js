@@ -69,6 +69,48 @@ test('per jabatan: satu baris rumpun, dapat dibuka menjadi rincian per unit', as
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
+test('pencarian multi-kata mempertahankan spasi, tidak mengirim spasi akhir ke server, dan dapat direset', async ({ page }) => {
+    await openSebaran(page);
+
+    await Promise.all([
+        page.waitForResponse((response) => response.url().includes('/livewire') && response.request().method() === 'POST'),
+        page.getByText('Formasi Kosong', { exact: true }).first().click(),
+    ]);
+
+    const sentSearches = [];
+    page.on('request', (request) => {
+        if (request.url().includes('/livewire') && request.method() === 'POST') {
+            try {
+                const payload = JSON.parse(request.postData() || '{}');
+                const search = payload.components?.[0]?.updates?.search;
+                if (typeof search === 'string') {
+                    sentSearches.push(search);
+                }
+            } catch {}
+        }
+    });
+
+    const input = page.getByPlaceholder('Cari jabatan atau unit kerja...');
+    await input.click();
+
+    for (const part of ['Asisten', ' ', 'Tata', ' ', 'Usaha']) {
+        await input.pressSequentially(part, { delay: 40 });
+        await page.waitForTimeout(450);
+    }
+
+    await expect(input).toHaveValue('Asisten Tata Usaha');
+    await expect(page.getByText('Asisten Tata Usaha', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Asisten Tata Usaha & Keuangan', { exact: true }).first()).toBeVisible();
+    expect(sentSearches).toEqual(['Asisten', 'Asisten Tata', 'Asisten Tata Usaha']);
+    expect(new URL(page.url()).searchParams.get('search')).toBe('Asisten Tata Usaha');
+
+    await Promise.all([
+        page.waitForResponse((response) => response.url().includes('/livewire') && response.request().method() === 'POST'),
+        page.getByRole('button', { name: 'Reset Filter' }).click(),
+    ]);
+    await expect(input).toHaveValue('');
+});
+
 test('kontrol tampilan dapat dioperasikan dengan papan ketik', async ({ page }) => {
     await openSebaran(page);
 

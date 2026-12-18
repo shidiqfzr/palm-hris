@@ -4,22 +4,22 @@
     <x-admin.flash />
 
     @if ($decree->status === 'failed')
-        <div role="alert" class="flex items-start gap-3 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-800">
-            <i class="fas fa-circle-xmark mt-1" aria-hidden="true"></i>
+        <div role="alert" class="flex items-baseline gap-3 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-800">
+            <i class="fas fa-circle-xmark shrink-0" aria-hidden="true"></i>
             <p><span class="font-semibold">Penerapan SK gagal; tidak ada perubahan yang tersimpan.</span>@if ($decree->failure_message) {{ $decree->failure_message }}@endif Perbaiki penyebabnya lalu terapkan ulang, atau batalkan SK ini.</p>
         </div>
     @endif
 
     @if ($decree->status === 'stale')
-        <div role="status" class="flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
-            <i class="fas fa-triangle-exclamation mt-1" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
+            <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>
             <p><span class="font-semibold">SK perlu ditinjau ulang.</span> Struktur organisasi berubah sejak SK diajukan, sehingga tidak ada perubahan yang diterapkan. Tinjau ulang lalu ajukan kembali.</p>
         </div>
     @endif
 
     @if ($warnings !== [])
-        <div role="status" class="flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
-            <i class="fas fa-triangle-exclamation mt-1" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-3 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
+            <i class="fas fa-triangle-exclamation shrink-0" aria-hidden="true"></i>
             <div>
                 <p class="font-semibold">Catatan penerapan</p>
                 <ul class="list-disc pl-5">
@@ -103,7 +103,7 @@
                     @elseif ($blockedByFourEyes)
                         <p class="flex-1 min-w-[16rem] text-sm text-surface-600 leading-relaxed">
                             <i class="fas fa-user-lock mr-1 text-surface-500" aria-hidden="true"></i>
-                            Anda adalah pengaju SK ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Admin lain perlu meninjau dan menyetujui. Anda dapat menarik pengajuan bila ada kekeliruan.
+                            Anda adalah pengaju SK ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Kepala Bagian SDM lain perlu meninjau dan menyetujui. Anda dapat menarik pengajuan bila ada kekeliruan.
                         </p>
                         <x-admin.button variant="secondary" icon="fas fa-ban" @click="rejectOpen = true">Tarik / Tolak SK</x-admin.button>
                     @endif

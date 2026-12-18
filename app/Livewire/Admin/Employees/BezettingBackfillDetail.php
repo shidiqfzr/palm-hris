@@ -8,6 +8,7 @@ use App\Models\BezettingBackfillRun;
 use App\Models\BezettingNameMapping;
 use App\Models\Position;
 use App\Models\Unit;
+use App\Models\UnitAlias;
 use App\Services\Bezetting\BackfillPlanner;
 use App\Services\Bezetting\BezettingBackfillService;
 use App\Services\Import\PositionNameMatcher;
@@ -200,14 +201,15 @@ class BezettingBackfillDetail extends Component
      * @param  list<string>|null  $positions
      * @return list<array{kind: string, text: string, count: int, suggestion: ?string}>
      */
-    private function bulkCandidates(bool $withSuggestion, ?array $units = null, ?array $positions = null): array
+    private function bulkCandidates(bool $withSuggestion, ?array $units = null, ?array $positions = null, ?array $aliases = null): array
     {
         $units ??= Unit::query()->orderBy('nama')->pluck('nama')->all();
         $positions ??= Position::query()->orderBy('nama')->pluck('nama')->all();
+        $aliases ??= $this->unitAliasMap();
         $items = [];
         foreach ($this->currentPlan()['blocking'] ?? [] as $item) {
             $suggestion = match ($item['kind']) {
-                BezettingNameMapping::KIND_UNIT => self::suggestUnit($item['text'], $units),
+                BezettingNameMapping::KIND_UNIT => self::suggestUnit($item['text'], $units, $aliases),
                 BezettingNameMapping::KIND_JABATAN => PositionNameMatcher::match($item['text'], $positions),
                 default => null,
             };
@@ -222,9 +224,19 @@ class BezettingBackfillDetail extends Component
         return $items;
     }
 
+    /** @return array<string, string> alias => official unit nama */
+    private function unitAliasMap(): array
+    {
+        return UnitAlias::query()
+            ->with('unit:id,nama')
+            ->get()
+            ->mapWithKeys(fn (UnitAlias $alias) => $alias->unit ? [$alias->alias => $alias->unit->nama] : [])
+            ->all();
+    }
+
     public function submit(BezettingBackfillService $service): void
     {
-        $this->act(fn () => $service->submit($this->run, auth()->user()), 'Rekonstruksi diajukan untuk persetujuan admin lain.');
+        $this->act(fn () => $service->submit($this->run, auth()->user()), 'Rekonstruksi diajukan untuk persetujuan Kepala Bagian SDM.');
     }
 
     public function approve(BezettingBackfillService $service): void
@@ -265,10 +277,11 @@ class BezettingBackfillDetail extends Component
             ->values();
         $units = Unit::query()->orderBy('nama')->pluck('nama')->all();
         $positions = Position::query()->orderBy('nama')->pluck('nama')->all();
+        $aliases = $this->unitAliasMap();
         $paged = $this->paginateCollection($blocking)->through(fn (array $item) => $item + [
             'key' => self::key($item['kind'], $item['text']),
             'suggestion' => $showingDecided ? ($item['target'] ?? null) : match ($item['kind']) {
-                BezettingNameMapping::KIND_UNIT => self::suggestUnit($item['text'], $units),
+                BezettingNameMapping::KIND_UNIT => self::suggestUnit($item['text'], $units, $aliases),
                 BezettingNameMapping::KIND_JABATAN => PositionNameMatcher::match($item['text'], $positions),
                 default => null,
             },
@@ -307,8 +320,8 @@ class BezettingBackfillDetail extends Component
             'undecidedTotal' => count($plan['blocking'] ?? []),
             'decidedTotal' => count($plan['decided'] ?? []),
             'blockingCounts' => collect($activeSource)->countBy('kind')->all(),
-            'suggestedCount' => $editable && ! $showingDecided && $plan !== null ? count($this->bulkCandidates(true, $units, $positions)) : 0,
-            'unmatchedCount' => $editable && ! $showingDecided && $plan !== null ? count($this->bulkCandidates(false, $units, $positions)) : 0,
+            'suggestedCount' => $editable && ! $showingDecided && $plan !== null ? count($this->bulkCandidates(true, $units, $positions, $aliases)) : 0,
+            'unmatchedCount' => $editable && ! $showingDecided && $plan !== null ? count($this->bulkCandidates(false, $units, $positions, $aliases)) : 0,
             'autoCount' => count($plan['auto'] ?? []),
             'options' => [
                 BezettingNameMapping::KIND_UNIT => $units,
@@ -336,16 +349,100 @@ class BezettingBackfillDetail extends Component
     }
 
     /**
-     * Suggestion only (HR still decides): the shared position matcher, then again without the parts old Bezetting files
-     * add to unit names, such as "(K.SAWIT)", "(60 TON)" or "INTI".
+     * Suggestion only (HR still decides): layered matching against official Master Formasi units and aliases,
+     * handling parentheticals (e.g. "(K.SAWIT)"), PMO prefixes, standard abbreviations (TI/SDM/SPI),
+     * "-PKR", ", Regional V", "Unit Group Wilayah", and unique multi-word prefixes.
      *
      * @param  list<string>  $units
+     * @param  array<string, string>  $aliases  alias => official unit nama
      */
-    public static function suggestUnit(string $text, array $units): ?string
+    public static function suggestUnit(string $text, array $units, array $aliases = []): ?string
     {
-        $stripped = trim((string) preg_replace(['/\([^)]*\)/u', '/\bINTI\b/iu', '/\s+/u'], ['', '', ' '], $text));
+        $aliasKeys = array_keys($aliases);
+        $resolve = static function (string $candidate) use ($units, $aliases, $aliasKeys): ?string {
+            if ($candidate === '') {
+                return null;
+            }
+            if (($matched = PositionNameMatcher::match($candidate, $units)) !== null) {
+                return $matched;
+            }
+            if ($aliasKeys !== [] && ($alias = PositionNameMatcher::match($candidate, $aliasKeys)) !== null) {
+                $target = $aliases[$alias] ?? null;
 
-        return PositionNameMatcher::match($text, $units) ?? ($stripped !== '' ? PositionNameMatcher::match($stripped, $units) : null);
+                return $target !== null && in_array($target, $units, true) ? $target : null;
+            }
+
+            return null;
+        };
+
+        // 1 & 2. Exact / clean match against official units and unit_aliases.
+        if (($hit = $resolve($text)) !== null) {
+            return $hit;
+        }
+
+        // 3. Strip parentheticals first while keeping INTI intact (e.g. "Kebun Inti Gunung Meliau (K.SAWIT)").
+        $withoutParens = trim((string) preg_replace(['/\([^)]*\)/u', '/\s+/u'], ['', ' '], $text));
+        if (($hit = $resolve($withoutParens)) !== null) {
+            return $hit;
+        }
+
+        // 4. Normalize PTPN IV Regional V Bezetting conventions.
+        $normalized = trim((string) preg_replace([
+            '/\bPROJECT\s+MANAGEMENT\s+OFFICE\s*(?:\(PMO\))?/iu',
+            '/\([^)]*\)/u',
+            '/,?\s*\bREGIONAL\s+V\b/iu',
+            '/\bKEBUN\s*-\s*PKR\b/iu',
+            '/\bUNIT\s+GROUP\s+WILAYAH\b/iu',
+            '/\bTI\b/iu',
+            '/\bSPI\b/iu',
+            '/\bSDM\b/iu',
+            '/\s+(?:&|dan)\s*(?:SM|SISTEM\s+MANAJEMEN)\b/iu',
+            '/\s+/u',
+        ], [
+            'PMO',
+            '',
+            '',
+            'Kebun',
+            'Unit Group',
+            'Teknologi Informasi',
+            'Satuan Pengawasan Intern',
+            'Sumber Daya Manusia',
+            '',
+            ' ',
+        ], $text));
+
+        if (($hit = $resolve($normalized)) !== null) {
+            return $hit;
+        }
+
+        // Fallback: strip INTI only if keeping INTI did not match (e.g. "Kebun Inti Parindu" -> "Kebun Parindu").
+        $withoutInti = trim((string) preg_replace(['/\bINTI\b/iu', '/\s+/u'], ['', ' '], $normalized));
+        if ($withoutInti !== $normalized && ($hit = $resolve($withoutInti)) !== null) {
+            return $hit;
+        }
+
+        // 5. Safe unique prefix match on ≥3-word official unit names (e.g. "Proyek Batubara Danau Salak & Buntok").
+        $cleanTokens = static fn (string $s): string => mb_strtolower(trim((string) preg_replace(
+            ['/\s+/u'],
+            [' '],
+            (string) preg_replace('/[^\p{L}\p{N}\s]/u', ' ', str_ireplace(['&', 'dan'], ' ', $s))
+        )));
+
+        $needle = $cleanTokens($withoutParens);
+        if ($needle !== '') {
+            $prefixMatches = [];
+            foreach ($units as $unit) {
+                $unitClean = $cleanTokens($unit);
+                if (substr_count($unitClean, ' ') >= 2 && str_starts_with($needle, $unitClean.' ')) {
+                    $prefixMatches[] = $unit;
+                }
+            }
+            if (count($prefixMatches) === 1) {
+                return $prefixMatches[0];
+            }
+        }
+
+        return null;
     }
 
     public static function key(string $kind, string $text): string
@@ -387,7 +484,7 @@ class BezettingBackfillDetail extends Component
         }
 
         return match (true) {
-            $undecided > 0 => "Putuskan seluruh nama lebih dulu ({$undecided} belum diputuskan), lalu ajukan untuk persetujuan admin lain.",
+            $undecided > 0 => "Putuskan seluruh nama lebih dulu ({$undecided} belum diputuskan), lalu ajukan untuk persetujuan Kepala Bagian SDM.",
             $nothingToWrite && count($run->files ?? []) < 2 => "Tidak ada riwayat yang perlu ditulis, sehingga proses ini tidak dapat diajukan. Perubahan hanya terlihat dengan membandingkan beberapa bulan: unggah seluruh bulan dalam satu proses (misalnya Januari 2025 s.d. Oktober 2026), lalu tutup proses ini. {$why}",
             default => "Tidak ada riwayat yang perlu ditulis, sehingga proses ini tidak dapat diajukan. {$why} Tutup proses ini bila tidak diperlukan.",
         };
@@ -404,7 +501,7 @@ class BezettingBackfillDetail extends Component
 
         $steps[] = match ($run->status) {
             BezettingBackfillRun::STATUS_STAGED => ['icon' => 'fa-pen', 'tone' => 'current', 'title' => 'Menunggu keputusan nama dan pengajuan', 'who' => null, 'at' => null, 'note' => null],
-            BezettingBackfillRun::STATUS_PENDING => ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan admin lain', 'who' => null, 'at' => null, 'note' => null],
+            BezettingBackfillRun::STATUS_PENDING => ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Kepala Bagian SDM', 'who' => null, 'at' => null, 'note' => null],
             BezettingBackfillRun::STATUS_REJECTED => ['icon' => 'fa-ban', 'tone' => 'closed', 'title' => 'Dikembalikan', 'who' => $run->checker_name, 'at' => $run->decided_at, 'note' => $run->decision_note],
             BezettingBackfillRun::STATUS_EXPIRED => ['icon' => 'fa-hourglass-end', 'tone' => 'closed', 'title' => 'Kedaluwarsa', 'who' => null, 'at' => $run->updated_at, 'note' => null],
             BezettingBackfillRun::STATUS_WITHDRAWN => ['icon' => 'fa-xmark', 'tone' => 'closed', 'title' => 'Ditutup oleh pengaju', 'who' => $run->maker_name, 'at' => $run->decided_at, 'note' => $run->decision_note],

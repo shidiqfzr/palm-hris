@@ -26,11 +26,13 @@ class MppPeriodMember extends Model
         'golongan',
         'jalur_masuk',
         'tanggal_penempatan',
+        'tanggal_pensiun',
         'tanggal_mbt',
     ];
 
     protected $casts = [
         'tanggal_penempatan' => 'date',
+        'tanggal_pensiun' => 'date',
         'tanggal_mbt' => 'date',
     ];
 

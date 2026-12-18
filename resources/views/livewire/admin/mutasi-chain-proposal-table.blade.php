@@ -38,7 +38,7 @@
             :has-active-filters="$this->hasActiveFilters()"
             :search="$search"
             search-placeholder="Cari nomor SK atau penyusun..." />
-        <x-admin.table.header title="Usulan Mutasi Berantai" :paginator="$rows" noun="Usulan" />
+        <x-admin.table.header title="Usulan Mutasi" :paginator="$rows" noun="Usulan" />
 
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
@@ -65,9 +65,14 @@
                         @endphp
                         <tr wire:key="row-{{ $proposal->id }}" class="hover:bg-surface-50/75 transition">
                             <td class="px-4 py-3 max-w-[320px]">
-                                <a href="{{ route('admin.mutasi.chain', ['usulan' => $proposal->id]) }}" class="block font-semibold text-surface-900 truncate hover:text-primary-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded">
-                                    {{ $proposal->nomor_sk ?: 'Nomor SK belum diisi' }}
-                                </a>
+                                <div class="flex items-center gap-2">
+                                    <a href="{{ $proposal->reviewRoute() }}" class="font-semibold text-surface-900 truncate hover:text-primary-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded">
+                                        {{ $proposal->nomor_sk ?: 'Nomor SK belum diisi' }}
+                                    </a>
+                                    <span class="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border {{ $proposal->isSingle() ? 'bg-earth-50 text-earth-800 border-earth-200' : 'bg-primary-50 text-primary-800 border-primary-200' }}">
+                                        {{ $proposal->isSingle() ? 'Tunggal' : 'Berantai' }}
+                                    </span>
+                                </div>
                                 <span class="block text-xs text-surface-500 truncate">Usulan #{{ $proposal->id }}@if ($proposal->catatan) &bull; {{ $proposal->catatan }}@endif</span>
                             </td>
                             <td class="px-4 py-3">
@@ -88,7 +93,7 @@
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <x-admin.row-menu :label="'usulan #'.$proposal->id">
-                                    <x-admin.master.menu-item :href="route('admin.mutasi.chain', ['usulan' => $proposal->id])" :icon="$actionIcon">
+                                    <x-admin.master.menu-item :href="$proposal->reviewRoute()" :icon="$actionIcon">
                                         {{ $actionLabel }}
                                     </x-admin.master.menu-item>
                                 </x-admin.row-menu>
@@ -100,7 +105,7 @@
                                 <x-admin.button variant="secondary" size="sm" icon="fas fa-rotate-left" wire:click="resetFilters" target="resetFilters">Reset Filter</x-admin.button>
                             </x-admin.table.empty-state>
                         @else
-                            <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-diagram-project" message="Belum ada usulan mutasi berantai. Susun usulan baru dari tombol Mutasi Berantai." />
+                            <x-admin.table.empty-state :colspan="$columnCount" icon="fas fa-diagram-project" message="Belum ada usulan mutasi. Susun usulan baru dari tombol Buat Mutasi Baru." />
                         @endif
                     @endforelse
                 </tbody>

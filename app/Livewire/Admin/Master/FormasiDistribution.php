@@ -8,6 +8,7 @@ use App\Models\Position;
 use App\Models\Unit;
 use App\Services\JobVacancyService;
 use App\Support\DataTable\Filter;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
@@ -85,9 +86,15 @@ class FormasiDistribution extends Component
     /** @var ?array<string, string> */
     private ?array $unitOptions = null;
 
+    public function boot(): void
+    {
+        $this->authorizeAdmin();
+    }
+
     public function mount(): void
     {
         $this->authorizeAdmin();
+        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
         $this->normaliseAll();
     }
 
@@ -208,7 +215,7 @@ class FormasiDistribution extends Component
             'stats' => $service->getFormasiStatistics(),
             'filters' => $this->filters($service),
             'filterValues' => $filterValues,
-            'hasActiveFilters' => $this->search !== '' || $filterValues !== [],
+            'hasActiveFilters' => $this->searchTerm() !== '' || $filterValues !== [],
             'perPageOptions' => $this->perPageOptions(),
             'sortableFields' => self::SORTABLE[$this->view],
         ]);
@@ -232,7 +239,7 @@ class FormasiDistribution extends Component
         $orNull = fn (string $value): ?string => $value !== '' ? $value : null;
 
         return [
-            'search' => $orNull($this->search),
+            'search' => $orNull($this->searchTerm()),
             'unitKerja' => $orNull($this->unitFilter),
             'status' => $orNull($this->statusFilter),
             'wilayah' => $orNull($this->wilayahFilter),
@@ -240,6 +247,11 @@ class FormasiDistribution extends Component
             'bidang' => $orNull($this->bidangFilter),
             'severity' => $orNull($this->severityFilter),
         ];
+    }
+
+    private function searchTerm(): string
+    {
+        return trim($this->search);
     }
 
     /** @param  Collection<int, object>  $rows */
@@ -303,7 +315,8 @@ class FormasiDistribution extends Component
 
     private function normaliseAll(): void
     {
-        $this->search = mb_substr(trim($this->search), 0, self::SEARCH_MAX_LENGTH);
+        // Only cap length here: trimming live-bound $this->search strips trailing spaces between words during debounced typing.
+        $this->search = mb_substr($this->search, 0, self::SEARCH_MAX_LENGTH);
 
         if (! in_array($this->view, [self::VIEW_JABATAN, self::VIEW_UNIT], true)) {
             $this->view = self::VIEW_JABATAN;
@@ -328,6 +341,6 @@ class FormasiDistribution extends Component
 
     private function authorizeAdmin(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
     }
 }

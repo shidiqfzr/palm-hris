@@ -10,8 +10,12 @@ use App\Models\MppPeriod;
 use App\Models\MppSupplyPlan;
 use App\Services\ManPowerPlanningService;
 use App\Services\Mpp\MppPeriodService;
+use App\Support\HrisPermission;
 use Carbon\Carbon;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
@@ -19,8 +23,6 @@ use Maatwebsite\Excel\Facades\Excel;
 class ManPowerPlanning extends Component
 {
     public string $filterBidang = 'ALL';    // 'ALL', 'KEU', 'TAN', 'TEK', 'UMU'
-
-    public string $filterLevel = 'ALL';     // 'ALL', 'RM-1', 'RM-2', 'RM-3'
 
     public int $planningYear;               // Dynamic Planning Horizon Year T
 
@@ -96,9 +98,14 @@ class ManPowerPlanning extends Component
         $this->flash = "Rencana pasokan {$year} berhasil disimpan.";
     }
 
+    public function boot(): void
+    {
+        $this->authorizeAdmin();
+    }
+
     public function mount(): void
     {
-        $this->planningYear = min(max(Carbon::now()->year, ManPowerPlanningService::PLANNING_YEAR_MIN), ManPowerPlanningService::PLANNING_YEAR_MAX);
+        $this->planningYear = min(max(Carbon::now()->year, ManPowerPlanningService::PLANNING_YEAR_MIN), ManPowerPlanningService::maxPlanningYear());
         $this->asOfMonth = $this->mpp()->defaultAsOfMonth($this->planningYear);
     }
 
@@ -106,13 +113,6 @@ class ManPowerPlanning extends Component
     {
         if ($bidang === 'ALL' || in_array($bidang, self::BIDANG, true)) {
             $this->filterBidang = $bidang;
-        }
-    }
-
-    public function setFilterLevel(string $level): void
-    {
-        if ($level === 'ALL' || in_array($level, self::LEVELS, true)) {
-            $this->filterLevel = $level;
         }
     }
 
@@ -169,7 +169,7 @@ class ManPowerPlanning extends Component
 
     private function isValidYear(int $year): bool
     {
-        return $year >= ManPowerPlanningService::PLANNING_YEAR_MIN && $year <= ManPowerPlanningService::PLANNING_YEAR_MAX;
+        return $year >= ManPowerPlanningService::PLANNING_YEAR_MIN && $year <= ManPowerPlanningService::maxPlanningYear();
     }
 
     /**
@@ -242,6 +242,36 @@ class ManPowerPlanning extends Component
         }
     }
 
+    /**
+     * Buka rincian personil jalur transisi CKP aktif (RM-3) yang bersiap mengisi formasi struktural RM-3.
+     */
+    public function openCkpPipelineDrilldown(?string $bidang = null): void
+    {
+        if ($bidang !== null && $bidang !== '' && ! in_array($bidang, self::BIDANG, true)) {
+            return;
+        }
+
+        $targetBidang = $bidang !== null && $bidang !== '' ? $bidang : null;
+
+        $this->drilldownFormula = null;
+        $this->drilldownSupply = null;
+        $this->drilldownEmployees = $this->mpp()->getCkpPipelineEmployees(
+            $this->planningYear,
+            $this->asOfMonth,
+            $targetBidang
+        );
+        $this->drilldownMode = 'people';
+        $this->drilldownTitle = 'Pipeline CKP Aktif (Transisi → RM-3)';
+        $this->drilldownRm = 'RM-3';
+        $this->drilldownBidang = $targetBidang ?? 'Semua';
+        $this->drilldownIndicator = 'Calon Karyawan Pimpinan (CKP)';
+        $this->showDrilldown = true;
+
+        if ($this->drilldownEmployees !== []) {
+            $this->auditAccess('mpp_access.view_personnel', 'Rincian personil pipeline CKP MPP', count($this->drilldownEmployees));
+        }
+    }
+
     public function closeDrilldown(): void
     {
         $this->showDrilldown = false;
@@ -257,7 +287,8 @@ class ManPowerPlanning extends Component
 
     public function exportDrilldownExcel()
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission(HrisPermission::KARYAWAN_EXPORT);
+        $this->throttleExport();
 
         if (empty($this->drilldownEmployees)) {
             return;
@@ -290,7 +321,8 @@ class ManPowerPlanning extends Component
 
     public function exportExcel()
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission(HrisPermission::KARYAWAN_EXPORT);
+        $this->throttleExport();
 
         $matrix = $this->mppData()['matrix'];
         $yearT = $this->planningYear;
@@ -384,14 +416,20 @@ class ManPowerPlanning extends Component
     }
 
     /** "dd Bln YYYY HH:ii" dengan nama bulan Indonesia, tidak bergantung pada locale aplikasi. */
-    private function stamp(?Carbon $at): ?string
+    private function stamp(Carbon|string|null $at): ?string
     {
-        return $at ? $this->mpp()->dateLabel($at).' '.$at->format('H:i') : null;
+        if ($at === null || $at === '') {
+            return null;
+        }
+
+        $carbon = $at instanceof Carbon ? $at : Carbon::parse($at);
+
+        return $this->mpp()->dateLabel($carbon).' '.$carbon->format('H:i');
     }
 
     public function capturePeriod(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission(HrisPermission::MPP_MANAGE);
         $this->flash = null;
         $this->periodError = null;
 
@@ -410,7 +448,7 @@ class ManPowerPlanning extends Component
 
     public function requestPeriodAction(string $action): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission(HrisPermission::MPP_APPROVE);
 
         $this->resetPeriodPanel();
         if (in_array($action, ['close', 'reopen'], true)) {
@@ -424,7 +462,7 @@ class ManPowerPlanning extends Component
 
     public function confirmPeriodAction(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission(HrisPermission::MPP_APPROVE);
         $this->periodError = null;
         $service = app(MppPeriodService::class);
         $label = $this->mpp()->monthLabel($this->asOfMonth, $this->planningYear);
@@ -455,7 +493,7 @@ class ManPowerPlanning extends Component
 
     public function cancelPeriodAction(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission(HrisPermission::MPP_APPROVE);
         $this->resetPeriodPanel();
     }
 
@@ -474,16 +512,40 @@ class ManPowerPlanning extends Component
         return sprintf('%d-%02d', $this->planningYear, $this->asOfMonth);
     }
 
-    /** Livewire tidak menerapkan ulang middleware role:admin pada permintaan pembaruan komponen. */
+    /** Livewire tidak menerapkan ulang middleware role pada permintaan pembaruan komponen. */
     private function authorizeAdmin(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(HrisPermission::canAccessHrPortal(auth()->user()), 403, 'Unauthorized.');
+    }
+
+    private function authorizePermission(string $ability): void
+    {
+        abort_unless(Gate::allows($ability), 403, 'Unauthorized.');
+    }
+
+    private function throttleExport(): void
+    {
+        $rateKey = 'mpp-export:'.(string) auth()->id();
+        if (RateLimiter::tooManyAttempts($rateKey, 20)) {
+            abort(429, 'Terlalu banyak permintaan ekspor. Silakan coba lagi dalam satu menit.');
+        }
+        RateLimiter::hit($rateKey, 60);
+    }
+
+    public function placeholder(): View
+    {
+        return view('components.admin.tab-skeleton');
     }
 
     public function render()
     {
         $mppData = $this->mppData();
         $period = $this->period();
+        $stats = $mppData['stats'];
+        $stats['supply_plan_provenance'] = array_map(
+            fn (array $plan): array => $plan + ['at_label' => $this->stamp($plan['at'] ?? null)],
+            $stats['supply_plan_provenance'] ?? []
+        );
 
         return view('livewire.admin.man-power-planning', [
             'period' => $period,
@@ -494,12 +556,15 @@ class ManPowerPlanning extends Component
             ],
             'periodLabel' => $this->mpp()->monthLabel($this->asOfMonth, $this->planningYear),
             'matrix' => $mppData['matrix'],
-            'stats' => $mppData['stats'],
+            'stats' => $stats,
             'levels' => $mppData['levels'],
             'fields' => $mppData['fields'],
             'rmBands' => ManPowerPlanningService::RM_BANDS,
             'months' => ManPowerPlanningService::MONTHS,
-            'availableYears' => range(ManPowerPlanningService::PLANNING_YEAR_MIN, ManPowerPlanningService::PLANNING_YEAR_MAX),
+            'availableYears' => range(ManPowerPlanningService::PLANNING_YEAR_MIN, ManPowerPlanningService::maxPlanningYear()),
+            'canManageMpp' => Gate::allows(HrisPermission::MPP_MANAGE),
+            'canApproveMpp' => Gate::allows(HrisPermission::MPP_APPROVE),
+            'canExportMpp' => Gate::allows(HrisPermission::KARYAWAN_EXPORT),
         ]);
     }
 }

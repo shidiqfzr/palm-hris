@@ -41,9 +41,9 @@ final class EmployeeImportColumns
         'status_karyawan' => ['heading' => 'STATUS KARYAWAN', 'required' => true, 'type' => self::TYPE_TEXT, 'aliases' => [], 'label' => 'Status Karyawan'],
         'unit_kerja' => ['heading' => 'UNIT KERJA', 'required' => true, 'type' => self::TYPE_TEXT, 'aliases' => ['unit'], 'label' => 'Unit Kerja'],
         'jabatan' => ['heading' => 'JABATAN', 'required' => true, 'type' => self::TYPE_TEXT, 'aliases' => [], 'label' => 'Jabatan'],
-        'level' => ['heading' => 'LEVEL', 'required' => true, 'type' => self::TYPE_TEXT, 'aliases' => ['strata'], 'label' => 'Strata (Level)'],
+        'level' => ['heading' => 'LEVEL', 'required' => true, 'type' => self::TYPE_TEXT, 'aliases' => ['strata'], 'label' => 'Strata'],
         'golongan' => ['heading' => 'GOLONGAN', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => ['gol'], 'label' => 'Golongan'],
-        'rm_level' => ['heading' => 'RM LEVEL', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => ['rm'], 'label' => 'RM Level'],
+        'rm_level' => ['heading' => 'RM LEVEL', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => ['rm', 'rm band'], 'label' => 'RM Band'],
         'status_penugasan' => ['heading' => 'STATUS JABATAN UTAMA', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => ['status_jabatan_utama'], 'label' => 'Status Jabatan Utama'],
         'tugas_rangkap_penugasan_sementara' => ['heading' => 'TUGAS RANGKAP / PENUGASAN SEMENTARA', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => ['tugas_rangkap'], 'label' => 'Tugas Rangkap'],
         'tmt_bekerja' => ['heading' => 'TMT BEKERJA', 'required' => false, 'type' => self::TYPE_DATE, 'aliases' => [], 'label' => 'TMT Bekerja'],
@@ -55,7 +55,7 @@ final class EmployeeImportColumns
         'person_grade' => ['heading' => 'PERSON GRADE', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => [], 'label' => 'Person Grade'],
         'pendidikan_terakhir' => ['heading' => 'PENDIDIKAN TERAKHIR', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => ['pendidikan'], 'label' => 'Pendidikan Terakhir'],
         'sekolah' => ['heading' => 'SEKOLAH', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => ['universitas'], 'label' => 'Sekolah / Universitas'],
-        'tanggal_mbt' => ['heading' => 'TANGGAL MBT', 'required' => false, 'type' => self::TYPE_DATE, 'aliases' => ['mbt'], 'label' => 'Tanggal MBT'],
+        'jurusan' => ['heading' => 'JURUSAN', 'required' => false, 'type' => self::TYPE_TEXT, 'aliases' => ['program_studi', 'prodi'], 'label' => 'Jurusan / Program Studi'],
         'tanggal_pensiun' => ['heading' => 'TANGGAL PENSIUN', 'required' => false, 'type' => self::TYPE_DATE, 'aliases' => ['pensiun'], 'label' => 'Tanggal Pensiun'],
     ];
 
@@ -69,7 +69,7 @@ final class EmployeeImportColumns
             // Masa Kerja & Karir (Kolom N - T)
             'tmt_bekerja', 'tanggal_diangkat_staf', 'tanggal_dalam_jabatan', 'tmt_unit_kerja', 'jalur_masuk', 'job_grade', 'person_grade',
             // Lain-lain / Pendidikan & Pensiun (Kolom U - X)
-            'pendidikan_terakhir', 'sekolah', 'tanggal_mbt', 'tanggal_pensiun',
+            'pendidikan_terakhir', 'sekolah', 'jurusan', 'tanggal_pensiun',
         ],
         self::LAYOUT_TABULAR => [
             // Identitas Utama (Kolom A - G)
@@ -79,7 +79,7 @@ final class EmployeeImportColumns
             // Masa Kerja & Karir (Kolom P - V)
             'tmt_bekerja', 'tanggal_diangkat_staf', 'tanggal_dalam_jabatan', 'tmt_unit_kerja', 'jalur_masuk', 'job_grade', 'person_grade',
             // Lain-lain / Pendidikan & Pensiun (Kolom W - Z)
-            'pendidikan_terakhir', 'sekolah', 'tanggal_mbt', 'tanggal_pensiun',
+            'pendidikan_terakhir', 'sekolah', 'jurusan', 'tanggal_pensiun',
         ],
     ];
 

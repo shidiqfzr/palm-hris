@@ -28,7 +28,7 @@ class MutasiHistoryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->adminUser = User::factory()->create(['role' => 'admin']);
+        $this->adminUser = User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     public function test_new_employee_seeds_data_awal_history_without_a_fabricated_sk_number(): void

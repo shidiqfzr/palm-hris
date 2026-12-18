@@ -7,12 +7,24 @@ use App\Models\JobHistory;
 use App\Models\Position;
 use App\Models\Unit;
 use App\Services\PenugasanSementaraService;
+use App\Support\HrisPermission;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Throwable;
 
 class PenugasanSementaraManager extends Component
 {
+    #[Locked]
     public Employee $employee;
+
+    /** Livewire updates bypass route middleware, so enforce Gate permission on every request. */
+    public function boot(): void
+    {
+        abort_unless(Gate::allows(HrisPermission::KARYAWAN_MANAGE), 403, 'Unauthorized.');
+    }
 
     // Modal state
     public bool $showModal = false;
@@ -134,26 +146,31 @@ class PenugasanSementaraManager extends Component
 
             // Dispatch browser event to show toast
             $this->dispatch('toast', ['message' => 'Penugasan sementara berhasil ditambahkan.', 'type' => 'success']);
-        } catch (\Exception $e) {
-            Log::error('Error tambah penugasan: '.$e->getMessage());
-            $this->dispatch('toast', ['message' => 'Terjadi kesalahan: '.$e->getMessage(), 'type' => 'error']);
+        } catch (InvalidArgumentException $e) {
+            $this->dispatch('toast', ['message' => $e->getMessage(), 'type' => 'error']);
+        } catch (Throwable $e) {
+            Log::error('Error tambah penugasan.', ['exception' => $e::class, 'message' => $e->getMessage()]);
+            $this->dispatch('toast', ['message' => 'Gagal menambahkan penugasan sementara karena kendala sistem. Silakan coba lagi.', 'type' => 'error']);
         }
     }
 
     public function cabutPenugasan($historyId, PenugasanSementaraService $service)
     {
-        $history = JobHistory::findOrFail($historyId);
+        $history = JobHistory::where('employee_nik', $this->employee->nik)->findOrFail($historyId);
 
         try {
             $service->cabutPenugasan($history, date('Y-m-d'));
             $this->loadData();
-            // Emit event so the job history table can refresh if needed
+            // Emit event so the job history table can refresh and Alpine closes the confirmation modal.
             $this->dispatch('job-history-updated');
+            $this->dispatch('penugasan-revoked');
 
             $this->dispatch('toast', ['message' => 'Penugasan sementara berhasil dicabut.', 'type' => 'success']);
-        } catch (\Exception $e) {
-            Log::error('Error cabut penugasan: '.$e->getMessage());
-            $this->dispatch('toast', ['message' => 'Terjadi kesalahan: '.$e->getMessage(), 'type' => 'error']);
+        } catch (InvalidArgumentException $e) {
+            $this->dispatch('toast', ['message' => $e->getMessage(), 'type' => 'error']);
+        } catch (Throwable $e) {
+            Log::error('Error cabut penugasan.', ['exception' => $e::class, 'message' => $e->getMessage()]);
+            $this->dispatch('toast', ['message' => 'Gagal mencabut penugasan sementara karena kendala sistem. Silakan coba lagi.', 'type' => 'error']);
         }
     }
 

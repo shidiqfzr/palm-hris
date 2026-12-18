@@ -2,26 +2,33 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\Import\EmployeeImportColumns;
+use App\Services\JobVacancyService;
 use App\Services\ManPowerPlanningService;
+use App\Support\SpreadsheetCell;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithProperties;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, WithHeadings, WithMapping, WithProperties, WithTitle
+class EmployeesExport extends DefaultValueBinder implements FromQuery, WithColumnFormatting, WithCustomChunkSize, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithProperties, WithTitle
 {
+    use BuildsConfidentialWorkbook;
+
     /** Columns the optional `sort` filter may order by (the directory's sortable columns). */
     private const SORTABLE = ['nama', 'jabatan', 'level', 'rm_level', 'golongan'];
 
@@ -35,6 +42,22 @@ class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, Wi
         $this->user = $user;
     }
 
+    public function chunkSize(): int
+    {
+        return 500;
+    }
+
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        $nikCol = EmployeeImportColumns::letter('nik', EmployeeImportColumns::LAYOUT_TABULAR);
+
+        if ($this->bindTextColumns($cell, $value, [$nikCol])) {
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
+
     public function title(): string
     {
         return 'Data Karyawan';
@@ -46,20 +69,13 @@ class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, Wi
      */
     public function properties(): array
     {
-        $userName = $this->user?->name ?? 'Administrator HRIS';
-        $userNik = $this->user?->nik ?? 'ADMIN';
-
-        return [
-            'creator' => "{$userName} ({$userNik})",
-            'lastModifiedBy' => 'PTPN IV Regional V HRIS System',
-            'title' => 'Master Data Karyawan PTPN IV Regional V',
-            'description' => 'Dokumen Rahasia Data Karyawan diekspor sesuai UU PDP No. 27/2022',
-            'subject' => 'Data Karyawan & Formasi',
-            'keywords' => 'ptpn4, hris, karyawan, formasi, confidential',
-            'category' => 'HR Confidential Document',
-            'manager' => 'Bagian SDM & TI PTPN IV Regional V',
-            'company' => 'PT Perkebunan Nusantara IV (Persero) Regional V',
-        ];
+        return $this->confidentialPropertiesArray(
+            title: 'Master Data Karyawan PTPN IV Regional V',
+            subject: 'Data Karyawan & Formasi',
+            user: $this->user,
+            description: 'Dokumen Sangat Rahasia Data Karyawan diekspor sesuai UU PDP No. 27/2022',
+            keywords: 'ptpn4, hris, karyawan, formasi, confidential',
+        );
     }
 
     /**
@@ -91,7 +107,7 @@ class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, Wi
             $query->where('level', $this->filters['level']);
         }
 
-        // Ekspor bawaan hanya karyawan aktif; status_kepegawaian (pensiun, MBT, menjelang MBT, lewat BUP) mengikuti filter daftar.
+        // Ekspor bawaan hanya karyawan aktif; status_kepegawaian (pensiun, menjelang pensiun) mengikuti filter daftar.
         $query->statusKepegawaian((string) ($this->filters['status_kepegawaian'] ?? ''));
 
         if (! empty($this->filters['rm_level'])) {
@@ -109,22 +125,27 @@ class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, Wi
         if (! empty($this->filters['status_penugasan'])) {
             $status = $this->filters['status_penugasan'];
             if ($status === 'sementara') {
-                $query->whereHas('concurrentJobs');
+                $query->where(fn (Builder $q) => $q->whereHas('concurrentJobs')
+                    ->orWhereIn(DB::raw("lower(trim(coalesce(status_penugasan, '')))"), JobVacancyService::ACTING_STATUSES));
             } elseif ($status === 'definitif') {
-                $query->whereDoesntHave('concurrentJobs');
+                $query->whereDoesntHave('concurrentJobs')
+                    ->where(fn (Builder $q) => $q->whereNull('status_penugasan')
+                        ->orWhereNotIn(DB::raw('lower(trim(status_penugasan))'), JobVacancyService::ACTING_STATUSES));
             } else {
-                $query->whereHas('concurrentJobs', function ($q) use ($status) {
-                    $q->where('status_penugasan', $status);
-                });
+                $query->where(fn (Builder $q) => $q->whereHas('concurrentJobs', function ($sub) use ($status) {
+                    $sub->where('status_penugasan', $status);
+                })->orWhere('status_penugasan', $status));
             }
         }
 
         if (! empty($this->filters['status_khusus'])) {
             $khusus = $this->filters['status_khusus'];
             if ($khusus === 'sanksi') {
-                $query->sanctionAll();
+                $query->diperbantukan();
             } elseif ($khusus === 'overflow') {
                 $query->overflow();
+            } elseif ($khusus === 'ckp') {
+                $query->ckp();
             } elseif ($khusus === 'rangkap') {
                 $query->whereHas('concurrentJobs');
             }
@@ -152,7 +173,7 @@ class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, Wi
     }
 
     /**
-     * Header 26 Kolom Terstandarisasi (Memuat kolom tugas rangkap / penugasan sementara).
+     * Header 25 Kolom Terstandarisasi (Memuat kolom tugas rangkap / penugasan sementara).
      */
     public function headings(): array
     {
@@ -191,14 +212,7 @@ class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, Wi
         }
         $tugasRangkapText = ! empty($tugasRangkapList) ? implode("\n", $tugasRangkapList) : '';
 
-        $clean = static function (mixed $val): string {
-            $str = (string) ($val ?? '');
-            if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
-                return "'".$str;
-            }
-
-            return $str;
-        };
+        $clean = static fn (mixed $val): string => SpreadsheetCell::neutralise($val);
 
         return [
             $clean($employee->nik),
@@ -228,7 +242,7 @@ class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, Wi
 
             $clean($employee->pendidikan_terakhir),
             $clean($employee->sekolah),
-            $formatDate($employee->tanggal_mbt),
+            $clean($employee->jurusan),
             $formatDate($employee->tanggal_pensiun),
         ];
     }
@@ -257,51 +271,34 @@ class EmployeesExport implements FromQuery, WithColumnFormatting, WithEvents, Wi
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
 
-                // 1. Freeze baris pertama agar header selalu terlihat saat scrolling data banyak
-                $sheet->freezePane('A2');
+                $lastCol = EmployeeImportColumns::lastLetter(EmployeeImportColumns::LAYOUT_TABULAR);
+                $highestRow = max(1, $sheet->getHighestRow());
+                $tugasRangkapCol = EmployeeImportColumns::letter('tugas_rangkap_penugasan_sementara', EmployeeImportColumns::LAYOUT_TABULAR);
 
-                // 2. Tinggi baris header
-                $sheet->getRowDimension(1)->setRowHeight(28);
+                // 1. Styling Header Seragam (#2F8250) untuk seluruh 25 Kolom (A s.d. Y)
+                $this->stylePrimaryHeaderRow($sheet, "A1:{$lastCol}1", true, self::REPORT_HEADER_BG, 32);
 
-                // 3. Styling Header Seragam: Hijau Korporat PTPN IV (Primary 800 - #1B5330) untuk seluruh 26 Kolom
-                $sheet->getStyle('A1:'.EmployeeImportColumns::lastLetter(EmployeeImportColumns::LAYOUT_TABULAR).'1')->applyFromArray([
-                    'font' => [
-                        'bold' => true,
-                        'color' => ['rgb' => 'FFFFFF'],
-                        'size' => 10,
-                    ],
-                    'fill' => [
-                        'fillType' => Fill::FILL_SOLID,
-                        'startColor' => ['rgb' => '1B5330'],
-                    ],
-                    'alignment' => [
-                        'horizontal' => Alignment::HORIZONTAL_CENTER,
-                        'vertical' => Alignment::VERTICAL_CENTER,
-                        'wrapText' => true,
-                    ],
-                    'borders' => [
-                        'allBorders' => [
-                            'borderStyle' => Border::BORDER_THIN,
-                            'color' => ['rgb' => 'CBD5E1'],
-                        ],
-                    ],
-                ]);
-
-                // 4. Auto-sizing untuk seluruh kolom A s.d. Z
-                foreach (EmployeeImportColumns::letters(EmployeeImportColumns::LAYOUT_TABULAR) as $col) {
-                    $sheet->getColumnDimension($col)->setAutoSize(true);
+                // 2. Wrap text aktif untuk sel data kolom Tugas Rangkap agar multi-tugas tampil bertingkat rapi
+                if ($highestRow >= 2) {
+                    $sheet->getStyle("{$tugasRangkapCol}2:{$tugasRangkapCol}{$highestRow}")->getAlignment()->setWrapText(true);
                 }
 
-                // 5. Aktifkan fitur AutoFilter bawaan Excel pada baris header (A1:Z1)
-                $sheet->setAutoFilter('A1:'.EmployeeImportColumns::lastLetter(EmployeeImportColumns::LAYOUT_TABULAR).'1');
+                // 3. Aktifkan fitur AutoFilter bawaan Excel pada rentang tabel (A1:Y{N}) sebelum kalkulasi lebar kolom
+                $sheet->setAutoFilter("A1:{$lastCol}{$highestRow}");
 
-                // 6. Wrap text aktif untuk kolom O (Tugas Rangkap) agar multi-tugas tampil bertingkat rapi
-                $sheet->getStyle(EmployeeImportColumns::letter('tugas_rangkap_penugasan_sementara', EmployeeImportColumns::LAYOUT_TABULAR))->getAlignment()->setWrapText(true);
+                // 4. Auto-sizing seluruh kolom A s.d. Y dengan ruang ekstra untuk tombol dropdown AutoFilter
+                $this->autoSizeColumnsWithFilterBuffer(
+                    $sheet,
+                    EmployeeImportColumns::letters(EmployeeImportColumns::LAYOUT_TABULAR),
+                    4.0,
+                    [$tugasRangkapCol => 45.0],
+                );
 
-                // 7. Pengaturan Halaman Cetak & Print Footer Keamanan (UU PDP No. 27/2022)
-                $userName = $this->user?->name ?? 'Admin SDM';
-                $sheet->getHeaderFooter()
-                    ->setOddFooter('&L&8Dokumen Rahasia PT Perkebunan Nusantara IV Regional V - UU PDP No. 27/2022&R&8Diunduh oleh: '.$userName.' (&D &T) - Hal &P dari &N');
+                // 5. Freeze Pane A2 dengan viewport & sel aktif pada baris data (A2) agar header tidak terpotong saat scroll horizontal
+                $sheet->freezePane('A2', 'A2');
+
+                // 6. Pengaturan Halaman Cetak A4 Landscape & Print Footer Keamanan (UU PDP No. 27/2022)
+                $this->applyConfidentialFooter($sheet, $this->user, 1);
             },
         ];
     }

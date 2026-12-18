@@ -69,7 +69,7 @@ class FormasiExcelParser
                 $problems[] = 'Unit kerja dan nama jabatan wajib diisi.';
             }
             if (! in_array($rm, self::RM_LEVELS, true)) {
-                $problems[] = "Level RM '{$rm}' tidak valid (".implode(', ', self::RM_LEVELS).').';
+                $problems[] = "RM Band '{$rm}' tidak valid (".implode(', ', self::RM_LEVELS).').';
             }
             if (! in_array($bidang, self::BIDANG, true)) {
                 $problems[] = "Bidang '{$bidang}' tidak valid (KEU, TAN, TEK, UMU).";
@@ -92,7 +92,7 @@ class FormasiExcelParser
 
             if (isset($seats[$key]) && ($seats[$key]['rm_level'] !== $rm || $seats[$key]['bidang'] !== $bidang)) {
                 $conflicted[$key] = true;
-                $errors[] = ['row' => $excelRow, 'message' => "Jabatan '{$jabatan}' di '{$unit}' muncul dengan Level RM atau Bidang yang berbeda."];
+                $errors[] = ['row' => $excelRow, 'message' => "Jabatan '{$jabatan}' di '{$unit}' muncul dengan RM Band atau Bidang yang berbeda."];
 
                 continue;
             }
@@ -105,7 +105,7 @@ class FormasiExcelParser
 
             if (isset($rmByJabatan[$jabatan]) && $rmByJabatan[$jabatan]['rm'] !== $rm) {
                 $first = $rmByJabatan[$jabatan];
-                $errors[] = ['row' => $excelRow, 'message' => "Jabatan '{$jabatan}' memakai Level RM {$rm} di '{$unit}' tetapi {$first['rm']} di baris {$first['row']}; Level RM harus sama di seluruh unit."];
+                $errors[] = ['row' => $excelRow, 'message' => "Jabatan '{$jabatan}' memakai RM Band {$rm} di '{$unit}' tetapi {$first['rm']} di baris {$first['row']}; RM Band harus sama di seluruh unit."];
 
                 continue;
             }

@@ -4,72 +4,77 @@ namespace App\Services;
 
 use App\Models\Evaluation;
 use App\Models\MasterAuditLog;
+use App\Services\Concerns\AuditsConfidentialFields;
 use Illuminate\Support\Facades\DB;
 
 class EvaluationService
 {
-    /** Bobot tiap kriteria pada nilai tertimbang (jumlah 1,0). Satu-satunya sumber bobot: form dan rumus memakainya. */
-    public const BOBOT = [
-        'nilai_kepemimpinan' => 0.4,
-        'nilai_perilaku_budaya' => 0.3,
-        'nilai_pengalaman_teknis' => 0.2,
-        'nilai_kematangan_pribadi' => 0.1,
-    ];
+    use AuditsConfidentialFields;
 
-    /** Kolom turunan yang tidak dicatat sebagai perubahan isian pengguna. */
-    private const DERIVED_COLUMNS = ['nilai_tertimbang'];
-
-    /**
-     * Menghitung nilai tertimbang berdasarkan bobot yang ditentukan
-     * - Nilai Kepemimpinan: 40%
-     * - Nilai Perilaku Budaya: 30%
-     * - Nilai Pengalaman Teknis: 20%
-     * - Nilai Kematangan Pribadi: 10%
-     */
-    public function calculateNilaiTertimbang(float $nk, float $npb, float $npt, float $nkp): float
-    {
-        return ($nk * self::BOBOT['nilai_kepemimpinan'])
-            + ($npb * self::BOBOT['nilai_perilaku_budaya'])
-            + ($npt * self::BOBOT['nilai_pengalaman_teknis'])
-            + ($nkp * self::BOBOT['nilai_kematangan_pribadi']);
+    public function __construct(
+        private ?EvaluationPositionResolver $positionResolver = null,
+        private ?TalentMatrixService $talentMatrix = null,
+    ) {
+        $this->positionResolver ??= app(EvaluationPositionResolver::class);
+        $this->talentMatrix ??= app(TalentMatrixService::class);
     }
 
     /**
-     * Bobot satu kriteria dalam persen untuk ditampilkan pada formulir (mis. 40).
-     */
-    public static function bobotPersen(string $kriteria): int
-    {
-        return (int) round((self::BOBOT[$kriteria] ?? 0) * 100);
-    }
-
-    /**
-     * Memproses dan menyimpan data Evaluation baru.
-     * Penyimpanan dan jejak audit ditulis dalam satu transaksi.
+     * Memproses dan menyimpan data Evaluation tahunan baru.
+     * Jabatan, unit kerja, RM Band, dan Bidang Tugas diturunkan otomatis dari Riwayat Karir pada
+     * tahun evaluasi tersebut (DOMAIN.md §2.3 & §9.5a).
+     * Skor CLI (bila komponen dikirim) dan Kategori 9-Box dihitung otomatis via TalentMatrixService (N/A bila salah satu skor kosong).
+     * Penyimpanan dan jejak audit ditulis dalam satu transaksi (UU PDP: hanya nama kolom, tanpa skor).
+     *
+     * @param  array<string, mixed>  $data
      */
     public function processStore(array $data): Evaluation
     {
-        $data['nilai_tertimbang'] = $this->weightedFrom($data);
+        unset($data['jabatan'], $data['unit_kerja'], $data['rm_level'], $data['bidang_tugas']);
+        $data = $this->applyMatrixCalculations($data);
+
+        $nik = (string) ($data['employee_nik'] ?? '');
+        $tahun = (int) ($data['tahun'] ?? 0);
+
+        $snapshot = $nik !== '' && $tahun > 0
+            ? $this->positionResolver->resolveForEvaluationYear($nik, $tahun)
+            : ['jabatan' => null, 'unit_kerja' => null, 'rm_level' => null, 'bidang_tugas' => null];
+
+        $data = array_merge($data, $snapshot);
 
         return DB::transaction(function () use ($data): Evaluation {
             $evaluation = Evaluation::create($data);
 
-            $this->audit('evaluation.created', $evaluation, null, ['kolom_diubah' => $this->filledLabels($evaluation)]);
+            $this->audit('evaluation.created', $evaluation, null, ['kolom_diubah' => $this->filledFieldLabels($evaluation)]);
 
             return $evaluation;
         });
     }
 
     /**
-     * Memproses dan mengupdate data Evaluation.
-     * Skor 9-box bersifat rahasia (UU PDP): jejak audit hanya memuat nama kolom yang berubah, bukan nilainya.
+     * Memproses dan memperbarui data Evaluation tahunan.
+     * Snapshot jabatan/unit/RM/bidang dipertahankan sebagai rekaman historis periode evaluasi,
+     * dan hanya dihitung ulang bila tahun evaluasi berubah.
+     * Skor kinerja dan 9-box bersifat rahasia (UU PDP): jejak audit hanya memuat nama kolom yang berubah.
+     *
+     * @param  array<string, mixed>  $data
      */
     public function processUpdate(Evaluation $evaluation, array $data): bool
     {
-        $data['nilai_tertimbang'] = $this->weightedFrom($data);
+        unset($data['jabatan'], $data['unit_kerja'], $data['rm_level'], $data['bidang_tugas']);
+        $data = $this->applyMatrixCalculations($data, $evaluation);
+
+        if (isset($data['tahun']) && (int) $data['tahun'] !== (int) $evaluation->tahun) {
+            $snapshot = $this->positionResolver->resolveForEvaluationYear(
+                (string) $evaluation->employee_nik,
+                (int) $data['tahun'],
+            );
+            $data = array_merge($data, $snapshot);
+        }
 
         return DB::transaction(function () use ($evaluation, $data): bool {
             $evaluation->fill($data);
-            $changed = $this->changedLabels($evaluation);
+            $changed = $this->changedFieldLabels($evaluation);
             $saved = $evaluation->save();
 
             if ($changed !== []) {
@@ -93,53 +98,6 @@ class EvaluationService
     }
 
     /**
-     * @param  array<string, mixed>  $data
-     */
-    private function weightedFrom(array $data): float
-    {
-        return $this->calculateNilaiTertimbang(
-            (float) ($data['nilai_kepemimpinan'] ?? 0.0),
-            (float) ($data['nilai_perilaku_budaya'] ?? 0.0),
-            (float) ($data['nilai_pengalaman_teknis'] ?? 0.0),
-            (float) ($data['nilai_kematangan_pribadi'] ?? 0.0),
-        );
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function changedLabels(Evaluation $evaluation): array
-    {
-        return $this->labelsFor(array_keys($evaluation->getDirty()));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function filledLabels(Evaluation $evaluation): array
-    {
-        $filled = array_keys(array_filter(
-            $evaluation->getAttributes(),
-            fn (mixed $value, string $key): bool => $value !== null && $value !== '' && ! in_array($key, ['id', 'employee_nik', 'created_at', 'updated_at'], true),
-            ARRAY_FILTER_USE_BOTH,
-        ));
-
-        return $this->labelsFor($filled);
-    }
-
-    /**
-     * @param  list<string>  $columns
-     * @return list<string>
-     */
-    private function labelsFor(array $columns): array
-    {
-        return array_values(array_map(
-            fn (string $column): string => MasterAuditLog::FIELD_LABELS[$column] ?? $column,
-            array_values(array_diff($columns, self::DERIVED_COLUMNS, ['updated_at'])),
-        ));
-    }
-
-    /**
      * @param  array<string, mixed>|null  $old
      * @param  array<string, mixed>|null  $new
      */
@@ -152,10 +110,52 @@ class EvaluationService
             $action,
             'evaluation',
             $evaluation->id,
-            'Penilaian '.$evaluation->employee_nik.' - '.($evaluation->employee?->nama ?? '-'),
+            'Evaluasi '.$evaluation->tahun.' · '.$evaluation->employee_nik.' - '.($evaluation->employee?->nama ?? '-'),
             $old,
             $new,
             $reason,
         );
+    }
+
+    /**
+     * Hitung skor CLI dari sub-komponen (bila lengkap) dan turunkan kategori 9-Box secara otoritatif
+     * sesuai aturan Holding (N/A bila skor kinerja atau skor CLI kosong).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function applyMatrixCalculations(array $data, ?Evaluation $existing = null): array
+    {
+        $hasSubComponents = isset($data['cli_inti'], $data['cli_kepemimpinan'], $data['cli_manajerial'], $data['cli_spesifik'])
+            && $data['cli_inti'] !== ''
+            && $data['cli_kepemimpinan'] !== ''
+            && $data['cli_manajerial'] !== ''
+            && $data['cli_spesifik'] !== '';
+
+        if ($hasSubComponents) {
+            $calculated = $this->talentMatrix->calculateCli(
+                (float) $data['cli_inti'],
+                (float) $data['cli_kepemimpinan'],
+                (float) $data['cli_manajerial'],
+                (float) $data['cli_spesifik'],
+            );
+            $data['skor_cli_9box'] = $calculated['cli'];
+        }
+
+        unset($data['cli_inti'], $data['cli_kepemimpinan'], $data['cli_manajerial'], $data['cli_spesifik']);
+
+        $perfRaw = array_key_exists('skor_smkbk_9box', $data)
+            ? $data['skor_smkbk_9box']
+            : $existing?->skor_smkbk_9box;
+        $cliRaw = array_key_exists('skor_cli_9box', $data)
+            ? $data['skor_cli_9box']
+            : $existing?->skor_cli_9box;
+
+        $perf = $perfRaw !== null && $perfRaw !== '' ? (float) $perfRaw : null;
+        $cli = $cliRaw !== null && $cliRaw !== '' ? (float) $cliRaw : null;
+
+        $data['kategori_9box'] = $this->talentMatrix->resolveCategory($perf, $cli);
+
+        return $data;
     }
 }

@@ -3,7 +3,7 @@
     Surat Keputusan). Satu komponen agar teks judul, warna, ikon, dan peran aksesibilitasnya sama di setiap layar (DESIGN.md §7.7).
 
     <x-admin.approval-policy-notice :active="$requiresApproval">
-        <x-slot:enabled>Impor harus diajukan lalu disetujui admin lain sebelum data karyawan berubah.</x-slot:enabled>
+        <x-slot:enabled>Impor harus diajukan lalu disetujui Kepala Bagian SDM sebelum data karyawan berubah.</x-slot:enabled>
         <x-slot:disabled>Impor langsung disimpan setelah pratinjau dikonfirmasi.</x-slot:disabled>
         Kalimat penutup yang berlaku pada kedua keadaan.
     </x-admin.approval-policy-notice>
@@ -16,8 +16,12 @@
     'active' => false,
 ])
 
-<div class="flex items-start gap-3 rounded-xl border px-4 py-3 text-sm leading-relaxed border-surface-200 bg-surface-50 text-surface-700" role="status">
-    <i class="fas {{ $active ? 'fa-user-shield text-primary-600' : 'fa-circle-info text-surface-500' }} mt-1" aria-hidden="true"></i>
+<x-admin.callout
+    tone="neutral"
+    size="sm"
+    :icon="$active ? 'fa-user-shield' : 'fa-circle-info'"
+    :icon-class="$active ? 'text-primary-600' : 'text-surface-500'"
+>
     <p>
         @if ($active)
             <span class="font-semibold">Persetujuan dua pihak (empat mata) aktif.</span> {{ $enabled ?? '' }}
@@ -26,4 +30,4 @@
         @endif
         {{ $slot }}
     </p>
-</div>
+</x-admin.callout>

@@ -6,7 +6,9 @@ use App\Exceptions\MutasiRuleViolationException;
 use App\Models\MutasiChainProposal;
 use App\Models\MutasiChainProposalEvent;
 use App\Models\User;
+use App\Services\Data\MutasiRequest;
 use App\Services\MutasiService;
+use App\Support\HrisPermission;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -34,6 +36,13 @@ class ChainProposalService
         'alasan_dispensasi_direksi', 'tanggal_dispensasi_direksi',
     ];
 
+    /** Persisted inputs for a single / swap mutation proposal (TYPE_SINGLE). */
+    public const SINGLE_INPUT_FIELDS = [
+        'employee_nik', 'jenis_mutasi', 'target_unit_kerja', 'target_jabatan', 'status_jabatan',
+        'tmt_akhir_estimasi', 'tanggal_berakhir_sanksi', 'new_golongan', 'new_job_grade',
+        'alasan_dispensasi_direksi', 'tanggal_dispensasi_direksi', 'swap_confirmed',
+    ];
+
     /** Minimum length of a rejection reason. */
     public const MIN_REASON_LENGTH = 10;
 
@@ -48,6 +57,17 @@ class ChainProposalService
     public static function requiresApproval(): bool
     {
         return (bool) config('hris.mutasi_chain.require_approval', false);
+    }
+
+    /** Can start/edit a mutation proposal (makers always; approvers only when four-eyes approval is off). */
+    public static function canCompose(?User $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        return $user->can(HrisPermission::MUTASI_PREPARE)
+            || (! self::requiresApproval() && $user->can(HrisPermission::MUTASI_APPROVE));
     }
 
     /**
@@ -65,6 +85,45 @@ class ChainProposalService
 
             return $input;
         }, $nodes));
+    }
+
+    /**
+     * Keep only the persisted inputs of a single/swap mutation proposal as strings.
+     *
+     * @return array<string, string>
+     */
+    public static function extractSingleInputs(array $input): array
+    {
+        $clean = [];
+        foreach (self::SINGLE_INPUT_FIELDS as $field) {
+            if ($field === 'swap_confirmed') {
+                $clean[$field] = filter_var($input[$field] ?? false, FILTER_VALIDATE_BOOLEAN) ? '1' : '0';
+            } else {
+                $clean[$field] = trim((string) ($input[$field] ?? ''));
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Fingerprint of the SK header and single/swap mutation inputs that an approval is given for.
+     *
+     * @param  array<string, mixed>  $header  nomor_sk, tanggal_sk, tmt_awal, catatan, file_sk
+     */
+    public static function digestSingle(array $header, array $input): string
+    {
+        $canonical = [
+            'type' => MutasiChainProposal::TYPE_SINGLE,
+            'nomor_sk' => trim((string) ($header['nomor_sk'] ?? '')),
+            'tanggal_sk' => (string) ($header['tanggal_sk'] ?? ''),
+            'tmt_awal' => (string) ($header['tmt_awal'] ?? ''),
+            'catatan' => trim((string) ($header['catatan'] ?? '')),
+            'file_sk' => (string) ($header['file_sk'] ?? ''),
+            'input' => self::extractSingleInputs($input),
+        ];
+
+        return hash('sha256', json_encode($canonical, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -138,11 +197,13 @@ class ChainProposalService
 
         return DB::transaction(function () use ($proposal, $header, $inputs, $user, $newFile) {
             $proposal ??= new MutasiChainProposal([
+                'type' => MutasiChainProposal::TYPE_CHAIN,
                 'created_by' => $user->id,
                 'created_by_name' => $user->name,
             ]);
 
             $proposal->fill([
+                'type' => $proposal->type ?: MutasiChainProposal::TYPE_CHAIN,
                 'status' => MutasiChainProposal::STATUS_DRAFT,
                 'nomor_sk' => self::nullIfBlank($header['nomor_sk'] ?? null),
                 'tanggal_sk' => self::nullIfBlank($header['tanggal_sk'] ?? null),
@@ -150,6 +211,70 @@ class ChainProposalService
                 'catatan' => self::nullIfBlank($header['catatan'] ?? null),
                 'payload' => $inputs,
                 'participant_count' => self::countParticipants($inputs),
+                'payload_digest' => null,
+            ]);
+            if ($newFile) {
+                $proposal->file_sk = $newFile;
+            }
+            $proposal->save();
+
+            $this->log($proposal, MutasiChainProposalEvent::ACTION_SAVED, $user);
+
+            return $proposal;
+        });
+    }
+
+    /**
+     * Create or update a single/swap mutation draft.
+     *
+     * @param  array<string, mixed>  $header  nomor_sk, tanggal_sk, tmt_awal, catatan, and optionally file_sk (new path)
+     */
+    public function saveSingleDraft(?MutasiChainProposal $proposal, array $header, array $input, User $user): MutasiChainProposal
+    {
+        $previousFile = $proposal?->file_sk;
+        $newFile = $header['file_sk'] ?? null;
+
+        try {
+            $saved = $this->persistSingleDraft($proposal, $header, $input, $user, $newFile);
+        } catch (Throwable $e) {
+            $this->deleteReplacedUpload($newFile, $previousFile);
+            throw $e;
+        }
+
+        if ($newFile && $previousFile && $previousFile !== $newFile) {
+            $this->deleteFile($previousFile);
+        }
+
+        return $saved;
+    }
+
+    private function persistSingleDraft(?MutasiChainProposal $proposal, array $header, array $input, User $user, ?string $newFile): MutasiChainProposal
+    {
+        if ($proposal) {
+            $this->assertEditableBy($proposal, $user);
+            if (! $proposal->isSingle()) {
+                throw new MutasiRuleViolationException('Usulan ini bukan usulan mutasi tunggal.');
+            }
+        }
+
+        $clean = self::extractSingleInputs($input);
+
+        return DB::transaction(function () use ($proposal, $header, $clean, $user, $newFile) {
+            $proposal ??= new MutasiChainProposal([
+                'type' => MutasiChainProposal::TYPE_SINGLE,
+                'created_by' => $user->id,
+                'created_by_name' => $user->name,
+            ]);
+
+            $proposal->fill([
+                'type' => MutasiChainProposal::TYPE_SINGLE,
+                'status' => MutasiChainProposal::STATUS_DRAFT,
+                'nomor_sk' => self::nullIfBlank($header['nomor_sk'] ?? null),
+                'tanggal_sk' => self::nullIfBlank($header['tanggal_sk'] ?? null),
+                'tmt_awal' => self::nullIfBlank($header['tmt_awal'] ?? null),
+                'catatan' => self::nullIfBlank($header['catatan'] ?? null),
+                'payload' => $clean,
+                'participant_count' => self::countSingleParticipants($clean),
                 'payload_digest' => null,
             ]);
             if ($newFile) {
@@ -175,17 +300,22 @@ class ChainProposalService
      */
     public function submit(MutasiChainProposal $proposal, User $user): void
     {
-        if (! self::requiresApproval()) {
-            throw new MutasiRuleViolationException('Persetujuan berjenjang tidak aktif. SK dapat langsung diterbitkan oleh admin yang berwenang.');
+        if (! self::requiresApproval() && $user->can(HrisPermission::MUTASI_APPROVE)) {
+            throw new MutasiRuleViolationException('Persetujuan berjenjang tidak aktif. SK dapat langsung diterbitkan oleh Kepala Bagian SDM yang berwenang.');
         }
 
         DB::transaction(function () use ($proposal, $user) {
             $proposal = $this->lock($proposal);
             $this->assertEditableBy($proposal, $user);
+            $this->assertNoSelfMutation($proposal, $user);
+
+            $digest = $proposal->isSingle()
+                ? self::digestSingle(self::headerOf($proposal), $proposal->payload)
+                : self::digest(self::headerOf($proposal), $proposal->payload);
 
             $proposal->update([
                 'status' => MutasiChainProposal::STATUS_PENDING,
-                'payload_digest' => self::digest(self::headerOf($proposal), $proposal->payload),
+                'payload_digest' => $digest,
                 'submitted_by' => $user->id,
                 'submitted_by_name' => $user->name,
                 'submitted_at' => now(),
@@ -199,7 +329,7 @@ class ChainProposalService
             $this->log($proposal, MutasiChainProposalEvent::ACTION_SUBMITTED, $user);
         });
 
-        Log::info('HRIS Usulan Mutasi Berantai diajukan', ['proposal_id' => $proposal->id, 'maker_id' => $user->id]);
+        Log::info('HRIS Usulan Mutasi diajukan', ['proposal_id' => $proposal->id, 'type' => $proposal->type, 'maker_id' => $user->id]);
     }
 
     /** The maker pulls a pending proposal back to draft to change it. */
@@ -210,7 +340,7 @@ class ChainProposalService
             $this->assertPending($proposal);
 
             if ((int) $proposal->submitted_by !== (int) $user->id) {
-                throw new MutasiRuleViolationException('Hanya admin pengaju yang dapat menarik usulan ini.');
+                throw new MutasiRuleViolationException('Hanya pengaju yang dapat menarik usulan ini.');
             }
 
             $proposal->update([
@@ -295,6 +425,105 @@ class ChainProposalService
     }
 
     /**
+     * Approve and issue the SK for a single/swap mutation proposal.
+     *
+     * @return array<string, mixed> result of MutasiService::processMutasi
+     */
+    public function approveSingle(MutasiChainProposal $proposal, User $user, array $input, MutasiRequest $request): array
+    {
+        $this->expireIfDue($proposal);
+
+        $result = DB::transaction(function () use ($proposal, $user, $input, $request) {
+            $proposal = $this->lock($proposal);
+            $this->assertPending($proposal);
+            $this->assertChecker($proposal, $user);
+
+            if (! $proposal->isSingle()) {
+                throw new MutasiRuleViolationException('Usulan ini bukan usulan mutasi tunggal.');
+            }
+
+            $header = self::headerOf($proposal);
+            $stored = self::digestSingle($header, $proposal->payload);
+            if (! hash_equals((string) $proposal->payload_digest, $stored)
+                || ! hash_equals($stored, self::digestSingle($header, $input))) {
+                throw new MutasiRuleViolationException('Isi usulan berbeda dari yang diajukan. Muat ulang halaman dan tinjau kembali usulan ini.');
+            }
+
+            $result = $this->mutasi->processMutasi($request);
+
+            $this->markExecuted($proposal, $user, $result['batch_id'] ?? null);
+
+            return $result;
+        });
+
+        Log::info('HRIS Usulan Mutasi Tunggal disetujui', [
+            'proposal_id' => $proposal->id, 'checker_id' => $user->id, 'type' => $result['type'],
+        ]);
+
+        return $result;
+    }
+
+    /**
+     * Direct execution of a single/swap mutation without the approval policy: issue the SK and,
+     * when it came from a saved draft, close that draft as executed in the same transaction.
+     *
+     * @param  array<string, mixed>  $header  nomor_sk, tanggal_sk, tmt_awal, catatan, file_sk
+     * @return array<string, mixed> result of MutasiService::processMutasi
+     */
+    public function executeSingleDirect(?MutasiChainProposal $proposal, User $user, array $header, array $input, MutasiRequest $request): array
+    {
+        $previousFile = $proposal?->file_sk;
+        $newFile = $header['file_sk'] ?? null;
+
+        try {
+            $result = $this->runSingleDirect($proposal, $user, $header, $input, $request);
+        } catch (Throwable $e) {
+            $this->deleteReplacedUpload($newFile, $previousFile);
+            throw $e;
+        }
+
+        if ($newFile && $previousFile && $previousFile !== $newFile) {
+            $this->deleteFile($previousFile);
+        }
+
+        return $result;
+    }
+
+    /** @return array<string, mixed> */
+    private function runSingleDirect(?MutasiChainProposal $proposal, User $user, array $header, array $input, MutasiRequest $request): array
+    {
+        if (self::requiresApproval()) {
+            throw new MutasiRuleViolationException('Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui Kepala Bagian SDM.');
+        }
+
+        return DB::transaction(function () use ($proposal, $user, $header, $input, $request) {
+            if ($proposal) {
+                $proposal = $this->lock($proposal);
+                $this->assertEditableBy($proposal, $user);
+                if (! $proposal->isSingle()) {
+                    throw new MutasiRuleViolationException('Usulan ini bukan usulan mutasi tunggal.');
+                }
+            }
+
+            $result = $this->mutasi->processMutasi($request);
+
+            if ($proposal) {
+                $proposal->fill([
+                    'nomor_sk' => self::nullIfBlank($header['nomor_sk'] ?? null),
+                    'tanggal_sk' => self::nullIfBlank($header['tanggal_sk'] ?? null),
+                    'tmt_awal' => self::nullIfBlank($header['tmt_awal'] ?? null),
+                    'catatan' => self::nullIfBlank($header['catatan'] ?? null),
+                    'file_sk' => $header['file_sk'] ?? $proposal->file_sk,
+                    'payload' => self::extractSingleInputs($input),
+                ]);
+                $this->markExecuted($proposal, $user, $result['batch_id'] ?? null);
+            }
+
+            return $result;
+        });
+    }
+
+    /**
      * Direct execution without the approval policy: issue the SK and, when it came from a saved draft,
      * close that draft as executed in the same transaction.
      *
@@ -326,7 +555,7 @@ class ChainProposalService
     private function runDirect(?MutasiChainProposal $proposal, User $user, array $header, array $nodes): array
     {
         if (self::requiresApproval()) {
-            throw new MutasiRuleViolationException('Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui admin lain.');
+            throw new MutasiRuleViolationException('Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui Kepala Bagian SDM.');
         }
 
         return DB::transaction(function () use ($proposal, $user, $header, $nodes) {
@@ -393,8 +622,12 @@ class ChainProposalService
 
     // -------------------------------------------------------------------------
 
-    private function markExecuted(MutasiChainProposal $proposal, User $user, string $batchId): void
+    private function markExecuted(MutasiChainProposal $proposal, User $user, ?string $batchId = null): void
     {
+        $participantCount = $proposal->isSingle()
+            ? self::countSingleParticipants($proposal->payload ?? [])
+            : self::countParticipants($proposal->payload ?? []);
+
         $proposal->fill([
             'status' => MutasiChainProposal::STATUS_EXECUTED,
             'batch_id' => $batchId,
@@ -402,7 +635,7 @@ class ChainProposalService
             'decided_by_name' => $user->name,
             'decided_at' => now(),
             'expires_at' => null,
-            'participant_count' => self::countParticipants($proposal->payload ?? []),
+            'participant_count' => $participantCount,
         ])->save();
 
         $this->log($proposal, MutasiChainProposalEvent::ACTION_EXECUTED, $user);
@@ -431,6 +664,20 @@ class ChainProposalService
     private static function countParticipants(array $inputs): int
     {
         return count(array_filter($inputs, fn (array $input) => trim((string) ($input['employee_nik'] ?? '')) !== ''));
+    }
+
+    /**
+     * Participant count for a single/swap mutation proposal (1 for straight transfer, 2 for swap).
+     *
+     * @param  array<string, string>  $input
+     */
+    private static function countSingleParticipants(array $input): int
+    {
+        if (trim((string) ($input['employee_nik'] ?? '')) === '') {
+            return 0;
+        }
+
+        return ($input['swap_confirmed'] ?? '0') === '1' ? 2 : 1;
     }
 
     /**
@@ -502,7 +749,26 @@ class ChainProposalService
             throw new MutasiRuleViolationException('Akun Anda tidak berwenang memutuskan usulan mutasi.');
         }
         if ((int) $proposal->submitted_by === (int) $user->id) {
-            throw new MutasiRuleViolationException('Usulan harus diputuskan oleh admin lain, bukan admin pengaju.');
+            throw new MutasiRuleViolationException('Usulan harus diputuskan oleh Kepala Bagian SDM lain, bukan pengaju.');
+        }
+        $this->assertNoSelfMutation($proposal, $user);
+    }
+
+    private function assertNoSelfMutation(MutasiChainProposal $proposal, User $user): void
+    {
+        if (! filled($user->employee_nik)) {
+            return;
+        }
+
+        $payload = (array) ($proposal->payload ?? []);
+        $niks = $proposal->isSingle()
+            ? [(string) ($payload['employee_nik'] ?? '')]
+            : array_map(fn ($node) => (string) ($node['employee_nik'] ?? ''), $payload);
+
+        foreach ($niks as $nik) {
+            if (MutasiGovernanceGuard::isSelfMutation($nik, $user)) {
+                throw new MutasiRuleViolationException(MutasiGovernanceGuard::SELF_MUTATION_MESSAGE);
+            }
         }
     }
 

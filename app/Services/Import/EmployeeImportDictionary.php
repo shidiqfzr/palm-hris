@@ -5,7 +5,7 @@ namespace App\Services\Import;
 class EmployeeImportDictionary
 {
     /**
-     * Mengembalikan daftar 4 kategori beserta seluruh spesifikasi 26 kolom
+     * Mengembalikan daftar 4 kategori beserta seluruh spesifikasi 24 kolom template
      * sebagai Single Source of Truth (SSOT) format spreadsheet karyawan PTPN IV Regional V.
      */
     public static function getCategories(): array
@@ -87,9 +87,9 @@ class EmployeeImportDictionary
                         'type_label' => 'Tanggal (Date)',
                         'type_sub' => 'YYYY-MM-DD / DD/MM/YYYY',
                         'is_dropdown' => false,
-                        'description' => 'Tanggal lahir karyawan. Digunakan untuk perhitungan otomatis Batas Usia Pensiun (56 thn) & MBT (6 bulan sebelum pensiun).',
+                        'description' => 'Tanggal lahir karyawan. Digunakan untuk perhitungan otomatis Batas Usia Pensiun (56 thn).',
                         'example' => '1985-05-15',
-                        'search_tags' => 'tanggal lahir pensiun mbt date',
+                        'search_tags' => 'tanggal lahir pensiun bup date',
                     ],
                     [
                         'field' => 'agama',
@@ -149,7 +149,7 @@ class EmployeeImportDictionary
                         'type_label' => 'Dropdown',
                         'type_sub' => 'Mengikuti Unit Kerja',
                         'is_dropdown' => true,
-                        'description' => "Pilih setelah Unit Kerja. Dropdown hanya memuat Formasi Jabatan pada unit tersebut. Sheet 'Formasi per Unit' menampilkan strata, RM Band, bidang, kuota, dan sisa kuota setiap Formasi Jabatan. Strata (Karpim atau Karpel) dan RM Band diturunkan otomatis dari Formasi Jabatan, sehingga template tidak memiliki kolomnya. Karyawan Advisor atau Diperbantukan tetap wajib memiliki jabatan: pilih jabatan penampungannya (mis. Advisor RM-3) yang sudah dibuka pada unit.",
+                        'description' => "Pilih setelah Unit Kerja. Dropdown hanya memuat Formasi Jabatan pada unit tersebut. Sheet 'Formasi per Unit' menampilkan strata, RM Band, bidang, kuota, dan sisa kuota setiap Formasi Jabatan. Strata (Karpim atau Karpel) dan RM Band diturunkan otomatis dari Formasi Jabatan, sehingga template tidak memiliki kolomnya. Karyawan Advisor atau Diperbantukan tetap wajib memiliki jabatan: pilih jabatan penampungannya (mis. Junior Advisor) yang sudah dibuka pada unit.",
                         'example' => 'Asisten Afdeling',
                         'search_tags' => 'posisi nomenklatur formasi unit aktif dropdown jabatan sisa kuota',
                     ],
@@ -300,15 +300,15 @@ class EmployeeImportDictionary
                         'search_tags' => 'sekolah universitas perguruan tinggi institut almamater',
                     ],
                     [
-                        'field' => 'tanggal_mbt',
+                        'field' => 'jurusan',
                         'short_title' => null,
                         'is_mandatory' => false,
-                        'type_label' => 'Tanggal / Otomatis',
-                        'type_sub' => 'Masa Bebas Tugas (H-6 Bulan)',
+                        'type_label' => 'Teks Bebas',
+                        'type_sub' => 'Jurusan / Program Studi',
                         'is_dropdown' => false,
-                        'description' => 'Tanggal Masa Bebas Tugas (6 bulan sebelum pensiun). Jika dikosongkan, dihitung otomatis dari tanggal lahir (Regulasi MBT H-6 Bulan).',
-                        'example' => '2040-05-01',
-                        'search_tags' => 'tanggal mbt masa bebas tugas 6 bulan sebelum pensiun date',
+                        'description' => 'Nama jurusan, program studi, atau bidang keahlian ijazah.',
+                        'example' => 'Teknik Informatika',
+                        'search_tags' => 'jurusan program studi prodi fakultas bidang studi',
                     ],
                     [
                         'field' => 'tanggal_pensiun',
@@ -327,7 +327,7 @@ class EmployeeImportDictionary
     }
 
     /**
-     * Mengembalikan daftar 26 kolom dalam format datar (flat array).
+     * Mengembalikan daftar kolom template dalam format datar (flat array).
      */
     public static function getColumns(): array
     {

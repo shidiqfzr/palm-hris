@@ -6,6 +6,7 @@ use App\Exceptions\StructureDecreeException;
 use App\Models\StructureDecree;
 use App\Services\Structure\StructureDecreeService;
 use App\Services\Structure\StructureDiff;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
@@ -20,6 +21,11 @@ class StructureDecreeDetail extends Component
     public StructureDecree $decree;
 
     public string $reason = '';
+
+    public function boot(): void
+    {
+        $this->authorizeAdmin();
+    }
 
     public function mount(StructureDecree $decree): void
     {
@@ -46,6 +52,7 @@ class StructureDecreeDetail extends Component
 
     public function reapply(StructureDecreeService $service): void
     {
+        Gate::authorize(HrisPermission::STRUKTUR_APPROVE);
         $this->run(fn () => $service->apply($this->decree), 'Penerapan ulang SK dijalankan.');
     }
 
@@ -132,7 +139,7 @@ class StructureDecreeDetail extends Component
         }
 
         if ($decree->status === StructureDecree::STATUS_SUBMITTED) {
-            $steps[] = ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan admin lain', 'who' => null, 'at' => null, 'note' => null];
+            $steps[] = ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Kepala Bagian SDM', 'who' => null, 'at' => null, 'note' => null];
         }
 
         if ($decree->status === StructureDecree::STATUS_STALE) {
@@ -192,6 +199,6 @@ class StructureDecreeDetail extends Component
 
     private function authorizeAdmin(): void
     {
-        abort_unless(Gate::allows('struktur.prepare'), 403, 'Unauthorized.');
+        abort_unless(Gate::any([HrisPermission::STRUKTUR_PREPARE, HrisPermission::STRUKTUR_APPROVE]), 403, 'Unauthorized.');
     }
 }

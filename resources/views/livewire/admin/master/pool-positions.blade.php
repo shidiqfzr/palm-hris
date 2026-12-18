@@ -1,34 +1,36 @@
-{{-- Jabatan Penampungan: Advisor dan Diperbantukan, opsional pada sebuah unit dan bukan bagian Master Formasi (komponen tabel bersama). --}}
+{{-- Jabatan Penampungan: Advisor, Diperbantukan, dan CKP (Transisi), opsional pada sebuah unit dan bukan bagian Master Formasi (komponen tabel bersama). --}}
 @php
     $isJabatan = $view === 'jabatan';
-    $loadingTargets = 'search,setView,perPage,saveCreate,saveOpen,saveClose,saveRename,saveDelete';
-    $fieldClass = 'w-full px-3 py-2 bg-surface-50/70 border border-surface-200 rounded-xl text-xs font-medium text-surface-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition';
+    $loadingTargets = 'search,setView,viewPositionUnits,perPage,saveCreate,saveOpen,saveClose,saveRename,saveDelete';
+    $fieldClass = 'w-full px-3.5 py-2.5 min-h-[40px] bg-surface-50/70 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition';
     $fmt = fn (int $n) => number_format($n, 0, ',', '.');
-    $jenisClass = fn (string $label) => $label === 'Advisor'
-        ? 'bg-primary-100 text-primary-800 border-primary-200'
-        : 'bg-earth-100 text-earth-800 border-earth-300';
+    $jenisClass = fn (string $label) => match ($label) {
+        'Advisor' => 'bg-primary-100 text-primary-800 border-primary-200',
+        'CKP (Transisi)' => 'bg-earth-50 text-earth-800 border-earth-200',
+        default => 'bg-earth-100 text-earth-800 border-earth-300',
+    };
 @endphp
 <div class="space-y-6">
     @if ($notice)
-        <div role="status" class="flex items-start gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
-            <i class="fas fa-circle-check mt-0.5" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-2.5 p-4 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl shadow-xs text-sm font-medium">
+            <i class="fas fa-circle-check shrink-0" aria-hidden="true"></i>
             <span>{{ $notice }}</span>
         </div>
     @endif
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-3.5">
-        <x-admin.kpi-card title="Jabatan Penampungan" :value="$stats['jabatan']" subtitle="Advisor dan Diperbantukan" icon="fas fa-user-tag" theme="primary" />
+        <x-admin.kpi-card title="Jabatan Penampungan" :value="$stats['jabatan']" subtitle="Advisor, Diperbantukan, dan CKP (Transisi)" icon="fas fa-user-tag" theme="primary" />
         <x-admin.kpi-card title="Unit Pengguna" :value="$stats['units']" subtitle="Unit yang membuka jabatan penampungan" icon="fas fa-building" theme="teal" />
         <x-admin.kpi-card title="Karyawan di Penampungan" :value="$stats['holders']" subtitle="Di luar formasi" icon="fas fa-users" theme="earth" />
     </div>
 
     <x-admin.table.card>
-        <div wire:loading.delay wire:target="{{ $loadingTargets }}" class="w-full h-1 bg-gradient-to-r from-primary-600 via-primary-400 to-primary-600 motion-safe:animate-pulse"></div>
+        <div wire:loading.delay wire:target="{{ $loadingTargets }}" class="w-full h-1 bg-primary-600 motion-safe:animate-pulse"></div>
         <x-admin.table.toolbar
             :table-id="$this->getId()"
             :filters="[]"
             :filter-values="[]"
-            :has-active-filters="$search !== ''"
+            :has-active-filters="trim($search) !== ''"
             :search="$search"
             search-placeholder="Cari jabatan atau unit kerja..." />
         <x-admin.table.header :title="$isJabatan ? 'Daftar Jabatan Penampungan' : 'Bezetting per Unit'" :paginator="$rows" :noun="$isJabatan ? 'Jabatan' : 'Baris'">
@@ -46,11 +48,11 @@
                             <li>Opsional pada sebuah unit dan bukan bagian dari Master Formasi.</li>
                             <li>Tanpa kuota: tidak mengisi atau mengosongkan formasi mana pun.</li>
                             <li>Buka jabatan pada unit agar karyawan dapat ditempatkan padanya.</li>
+                            <li>Bidang fungsional (KEU, TAN, TEK, UMU) diturunkan otomatis dari nama jabatan atau unit kerja tempat jabatan dibuka.</li>
                         </ul>
                     </div>
                 </div>
                 <x-admin.segmented label="Tampilan jabatan penampungan" :options="['jabatan' => 'Daftar Jabatan', 'unit' => 'Per Unit']" :current="$view" />
-                <x-admin.button size="sm" icon="fas fa-plus" wire:click="openCreate">Tambah Jabatan</x-admin.button>
             </x-slot:actions>
         </x-admin.table.header>
 
@@ -59,28 +61,44 @@
                 <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
                     <thead>
                         <tr class="bg-surface-50 border-b border-surface-200">
-                            <x-admin.table.th class="py-3.5 px-5">Jabatan</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Jenis</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">RM Band</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Dibuka di Unit</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Karyawan</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5 text-right">Aksi</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Jabatan</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Jenis</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">RM Band</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Dibuka di Unit</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Karyawan</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4 text-right">Aksi</x-admin.table.th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-surface-200 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="{{ $loadingTargets }}">
+                    <tbody class="divide-y divide-surface-100 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="{{ $loadingTargets }}">
                         @forelse ($rows as $row)
                             <tr class="hover:bg-surface-50/75 transition" wire:key="pool-{{ $row->id }}">
-                                <td class="py-3.5 px-5 font-semibold text-surface-900 text-sm">
-                                    {{ $row->nama }}
+                                <td class="py-3 px-4 font-semibold text-surface-900">
+                                    @if ($row->units > 0 || $row->holders > 0)
+                                        <button type="button" wire:click="viewPositionUnits({{ \Illuminate\Support\Js::from($row->nama) }})"
+                                            class="font-semibold text-surface-900 hover:text-primary-700 hover:underline text-left cursor-pointer">
+                                            {{ $row->nama }}
+                                        </button>
+                                    @else
+                                        {{ $row->nama }}
+                                    @endif
                                     @unless ($row->is_active)
                                         <span class="ml-1 inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold bg-surface-100 text-surface-600">Nonaktif</span>
                                     @endunless
                                 </td>
-                                <td class="py-3.5 px-5"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ $jenisClass($row->jenis_label) }}">{{ $row->jenis_label }}</span></td>
-                                <td class="py-3.5 px-5"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($row->rm_level) }}">{{ $row->rm_level ?? '-' }}</span></td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $row->units }} unit</td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $fmt($row->holders) }}</td>
-                                <td class="py-3.5 px-5 text-right whitespace-nowrap">
+                                <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ $jenisClass($row->jenis_label) }}">{{ $row->jenis_label }}</span></td>
+                                <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($row->rm_level) }}">{{ $row->rm_level ?? '-' }}</span></td>
+                                <td class="py-3 px-4 font-mono tabular-nums">
+                                    @if ($row->units === 0)
+                                        <span class="text-surface-400">0 unit</span>
+                                    @else
+                                        <button type="button" wire:click="viewPositionUnits({{ \Illuminate\Support\Js::from($row->nama) }})"
+                                            class="font-semibold text-primary-700 hover:text-primary-800 hover:underline cursor-pointer">
+                                            {{ $row->units }} unit
+                                        </button>
+                                    @endif
+                                </td>
+                                <td class="py-3 px-4 font-mono tabular-nums">{{ $fmt($row->holders) }}</td>
+                                <td class="py-3 px-4 text-right whitespace-nowrap">
                                     <x-admin.row-menu :label="$row->nama">
                                         @if ($row->is_active)
                                             <x-admin.master.menu-item icon="fas fa-door-open" wire:click="startOpen({{ $row->id }})">Buka di Unit</x-admin.master.menu-item>
@@ -92,7 +110,7 @@
                             </tr>
                         @empty
                             <x-admin.table.empty-state :colspan="6" icon="fas fa-user-tag"
-                                :message="$search !== '' ? 'Tidak ada jabatan penampungan yang sesuai dengan kata kunci. Ubah kata kunci pencarian.' : 'Belum ada jabatan penampungan. Gunakan Tambah Jabatan untuk membuat Advisor atau Diperbantukan.'" />
+                                :message="trim($search) !== '' ? 'Tidak ada jabatan penampungan yang sesuai dengan kata kunci. Ubah kata kunci pencarian.' : 'Belum ada jabatan penampungan. Gunakan Tambah Jabatan untuk membuat Advisor, Diperbantukan, atau CKP (Transisi).'" />
                         @endforelse
                     </tbody>
                 </table>
@@ -100,32 +118,36 @@
                 <table class="w-full text-left border-collapse text-xs" wire:loading.attr="aria-busy" wire:target="{{ $loadingTargets }}">
                     <thead>
                         <tr class="bg-surface-50 border-b border-surface-200">
-                            <x-admin.table.th class="py-3.5 px-5">Unit Kerja</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Jabatan</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">RM Band</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Karyawan</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5">Status</x-admin.table.th>
-                            <x-admin.table.th class="py-3.5 px-5 text-right">Aksi</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Unit Kerja</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Jabatan</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">RM Band</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Bidang</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Karyawan</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4">Status</x-admin.table.th>
+                            <x-admin.table.th class="py-3 px-4 text-right">Aksi</x-admin.table.th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-surface-200 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="{{ $loadingTargets }}">
+                    <tbody class="divide-y divide-surface-100 text-surface-800 transition-opacity" wire:loading.class="opacity-50" wire:target="{{ $loadingTargets }}">
                         @forelse ($rows as $row)
                             <tr class="hover:bg-surface-50/75 transition" wire:key="pool-unit-{{ $row->position_id }}-{{ md5($row->unit_nama) }}">
-                                <td class="py-3.5 px-5 font-semibold text-surface-900">{{ $row->unit_nama }}</td>
-                                <td class="py-3.5 px-5">
-                                    <span class="font-semibold text-surface-900 text-sm">{{ $row->nama }}</span>
+                                <td class="py-3 px-4 font-semibold text-surface-900">{{ $row->unit_nama }}</td>
+                                <td class="py-3 px-4">
+                                    <span class="font-semibold text-surface-900">{{ $row->nama }}</span>
                                     <span class="ml-1 inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ $jenisClass($row->jenis_label) }}">{{ $row->jenis_label }}</span>
                                 </td>
-                                <td class="py-3.5 px-5"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($row->rm_level) }}">{{ $row->rm_level ?? '-' }}</span></td>
-                                <td class="py-3.5 px-5 tabular-nums">{{ $fmt($row->holders) }}</td>
-                                <td class="py-3.5 px-5">
+                                <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($row->rm_level) }}">{{ $row->rm_level ?? '-' }}</span></td>
+                                <td class="py-3 px-4">
+                                    <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold bg-surface-100 text-surface-700 border border-surface-200" title="Bidang fungsional diturunkan otomatis dari jabatan dan unit kerja">{{ $row->bidang }}</span>
+                                </td>
+                                <td class="py-3 px-4 font-mono tabular-nums">{{ $fmt($row->holders) }}</td>
+                                <td class="py-3 px-4">
                                     @if ($row->opened)
                                         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-100 text-primary-800 border border-primary-200"><span class="w-1.5 h-1.5 rounded-full bg-primary-600" aria-hidden="true"></span>Dibuka</span>
                                     @else
                                         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-surface-100 text-surface-700 border border-surface-200" title="Karyawan sudah tercatat pada jabatan ini tetapi unitnya belum membuka jabatan tersebut"><span class="w-1.5 h-1.5 rounded-full bg-surface-400" aria-hidden="true"></span>Belum dibuka di unit</span>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-5 text-right whitespace-nowrap">
+                                <td class="py-3 px-4 text-right whitespace-nowrap">
                                     @if (! $row->opened && $row->unit_id)
                                         <x-admin.row-menu :label="$row->nama.' di '.$row->unit_nama">
                                             <x-admin.master.menu-item icon="fas fa-door-open" wire:click="startOpen({{ $row->position_id }}, {{ $row->unit_id }})">Buka di Unit</x-admin.master.menu-item>
@@ -140,8 +162,8 @@
                                 </td>
                             </tr>
                         @empty
-                            <x-admin.table.empty-state :colspan="6" icon="fas fa-building"
-                                :message="$search !== '' ? 'Tidak ada baris yang sesuai dengan kata kunci. Ubah kata kunci pencarian.' : 'Belum ada jabatan penampungan yang dibuka pada sebuah unit.'" />
+                            <x-admin.table.empty-state :colspan="7" icon="fas fa-building"
+                                :message="trim($search) !== '' ? 'Tidak ada baris yang sesuai dengan kata kunci. Ubah kata kunci pencarian.' : 'Belum ada jabatan penampungan yang dibuka pada sebuah unit.'" />
                         @endforelse
                     </tbody>
                 </table>
@@ -159,28 +181,41 @@
                 <x-slot:subheading>Jabatan baru tanpa kuota dan belum dibuka pada unit mana pun.</x-slot:subheading>
                 <div>
                     <label for="pool-new-nama" class="block text-xs font-bold text-surface-700 mb-1.5">Nama Jabatan <span class="text-danger-700" aria-hidden="true">*</span></label>
-                    <input id="pool-new-nama" type="text" wire:model="newNama" maxlength="255" autocomplete="off" aria-required="true" placeholder="Mis. Asisten Diperbantukan" class="{{ $fieldClass }}">
+                    <input id="pool-new-nama" type="text" wire:model="newNama" maxlength="255" autocomplete="off" aria-required="true" placeholder="Mis. Senior Advisor, Asisten Diperbantukan, atau CKP Asisten Afdeling" class="{{ $fieldClass }}">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label for="pool-new-jenis" class="block text-xs font-bold text-surface-700 mb-1.5">Jenis <span class="text-danger-700" aria-hidden="true">*</span></label>
-                        <select id="pool-new-jenis" wire:model="newJenis" aria-required="true" class="{{ $fieldClass }}">
-                            <option value="">— Pilih jenis —</option>
-                            @foreach ($jenisLabels as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.listbox
+                            id="pool-new-jenis"
+                            label="Jenis"
+                            model="newJenis"
+                            :live="true"
+                            :value="$newJenis"
+                            placeholder="— Pilih jenis —"
+                            :options="$jenisLabels"
+                            required
+                        />
                     </div>
                     <div>
                         <label for="pool-new-rm" class="block text-xs font-bold text-surface-700 mb-1.5">RM Band <span class="text-danger-700" aria-hidden="true">*</span></label>
-                        <select id="pool-new-rm" wire:model="newRm" aria-required="true" class="{{ $fieldClass }}">
-                            <option value="">— Pilih RM Band —</option>
-                            @foreach ($rmLevels as $rm)
-                                <option value="{{ $rm }}">{{ $rm }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.listbox
+                            id="pool-new-rm"
+                            label="RM Band"
+                            model="newRm"
+                            :live="false"
+                            :value="$newRm"
+                            placeholder="— Pilih RM Band —"
+                            :options="array_combine($rmLevels, $rmLevels)"
+                            required
+                        />
                     </div>
                 </div>
+                @if ($newJenis === 'ckp')
+                    <p class="text-[11px] text-earth-800 bg-earth-50 border border-earth-200 rounded-xl px-3 py-2 font-medium">
+                        Jabatan penampungan CKP (Transisi) menggunakan RM Band RM-3 (Karyawan Pimpinan) tanpa kuota formasi sebelum penempatan definitif.
+                    </p>
+                @endif
                 @error('create')
                     <div role="alert" class="p-3 bg-danger-50 border border-danger-200 rounded-xl text-xs text-danger-700 font-semibold">{{ $message }}</div>
                 @enderror
@@ -199,13 +234,20 @@
                 <x-slot:subtitle>{{ $openingPosition->nama }} ({{ $openingPosition->rm_level }})</x-slot:subtitle>
                 <div>
                     <label for="pool-open-unit" class="block text-xs font-bold text-surface-700 mb-1.5">Unit Kerja <span class="text-danger-700" aria-hidden="true">*</span></label>
-                    <select id="pool-open-unit" wire:model="openUnitId" aria-required="true" class="{{ $fieldClass }}">
-                        <option value="">— Pilih unit kerja —</option>
-                        @foreach ($openableUnits as $unit)
-                            <option value="{{ $unit->id }}">{{ $unit->nama }}</option>
-                        @endforeach
-                    </select>
+                    <x-admin.listbox
+                        id="pool-open-unit"
+                        label="Unit Kerja"
+                        model="openUnitId"
+                        :live="false"
+                        :value="$openUnitId"
+                        placeholder="— Pilih unit kerja —"
+                        :options="$openableUnits->pluck('nama', 'id')->all()"
+                        required
+                    />
                     <p class="mt-1.5 text-[11px] text-surface-500">Setelah dibuka, karyawan dapat ditambahkan atau diimpor pada jabatan ini di unit tersebut tanpa menghabiskan kuota formasi.</p>
+                    @if ($openingPosition->unitScopeHint())
+                        <p class="mt-1 text-[11px] font-medium text-primary-700">Cakupan unit yang sesuai: {{ $openingPosition->unitScopeHint() }}.</p>
+                    @endif
                 </div>
                 @error('open')
                     <div role="alert" class="p-3 bg-danger-50 border border-danger-200 rounded-xl text-xs text-danger-700 font-semibold">{{ $message }}</div>

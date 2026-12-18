@@ -27,7 +27,7 @@ class EmployeeDeletionServiceTest extends TestCase
 
     public function test_archive_keeps_master_data_placement_history_actor_and_reason(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'name' => 'Admin SDM']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Admin SDM']);
         $employee = Employee::factory()->create(['nik' => '22220001', 'nama' => 'KARYAWAN ARSIP', 'jabatan' => 'Asisten Afdeling I', 'unit_kerja' => 'Kebun Arsip']);
         JobHistory::create(['employee_nik' => $employee->nik, 'jabatan' => 'Mandor I', 'unit_kerja' => 'Kebun Lama', 'tmt_awal' => '2019-01-01']);
 
@@ -53,7 +53,7 @@ class EmployeeDeletionServiceTest extends TestCase
 
     public function test_one_batch_id_per_run(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         Employee::factory()->create(['nik' => '22220002']);
         Employee::factory()->create(['nik' => '22220003']);
 
@@ -65,7 +65,7 @@ class EmployeeDeletionServiceTest extends TestCase
 
     public function test_reason_is_required(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         Employee::factory()->create(['nik' => '22220004']);
 
         $this->expectException(InvalidArgumentException::class);
@@ -80,7 +80,7 @@ class EmployeeDeletionServiceTest extends TestCase
 
     public function test_failure_rolls_back_rows_and_archive(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         Employee::factory()->create(['nik' => '22220005']);
         Employee::factory()->create(['nik' => '22220006']);
 
@@ -104,7 +104,7 @@ class EmployeeDeletionServiceTest extends TestCase
 
     public function test_archive_is_append_only(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         Employee::factory()->create(['nik' => '22220007']);
         $this->service()->deleteMany(Employee::query(), $admin, 'Pembersihan data ganda');
 

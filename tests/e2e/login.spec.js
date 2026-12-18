@@ -11,53 +11,99 @@ async function open(page) {
 }
 
 test.describe('desktop 1366px', () => {
-    test('kartu mengambang: panel foto di kiri, form di kanan', async ({ page }, info) => {
+    test('tata letak 60:40: panel foto di kiri (60%), kolom form putih di kanan (40%)', async ({ page }, info) => {
         await open(page);
         const panel = page.locator('aside');
+        const card = page.locator('aside > div');
+        const photo = page.locator('#loginHeroPhoto');
+        const formCol = page.locator('main');
         await expect(panel).toBeVisible();
+        await expect(photo).toBeVisible();
+        await expect(page.locator('aside [data-overlay]')).toHaveCount(0);
+        await expect(formCol).toBeVisible();
+
+        const bg = await photo.evaluate((el) => getComputedStyle(el).backgroundImage);
+        expect(bg).toContain('ptpn4-team-fieldwork.webp');
 
         const p = await panel.boundingBox();
-        const f = await page.locator('main').boundingBox();
-        const c = await panel.locator('xpath=..').boundingBox();
+        const c = await card.boundingBox();
+        const f = await formCol.boundingBox();
+        const vw = page.viewportSize().width;
+
         expect(p.x + p.width).toBeLessThanOrEqual(f.x + 1);
-        // The photo panel is inset inside the white card.
-        expect(p.x).toBeGreaterThan(c.x);
-        expect(p.y).toBeGreaterThan(c.y);
-        expect(f.width / c.width).toBeGreaterThan(0.4);
-        expect(f.width / c.width).toBeLessThan(0.5);
-        // The card floats: the page backdrop stays visible around it.
-        expect(c.x).toBeGreaterThan(0);
-        expect(c.y).toBeGreaterThan(0);
+        expect(p.width / vw).toBeGreaterThan(0.58);
+        expect(p.width / vw).toBeLessThan(0.62);
+        expect(f.width / vw).toBeGreaterThan(0.38);
+        expect(f.width / vw).toBeLessThan(0.42);
+        // The left hero card is inset inside the white frame with rounded corners.
+        expect(c.x).toBeGreaterThan(p.x);
+        expect(c.y).toBeGreaterThan(p.y);
+
+        // Top editorial header, middle framed photo, and bottom governance strip never overlap.
+        const headerBox = await page.locator('#loginHeroHeader').boundingBox();
+        const photoBox = await photo.boundingBox();
+        const govBox = await page.locator('#loginHeroGov').boundingBox();
+        expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(photoBox.y + 1);
+        expect(photoBox.y + photoBox.height).toBeLessThanOrEqual(govBox.y + 1);
+        expect(photoBox.height).toBeGreaterThanOrEqual(250);
+
+        // Governance strip stays on a single horizontal row at 1366px.
+        const govItems = page.locator('#loginHeroGov span');
+        await expect(govItems).toHaveCount(3);
+        const firstGov = await govItems.first().boundingBox();
+        const lastGov = await govItems.last().boundingBox();
+        expect(Math.abs(firstGov.y - lastGov.y)).toBeLessThanOrEqual(2);
 
         await page.screenshot({ path: info.outputPath('login-desktop.png'), fullPage: true });
     });
 
-    test('teks di panel foto terbaca (kontras ≥ 4.5:1)', async ({ page }) => {
+    test('teks pada panel hijau dan penanda institusi terbaca (kontras ≥ 4.5:1)', async ({ page }) => {
         await open(page);
-        // axe cannot resolve background images, so hide the text and sample the real pixels behind it.
-        await page.addStyleTag({ content: 'aside h2, aside p { color: transparent !important; }' });
-        const h = await page.locator('aside h2').boundingBox();
-        const list = await page.locator('aside p').boundingBox();
-        const shot = await page.screenshot({ clip: { x: h.x, y: h.y, width: Math.max(list.width, h.width), height: list.y + list.height - h.y } });
-        const worst = await page.evaluate(async (b64) => {
-            const img = new Image();
-            img.src = 'data:image/png;base64,' + b64;
-            await img.decode();
-            const cv = document.createElement('canvas');
-            cv.width = img.width;
-            cv.height = img.height;
-            const ctx = cv.getContext('2d');
-            ctx.drawImage(img, 0, 0);
-            const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
-            const lin = (x) => (x / 255 <= 0.03928 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4);
-            let max = 0;
-            for (let i = 0; i < d.length; i += 4) {
-                max = Math.max(max, 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]));
-            }
-            return max;
-        }, shot.toString('base64'));
-        // White text has luminance 1.0; even the brightest backdrop pixel must give ≥ 4.5:1.
-        expect(1.05 / (worst + 0.05)).toBeGreaterThanOrEqual(4.5);
+        // Hide foreground text, icons, dividers, and borders to sample the true rendered dark surface behind them.
+        await page.addStyleTag({
+            content: 'aside h2, aside p, aside span, aside i { color: transparent !important; background-color: transparent !important; } aside .border-t { border-color: transparent !important; }',
+        });
+
+        const headerBox = await page.locator('#loginHeroHeader').boundingBox();
+        const govBox = await page.locator('#loginHeroGov').boundingBox();
+
+        const clips = [
+            {
+                x: headerBox.x,
+                y: headerBox.y,
+                width: headerBox.width,
+                height: headerBox.height,
+            },
+            {
+                x: govBox.x,
+                y: govBox.y,
+                width: govBox.width,
+                height: govBox.height,
+            },
+        ];
+
+        for (const clip of clips) {
+            const shot = await page.screenshot({ clip });
+            const worst = await page.evaluate(async (b64) => {
+                const img = new Image();
+                img.src = 'data:image/png;base64,' + b64;
+                await img.decode();
+                const cv = document.createElement('canvas');
+                cv.width = img.width;
+                cv.height = img.height;
+                const ctx = cv.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+                const lin = (x) => (x / 255 <= 0.03928 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4);
+                let max = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    max = Math.max(max, 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]));
+                }
+                return max;
+            }, shot.toString('base64'));
+            // White text has luminance 1.0; even the brightest backdrop pixel must give ≥ 4.5:1.
+            expect(1.05 / (worst + 0.05)).toBeGreaterThanOrEqual(4.5);
+        }
     });
 
     test('tanpa pelanggaran aksesibilitas WCAG 2 AA', async ({ page }) => {
@@ -70,17 +116,23 @@ test.describe('desktop 1366px', () => {
         await open(page);
         await expect(page.locator('h1')).toHaveCount(1);
         await expect(page.locator('h1')).toHaveText('Selamat Datang');
+        await expect(page.locator('h1 + p')).toHaveText('Portal Administrasi dan Layanan Manajemen');
+        await expect(page.locator('#loginBrand')).toContainText('PALM');
         await expect(page.locator('html')).toHaveAttribute('lang', 'id');
         await expect(page.locator('main')).toHaveCount(1);
     });
 
     test('kosakata baku: Indonesia, tanpa nama dokumen internal', async ({ page }) => {
         await open(page);
-        // The photo panel carries a headline and a description only.
-        await expect(page.locator('aside h2')).toHaveText('Pengelolaan Talenta yang Terpadu dan Akuntabel');
+        await expect(page.locator('aside h2')).toHaveText('Solusi Terintegrasi untuk Manajemen Sumber Daya Manusia');
+        await expect(page.locator('aside')).toContainText('PT Perkebunan Nusantara IV');
+        await expect(page.locator('aside')).toContainText('Regional V');
         await expect(page.locator('aside li')).toHaveCount(0);
+        await expect(page.locator('label[for=username]')).toHaveText('NIK');
+        await expect(page.locator('#username')).toHaveAttribute('placeholder', 'Masukkan NIK (8 digit)');
+        await expect(page.locator('#username')).toHaveAttribute('inputmode', 'numeric');
         const text = await page.locator('body').innerText();
-        for (const banned of ['Admin Login', 'Secure', 'Efficient', 'Modern', 'All rights reserved', 'AGENTS', 'DOMAIN.md', 'DESIGN.md', 'SSOT']) {
+        for (const banned of ['Admin Login', 'Admin SDM', 'NIK / Username', 'Secure', 'Efficient', 'Modern', 'All rights reserved', 'AGENTS', 'DOMAIN.md', 'DESIGN.md', 'SSOT']) {
             expect(text).not.toContain(banned);
         }
         await expect(page.getByText(`© ${new Date().getFullYear()} PTPN IV Regional V`)).toBeVisible();
@@ -102,10 +154,29 @@ test.describe('desktop 1366px', () => {
         await page.locator('#password').fill('rahasia123');
         await page.locator('#togglePassword').click();
         await expect(page.locator('#password')).toHaveAttribute('type', 'text');
-        await expect(page.locator('#togglePassword')).toHaveAttribute('aria-label', 'Sembunyikan password');
+        await expect(page.locator('#togglePassword')).toHaveAttribute('aria-label', 'Sembunyikan kata sandi');
         await expect(page.locator('#togglePassword')).toHaveAttribute('aria-pressed', 'true');
         await page.locator('#togglePassword').click();
         await expect(page.locator('#password')).toHaveAttribute('type', 'password');
+    });
+
+    test('panel bantuan akses buka-tutup dan menutup dengan Escape', async ({ page }) => {
+        await open(page);
+        const toggle = page.locator('#toggleLoginHelp');
+        const panel = page.locator('#loginHelpPanel');
+
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(panel).toBeHidden();
+
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        await expect(panel).toBeVisible();
+        await expect(panel).toContainText('sdm.regional5@ptpn4.co.id');
+
+        await page.keyboard.press('Escape');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(panel).toBeHidden();
+        await expect(toggle).toBeFocused();
     });
 
     test('login gagal: pesan terbaca, username dipertahankan, password dikosongkan', async ({ page }, info) => {
@@ -114,12 +185,12 @@ test.describe('desktop 1366px', () => {
         await page.locator('#password').fill('salah-total');
         await page.locator('#submitBtn').click();
 
-        await expect(page.getByRole('alert')).toContainText('Username/Email atau password salah.');
+        await expect(page.getByRole('alert')).toContainText('NIK atau kata sandi tidak sesuai.');
         await expect(page.locator('#username')).toHaveValue('bukan.pengguna');
         await expect(page.locator('#username')).toHaveAttribute('aria-invalid', 'true');
         await expect(page.locator('#password')).toHaveValue('');
         await expect(page.locator('#submitBtn')).toBeEnabled();
-        await expect(page.locator('#btnText')).toHaveText('Masuk');
+        await expect(page.locator('#btnText')).toHaveText('Masuk ke PALM');
 
         const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
         expect(results.violations).toEqual([]);
@@ -198,7 +269,7 @@ test.describe('kepatuhan Design System (DESIGN.md)', () => {
 
     test('fokus keyboard: border primary-600 + ring, tidak pernah tanpa border', async ({ page }) => {
         await open(page);
-        await page.locator('body').click({ position: { x: 5, y: 5 } });
+        await page.locator('h1').click();
         await page.keyboard.press('Tab');
         await expect(page.locator('#username')).toBeFocused();
         const m = await page.locator('#username').evaluate((el) => {
@@ -231,25 +302,29 @@ test.describe('kepatuhan Design System (DESIGN.md)', () => {
         expect(m.h).toBeGreaterThanOrEqual(44);
     });
 
-    test('foto panel masih terbaca: overlay tidak lebih pekat dari 70%', async ({ page }) => {
+    test('latar foto hero termuat utuh dalam bingkai penuh warna tanpa lapisan gelap penutup', async ({ page }) => {
         await open(page);
-        const alpha = await page.locator('aside [data-overlay]').evaluate((el) => {
-            // Tailwind v4 may report the colour as rgba(), oklab() or color(): read the alpha from any of them.
-            const bg = getComputedStyle(el).backgroundColor;
-            const m = bg.match(/\/\s*([\d.]+)%?\s*\)/) || bg.match(/rgba\([^)]*,\s*([\d.]+)\)/);
-            if (!m) return 1;
-            const v = parseFloat(m[1]);
-            return bg.includes('%') && v > 1 ? v / 100 : v;
+        const photo = page.locator('#loginHeroPhoto');
+        await expect(photo).toBeVisible();
+        await expect(photo).toHaveCSS('opacity', '1');
+        await expect(page.locator('aside [data-overlay]')).toHaveCount(0);
+
+        const bgUrl = await photo.evaluate((el) => {
+            const m = getComputedStyle(el).backgroundImage.match(/url\("([^"]+)"\)/);
+            return m ? m[1] : null;
         });
-        expect(alpha).toBeLessThanOrEqual(0.7);
+        expect(bgUrl).toContain('ptpn4-team-fieldwork.webp');
+        const res = await page.request.get(bgUrl);
+        expect(res.status()).toBe(200);
     });
 });
 
 test.describe('seluler 375px', () => {
     test.use({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
 
-    test('satu kolom: panel foto tersembunyi, tanpa gulir horizontal', async ({ page }, info) => {
+    test('satu kolom: latar foto dan penanda desktop tersembunyi, tanpa gulir horizontal', async ({ page }, info) => {
         await open(page);
+        await expect(page.locator('#loginHeroPhoto')).toBeHidden();
         await expect(page.locator('aside')).toBeHidden();
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow).toBeLessThanOrEqual(0);
@@ -297,12 +372,10 @@ for (const [width, height] of [[375, 667], [1366, 768], [1920, 1080]]) {
 
             const form = await page.locator('#loginForm').boundingBox();
             const center = form.x + form.width / 2;
-            const l = await logo.boundingBox();
+            const brand = await page.locator('#loginBrand').boundingBox();
             const h = await page.locator('h1').boundingBox();
-            expect(Math.abs(l.x + l.width / 2 - center)).toBeLessThanOrEqual(1);
-            expect(l.y + l.height).toBeLessThanOrEqual(h.y);
-            // Directly above the heading, not parked at the top of the column.
-            expect(h.y - (l.y + l.height)).toBeLessThanOrEqual(24);
+            expect(Math.abs(brand.x + brand.width / 2 - center)).toBeLessThanOrEqual(2);
+            expect(brand.y + brand.height).toBeLessThanOrEqual(h.y);
 
             for (const sel of ['h1', 'h1 + p']) {
                 await expect(page.locator(sel)).toHaveCSS('text-align', 'center');
@@ -367,9 +440,8 @@ test.describe('tampilan jendela biasa sama dengan layar penuh', () => {
                 h2: px('aside h2', 'fontSize'),
                 subtitleGap: px('h1 + p', 'marginBottom'),
                 logo: document.querySelector('main img').getBoundingClientRect().height,
-                card: document.querySelector('aside').parentElement.getBoundingClientRect().width,
+                card: document.querySelector('main').getBoundingClientRect().width,
                 fieldGap: document.querySelector('#password').getBoundingClientRect().top - document.querySelector('#username').getBoundingClientRect().bottom,
-                headlineLines: Math.round(document.querySelector('aside h2').getBoundingClientRect().height / parseFloat(px('aside h2', 'lineHeight'))),
             };
         });
 
@@ -387,10 +459,10 @@ test.describe('tampilan jendela biasa sama dengan layar penuh', () => {
 test.describe('tablet 820px', () => {
     test.use({ viewport: { width: 820, height: 1180 } });
 
-    test('form tetap terpusat dan tidak melebar', async ({ page }) => {
+    test('kartu dan form tetap terpusat dan tidak melebar', async ({ page }) => {
         await open(page);
-        const box = await page.locator('#loginForm').boundingBox();
-        expect(box.width).toBeLessThanOrEqual(384 + 1);
-        expect(Math.abs(box.x + box.width / 2 - 410)).toBeLessThanOrEqual(2);
+        const card = await page.locator('main').boundingBox();
+        expect(card.width).toBeLessThanOrEqual(420 + 1);
+        expect(Math.abs(card.x + card.width / 2 - 410)).toBeLessThanOrEqual(2);
     });
 });

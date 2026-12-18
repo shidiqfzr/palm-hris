@@ -2,127 +2,175 @@
 
 namespace App\Livewire\Admin;
 
+use App\Exports\EvaluationsExport;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Evaluation;
+use App\Models\Position;
+use App\Models\User;
+use App\Services\EvaluationRecapService;
+use App\Services\TalentMatrixService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
- * Manajemen Penilaian list (admin evaluations index) on the shared data table layer (WithDataTable).
- * Row actions (show, edit, delete) stay plain links and a CSRF-protected DELETE form handled by EvaluationController.
+ * Tab Evaluasi Kinerja & 9-Box pada layar Manajemen Penilaian.
  */
 class EvaluationIndexTable extends Component
 {
-    use WithDataTable;
+    use WithDataTable {
+        resetFilters as protected resetDataTableFilters;
+    }
+
+    #[Url(except: '')]
+    public string $tahun = '';
 
     #[Url(except: '')]
     public string $kategori = '';
 
     #[Url(except: '')]
+    public string $rating = '';
+
+    #[Url(except: '')]
     public string $bidang = '';
 
+    /** Filter RM Band hasil drilldown dari Matriks 9-Box (tampil sebagai chip Filter Aktif). */
     #[Url(except: '')]
-    public string $from = '';
+    public string $rm = '';
 
+    /** Filter Kuadran Romawi (I–IX) atau N/A hasil drilldown dari Matriks 9-Box. */
     #[Url(except: '')]
-    public string $to = '';
+    public string $box = '';
 
-    /** Assessment result group, driven by the KPI cards above the table (no toolbar field). */
+    /** Tahun target Matriks 9-Box ketika drilldown berasal dari proyeksi carry-forward (mis. 9-Box 2026 -> kinerja 2025). */
     #[Url(except: '')]
-    public string $hasil = '';
+    public string $box_year = '';
 
-    public const HASIL_SANGAT_BAIK = 'sangat_baik';
+    /** Kelompok distribusi 9-Box yang dikendalikan kartu KPI di atas tabel. */
+    #[Url(except: '')]
+    public string $kelompok = '';
 
-    public const HASIL_BAIK = 'baik';
+    public const KELOMPOK_HIGH_POTENTIAL_PROMOTABLE = 'high_potential_promotable';
 
-    public const HASIL_PERLU_PEMBINAAN = 'perlu_pembinaan';
+    public const KELOMPOK_SOLID = 'solid';
 
-    /**
-     * Admin-only screen: route middleware is not re-applied to Livewire update requests, so refuse
-     * non-admins on every request.
-     */
+    public const KELOMPOK_PEMBINAAN = 'pembinaan';
+
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'admin', 403, 'Unauthorized.');
+        abort_unless(Gate::allows(HrisPermission::PENILAIAN_VIEW), 403, 'Unauthorized.');
     }
 
-    /** "Total Penilaian" card: clears the result group the KPI cards drive, keeps search and panel filters. */
     public function clearKpiFilters(): void
     {
-        $this->hasil = '';
+        $this->kelompok = '';
 
         $this->resetPage($this->paginationName());
         $this->clearSelection();
     }
 
+    public function resetFilters(): void
+    {
+        $this->box_year = '';
+
+        $this->resetDataTableFilters();
+    }
+
+    public function updatedBox(): void
+    {
+        if ($this->box === '') {
+            $this->box_year = '';
+        }
+    }
+
     /**
-     * No-JS fallback link of a KPI card: the current table state with the given changes
-     * (URL key => value, '' removes the key).
-     *
      * @param  array<string, string>  $changes
      */
     public function kpiUrl(array $changes): string
     {
         $state = [
-            'search' => $this->search,
+            'tahun' => $this->tahun,
+            'search' => $this->searchTerm(),
             'kategori' => $this->kategori,
+            'rating' => $this->rating,
             'bidang' => $this->bidang,
-            'from' => $this->from,
-            'to' => $this->to,
-            'hasil' => $this->hasil,
+            'rm' => $this->rm,
+            'box' => $this->box,
+            'box_year' => $this->box_year,
+            'kelompok' => $this->kelompok,
         ];
 
         return route('admin.evaluations.index', array_filter(array_merge($state, $changes), fn ($value) => $value !== ''));
     }
 
     /**
-     * Page-level figures over every assessment (independent of search and filters, like the Daftar Karyawan cards):
-     * the count per result group and the average weighted score.
+     * Angka KPI seluruh evaluasi tahunan (atau tahun terpilih bila difilter).
      *
-     * @return array{total: int, sangat_baik: int, baik: int, perlu_pembinaan: int, rata_rata: ?float}
+     * @return array{total: int, high_potential_promotable: int, solid: int, pembinaan: int, rata_rata: ?float}
      */
     public function kpi(): array
     {
-        $row = Evaluation::query()
-            ->toBase()
+        $query = Evaluation::query()->toBase();
+        if ($this->tahun !== '') {
+            $query->where('tahun', (int) $this->tahun);
+        }
+
+        $hpCategories = Evaluation::categoriesForGroups(['high_potential', 'promotable']);
+        $solidCategories = Evaluation::categoriesForGroups(['solid']);
+        $pembinaanCategories = Evaluation::categoriesForGroups(['pembinaan']);
+        $placeholders = fn (array $items): string => implode(', ', array_fill(0, count($items), '?'));
+
+        $row = $query
             ->selectRaw('count(*) as total')
-            ->selectRaw('sum(case when kategori_asesmen = ? then 1 else 0 end) as sangat_baik', ['Sangat Baik'])
-            ->selectRaw('sum(case when kategori_asesmen = ? then 1 else 0 end) as baik', ['Baik'])
-            ->selectRaw('sum(case when kategori_asesmen in (?, ?) then 1 else 0 end) as perlu_pembinaan', ['Cukup', 'Kurang'])
-            ->selectRaw('avg(nilai_tertimbang) as rata_rata')
+            ->selectRaw("sum(case when kategori_9box in ({$placeholders($hpCategories)}) then 1 else 0 end) as high_potential_promotable", $hpCategories)
+            ->selectRaw("sum(case when kategori_9box in ({$placeholders($solidCategories)}) then 1 else 0 end) as solid", $solidCategories)
+            ->selectRaw("sum(case when kategori_9box in ({$placeholders($pembinaanCategories)}) then 1 else 0 end) as pembinaan", $pembinaanCategories)
+            ->selectRaw('avg(skor_smkbk_9box) as rata_rata')
             ->first();
 
         return [
             'total' => (int) $row->total,
-            'sangat_baik' => (int) $row->sangat_baik,
-            'baik' => (int) $row->baik,
-            'perlu_pembinaan' => (int) $row->perlu_pembinaan,
+            'high_potential_promotable' => (int) $row->high_potential_promotable,
+            'solid' => (int) $row->solid,
+            'pembinaan' => (int) $row->pembinaan,
             'rata_rata' => $row->rata_rata === null ? null : (float) $row->rata_rata,
         ];
     }
 
-    /**
-     * Distinct non-empty 9-box categories, as [value => value] filter options.
-     *
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
+    #[Computed]
+    public function tahunOptions(): array
+    {
+        return Evaluation::query()
+            ->distinct()
+            ->orderByDesc('tahun')
+            ->pluck('tahun')
+            ->mapWithKeys(fn ($y) => [(string) $y => (string) $y])
+            ->all();
+    }
+
+    /** @return array<string, string> */
     #[Computed]
     public function kategoriOptions(): array
     {
         return $this->distinctOptions('kategori_9box');
     }
 
-    /**
-     * Distinct non-empty task fields, as [value => value] filter options.
-     *
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
+    #[Computed]
+    public function ratingOptions(): array
+    {
+        return $this->distinctOptions('performance_rating');
+    }
+
+    /** @return array<string, string> */
     #[Computed]
     public function bidangOptions(): array
     {
@@ -137,68 +185,140 @@ class EvaluationIndexTable extends Component
     protected function columns(): array
     {
         return [
-            Column::make('pegawai', 'Karyawan')->searchable(function (Builder $q, string $term) {
+            Column::make('pegawai', 'Karyawan')->width('px-3 py-3')->searchable(function (Builder $q, string $term) {
                 $q->where(function (Builder $group) use ($term) {
                     QueryPipeline::whereLikeAny($group, ['employee_nik'], $term);
                     $group->orWhereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['nama'], $term));
                 });
             }),
-            Column::make('jabatan_unit', 'Jabatan & Unit')->searchable(
-                fn (Builder $q, string $term) => $q->whereHas('employee', fn (Builder $employee) => QueryPipeline::whereLikeAny($employee, ['jabatan', 'unit_kerja'], $term))
+            Column::make('jabatan_unit', 'Jabatan & Unit')->width('px-3 py-3')->searchable(
+                fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja'], $term)
             ),
-            Column::make('nilai_tertimbang', 'Nilai Tertimbang')->sortable()->mono(),
-            Column::make('hasil_skor', 'Hasil Skor'),
-            Column::make('kategori_9box', 'Kategori')->sortable(),
-            Column::make('tanggal_pelaksanaan_asesmen', 'Periode Asesmen')->sortable(),
-            Column::make('aksi', 'Aksi')->align('center'),
+            Column::make('bidang_tugas', 'Bidang')->sortable()->align('center')->width('w-16 px-3 py-3'),
+            Column::make('tahun', 'Tahun')->sortable()->width('px-3 py-3'),
+            Column::make('skor_smkbk_9box', 'Skor Kinerja')->sortable()->mono()->width('px-3 py-3'),
+            Column::make('skor_cli_9box', 'Skor CLI')->sortable()->mono()->width('w-20 px-3 py-3'),
+            Column::make('kategori_9box', 'Kategori 9-Box')->sortable()->width('px-3 py-3'),
+            Column::make('aksi', 'Aksi')->align('center')->width('px-3 py-3'),
         ];
     }
 
     protected function filters(): array
     {
+        $bidangChoices = $this->bidangOptions + ['__MISSING__' => 'Belum Tercatat'];
+        $rmChoices = Position::RM_LEVEL_LIST + ['__MISSING__' => 'Belum Tercatat'];
+        $boxChoices = [];
+        foreach (TalentMatrixService::NINE_BOX_DEFINITIONS as $roman => $meta) {
+            $boxChoices[$roman] = "Kotak {$roman} ({$meta['category']})";
+        }
+        $boxChoices['NA'] = 'N/A (Skor Belum Lengkap)';
+
         return [
+            Filter::select('tahun', 'Tahun', $this->tahunOptions)
+                ->icon('fas fa-calendar')
+                ->allLabel('Semua Tahun')
+                ->apply(fn (Builder $query, string $value) => $query->where('tahun', (int) $value)),
             Filter::select('kategori', 'Kategori 9-Box', $this->kategoriOptions)
                 ->icon('fas fa-table-cells')
                 ->allLabel('Semua Kategori')
                 ->apply(fn (Builder $query, string $value) => $query->where('kategori_9box', $value)),
-            Filter::select('bidang', 'Bidang Tugas', $this->bidangOptions)
+            Filter::select('rating', 'Performance Rating', $this->ratingOptions)
+                ->icon('fas fa-award')
+                ->allLabel('Semua Rating')
+                ->apply(fn (Builder $query, string $value) => $query->where('performance_rating', $value)),
+            Filter::select('bidang', 'Bidang Fungsional', $bidangChoices)
                 ->icon('fas fa-sitemap')
-                ->apply(fn (Builder $query, string $value) => $query->where('bidang_tugas', $value)),
-            Filter::dateFrom('from', 'Dari Tanggal', 'tanggal_pelaksanaan_asesmen'),
-            Filter::dateTo('to', 'Sampai Tanggal', 'tanggal_pelaksanaan_asesmen'),
-            // Hasil Penilaian, driven by the KPI cards above the table.
-            Filter::select('hasil', 'Hasil Penilaian', [
-                self::HASIL_SANGAT_BAIK => 'Sangat Baik',
-                self::HASIL_BAIK => 'Baik',
-                self::HASIL_PERLU_PEMBINAAN => 'Perlu Pembinaan',
+                ->allLabel('Semua Bidang')
+                ->apply(fn (Builder $query, string $value) => $value === '__MISSING__'
+                    ? $query->where(fn (Builder $q) => $q->whereNull('bidang_tugas')->orWhereNotIn('bidang_tugas', array_keys(Position::BIDANG_LIST)))
+                    : $query->where('bidang_tugas', $value)),
+            Filter::select('rm', 'RM Band', $rmChoices)
+                ->withoutControl()
+                ->apply(fn (Builder $query, string $value) => $value === '__MISSING__'
+                    ? $query->where(fn (Builder $q) => $q->whereNull('rm_level')->orWhereNotIn('rm_level', Position::KARPIM_RM_LEVELS))
+                    : $query->where('rm_level', $value)),
+            Filter::select('box', 'Kuadran 9-Box', $boxChoices)
+                ->withoutControl()
+                ->apply(function (Builder $query, string $value): void {
+                    $targetYear = $this->box_year !== ''
+                        ? (int) $this->box_year
+                        : ($this->tahun !== '' ? (int) $this->tahun : (int) now()->year);
+
+                    $match = app(EvaluationRecapService::class)->matchingEvaluationIdsForBox($targetYear, $value);
+                    $ids = $match['ids'];
+
+                    if ($ids === []) {
+                        $query->whereRaw('1 = 0');
+                    } else {
+                        $query->whereIn('evaluations.id', $ids);
+                    }
+                }),
+            Filter::select('kelompok', 'Kelompok 9-Box', [
+                self::KELOMPOK_HIGH_POTENTIAL_PROMOTABLE => 'High Potential & Promotable',
+                self::KELOMPOK_SOLID => 'Solid Contributor',
+                self::KELOMPOK_PEMBINAAN => 'Perlu Pembinaan',
             ])
                 ->withoutControl()
                 ->apply(fn (Builder $query, string $value) => match ($value) {
-                    self::HASIL_SANGAT_BAIK => $query->where('kategori_asesmen', 'Sangat Baik'),
-                    self::HASIL_BAIK => $query->where('kategori_asesmen', 'Baik'),
-                    self::HASIL_PERLU_PEMBINAAN => $query->whereIn('kategori_asesmen', ['Cukup', 'Kurang']),
+                    self::KELOMPOK_HIGH_POTENTIAL_PROMOTABLE => $query->whereIn('kategori_9box', Evaluation::categoriesForGroups(['high_potential', 'promotable'])),
+                    self::KELOMPOK_SOLID => $query->whereIn('kategori_9box', Evaluation::categoriesForGroups(['solid'])),
+                    self::KELOMPOK_PEMBINAAN => $query->whereIn('kategori_9box', Evaluation::categoriesForGroups(['pembinaan'])),
                 }),
         ];
     }
 
     protected function defaultSort(): array
     {
-        return ['tanggal_pelaksanaan_asesmen', 'desc'];
+        return ['tahun', 'desc'];
     }
 
     protected function tableLabel(): string
     {
-        return 'Daftar Penilaian';
+        return 'Daftar Evaluasi Tahunan';
     }
 
     protected function exportName(): ?string
     {
-        return null;
+        return 'data_evaluasi_tahunan';
+    }
+
+    protected function buildExport(Builder $query, ?User $user): object
+    {
+        return new EvaluationsExport(
+            $query,
+            $user,
+            $this->box_year !== '' ? (int) $this->box_year : null,
+            $this->box !== '',
+        );
+    }
+
+    public function placeholder(): View
+    {
+        return view('components.admin.tab-skeleton');
     }
 
     public function render(): View
     {
-        return view('livewire.admin.evaluation-index-table');
+        $recap = app(EvaluationRecapService::class);
+        $targetYearOverride = $this->box_year !== '' ? (int) $this->box_year : null;
+        $effectiveMap = $recap->resolveEffectiveDisplayForEvaluations($this->rows->getCollection(), $targetYearOverride);
+
+        $boxContext = null;
+        if ($this->box !== '') {
+            $targetYear = $targetYearOverride ?? ($this->tahun !== '' ? (int) $this->tahun : (int) now()->year);
+            $perfSource = $recap->resolvePerformanceSourceYear($targetYear);
+            $cliSource = $recap->resolveCliSourceYear($targetYear);
+            $boxContext = [
+                'target_year' => $targetYear,
+                'perf_source_year' => $perfSource['year'],
+                'cli_source_year' => $cliSource['year'],
+            ];
+        }
+
+        return view('livewire.admin.evaluation-index-table', [
+            'effectiveMap' => $effectiveMap,
+            'boxContext' => $boxContext,
+        ]);
     }
 
     /** @return array<string, string> */

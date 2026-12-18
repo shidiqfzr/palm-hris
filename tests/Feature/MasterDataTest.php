@@ -19,7 +19,7 @@ class MasterDataTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     public function test_admin_can_open_the_single_master_formasi_screen_with_unit_management(): void

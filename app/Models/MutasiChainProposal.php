@@ -15,6 +15,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class MutasiChainProposal extends Model
 {
+    public const TYPE_SINGLE = 'single';
+
+    public const TYPE_CHAIN = 'chain';
+
+    public const TYPE_LABELS = [
+        self::TYPE_SINGLE => 'Mutasi Tunggal & Swap',
+        self::TYPE_CHAIN => 'Mutasi Berantai',
+    ];
+
     public const STATUS_DRAFT = 'draft';
 
     public const STATUS_PENDING = 'pending_approval';
@@ -37,8 +46,12 @@ class MutasiChainProposal extends Model
         self::STATUS_EXECUTED => 'SK Diterbitkan',
     ];
 
+    protected $attributes = [
+        'type' => self::TYPE_CHAIN,
+    ];
+
     protected $fillable = [
-        'status', 'nomor_sk', 'tanggal_sk', 'tmt_awal', 'catatan', 'file_sk', 'payload', 'participant_count',
+        'type', 'status', 'nomor_sk', 'tanggal_sk', 'tmt_awal', 'catatan', 'file_sk', 'payload', 'participant_count',
         'payload_digest', 'created_by', 'created_by_name', 'submitted_by', 'submitted_by_name', 'submitted_at',
         'expires_at', 'decided_by', 'decided_by_name', 'decided_at', 'decision_reason', 'batch_id',
     ];
@@ -80,5 +93,22 @@ class MutasiChainProposal extends Model
     public function statusLabel(): string
     {
         return self::STATUS_LABELS[$this->status] ?? $this->status;
+    }
+
+    public function isSingle(): bool
+    {
+        return $this->type === self::TYPE_SINGLE;
+    }
+
+    public function typeLabel(): string
+    {
+        return self::TYPE_LABELS[$this->type] ?? $this->type;
+    }
+
+    public function reviewRoute(): string
+    {
+        return $this->isSingle()
+            ? route('admin.mutasi.create', ['usulan' => $this->id])
+            : route('admin.mutasi.chain', ['usulan' => $this->id]);
     }
 }

@@ -10,6 +10,7 @@ use App\Models\Position;
 use App\Models\Unit;
 use App\Services\EvaluationService;
 use App\Services\KepegawaianPolicy;
+use App\Services\TalentMatrixService;
 use Carbon\Carbon;
 use Database\Seeders\DemoEmployeeSeeder;
 use Database\Seeders\PositionUnitSeeder;
@@ -61,6 +62,13 @@ class DemoEmployeeSeederTest extends TestCase
 
         $this->assertSame(DemoEmployeeSeeder::DEMO_COUNT, Employee::count());
 
+        foreach (DemoEmployeeSeeder::SDM_LEADERSHIP_SEATS as $idx => $expectedSeat) {
+            $nik = '9900000'.($idx + 1);
+            $holder = Employee::findOrFail($nik);
+            $this->assertSame($expectedSeat['unit'], $holder->unit_kerja);
+            $this->assertSame($expectedSeat['position'], $holder->jabatan);
+        }
+
         foreach (Employee::all() as $employee) {
             $this->assertMatchesRegularExpression('/^99\d{6}$/', (string) $employee->nik);
             $this->assertStringStartsWith('Karyawan Contoh ', $employee->nama);
@@ -96,6 +104,13 @@ class DemoEmployeeSeederTest extends TestCase
         (new DemoEmployeeSeeder)->run();
 
         $this->assertSame(DemoEmployeeSeeder::DEMO_COUNT, Employee::count());
+
+        foreach (DemoEmployeeSeeder::SDM_LEADERSHIP_SEATS as $idx => $expectedSeat) {
+            $nik = '9900000'.($idx + 1);
+            $holder = Employee::findOrFail($nik);
+            $this->assertSame($expectedSeat['unit'], $holder->unit_kerja);
+            $this->assertSame($expectedSeat['position'], $holder->jabatan);
+        }
         $this->assertSame(0, Employee::where('unit_kerja', $unit->nama)->count());
 
         $poolNames = Position::where(fn ($query) => $query->where('is_overflow', true)->orWhere('is_diperban', true))->pluck('nama');
@@ -122,10 +137,6 @@ class DemoEmployeeSeederTest extends TestCase
             $this->assertSame(
                 KepegawaianPolicy::tanggalPensiun($employee->tanggal_lahir->toDateString()),
                 $employee->tanggal_pensiun->toDateString(),
-            );
-            $this->assertSame(
-                KepegawaianPolicy::tanggalMbt($employee->tanggal_pensiun->toDateString()),
-                $employee->tanggal_mbt->toDateString(),
             );
 
             $masterRm = Position::where('nama', $employee->jabatan)->value('rm_level');
@@ -165,8 +176,7 @@ class DemoEmployeeSeederTest extends TestCase
     {
         (new DemoEmployeeSeeder)->run();
 
-        $this->assertGreaterThanOrEqual(5, Employee::menjelangMbt()->count());
-        $this->assertGreaterThanOrEqual(3, Employee::mbt()->count());
+        $this->assertGreaterThanOrEqual(5, Employee::menjelangPensiun()->count());
 
         foreach (Employee::all() as $employee) {
             $this->assertTrue($employee->tanggal_pensiun->greaterThan(today()), "{$employee->nama} is already past retirement");
@@ -213,12 +223,25 @@ class DemoEmployeeSeederTest extends TestCase
 
         $this->assertSame(DemoEmployeeSeeder::EVALUATED_COUNT, Evaluation::count());
 
-        foreach (array_keys(Evaluation::BOX_LABELS) as $number) {
+        foreach (array_keys(Evaluation::BOX_CATEGORIES) as $category) {
             $this->assertGreaterThanOrEqual(
                 4,
-                Evaluation::where('kategori_9box', Evaluation::boxValue($number))->count(),
-                'Box '.$number.' has too few demo evaluations',
+                Evaluation::where('kategori_9box', $category)->count(),
+                'Category '.$category.' has too few demo evaluations',
             );
+        }
+
+        $matrix = app(TalentMatrixService::class);
+        $romanCounts = [];
+        foreach (Evaluation::all() as $evaluation) {
+            $roman = $matrix->resolveRomanBox($evaluation);
+            if ($roman !== null) {
+                $romanCounts[$roman] = ($romanCounts[$roman] ?? 0) + 1;
+            }
+        }
+
+        foreach (array_keys(TalentMatrixService::NINE_BOX_DEFINITIONS) as $roman) {
+            $this->assertGreaterThanOrEqual(4, $romanCounts[$roman] ?? 0, "Box {$roman} has too few demo evaluations");
         }
     }
 

@@ -29,7 +29,7 @@ class ImportPreviewTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->actingAs($this->admin);
         $this->token = (string) Str::uuid();
     }
@@ -141,7 +141,7 @@ class ImportPreviewTableTest extends TestCase
 
     public function test_only_the_owner_can_load_a_session_and_the_token_cannot_be_tampered_with(): void
     {
-        $other = User::factory()->create(['role' => 'admin']);
+        $other = User::factory()->create(['role' => 'kasubbag_sdm']);
         $foreign = $this->cacheSession(['sample_rows' => [$this->valid(1)], 'errors' => []], (string) Str::uuid(), $other->id);
 
         $this->load($foreign)->assertSet('token', '')->assertDontSee('KARYAWAN 1')->assertSee('Belum ada pratinjau');
@@ -155,7 +155,7 @@ class ImportPreviewTableTest extends TestCase
 
     public function test_the_import_permission_is_required_on_every_request(): void
     {
-        config(['hris.permissions' => ['mutasi.prepare' => ['admin']]]);
+        config(['hris.permissions' => ['mutasi.prepare' => ['kasubbag_sdm']]]);
 
         Livewire::test(ImportPreviewTable::class)->assertForbidden();
     }

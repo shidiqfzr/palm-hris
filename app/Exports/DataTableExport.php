@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BuildsConfidentialWorkbook;
 use App\Models\User;
 use App\Support\DataTable\Column;
 use App\Support\SpreadsheetCell;
@@ -20,6 +21,8 @@ use Maatwebsite\Excel\Events\AfterSheet;
  */
 final class DataTableExport implements FromQuery, WithCustomChunkSize, WithEvents, WithHeadings, WithMapping, WithProperties
 {
+    use BuildsConfidentialWorkbook;
+
     /** @var array<int, Column> */
     private array $columns;
 
@@ -61,24 +64,30 @@ final class DataTableExport implements FromQuery, WithCustomChunkSize, WithEvent
     /** @return array<string, string> */
     public function properties(): array
     {
-        return [
-            'creator' => $this->downloader(),
-            'lastModifiedBy' => 'PTPN IV Regional V HRIS System',
-            'title' => $this->title,
-            'description' => $this->notice(),
-            'category' => 'HR Confidential Document',
-            'company' => 'PT Perkebunan Nusantara IV (Persero) Regional V',
-        ];
+        return $this->confidentialPropertiesArray(
+            title: $this->title,
+            subject: $this->title,
+            user: $this->user,
+            description: $this->notice(),
+        );
     }
 
     /** @return array<class-string, callable> */
     public function registerEvents(): array
     {
         return [
-            AfterSheet::class => function (AfterSheet $event) {
-                $event->sheet->getDelegate()->getHeaderFooter()->setOddFooter(
-                    '&L&8'.str_replace('&', '&&', $this->notice()).'&R&8Hal &P dari &N'
-                );
+            AfterSheet::class => function (AfterSheet $event): void {
+                $sheet = $event->sheet->getDelegate();
+                $lastCol = $sheet->getHighestColumn();
+                $highestRow = max(1, $sheet->getHighestRow());
+
+                $this->stylePrimaryHeaderRow($sheet, "A1:{$lastCol}1", true, self::REPORT_HEADER_BG, 32);
+                $sheet->setAutoFilter("A1:{$lastCol}{$highestRow}");
+
+                $this->autoSizeColumnsWithFilterBuffer($sheet, $this->columnRange('A', $lastCol));
+
+                $sheet->freezePane('A2', 'A2');
+                $this->applyConfidentialFooter($sheet, $this->user, 1);
             },
         ];
     }
@@ -91,11 +100,11 @@ final class DataTableExport implements FromQuery, WithCustomChunkSize, WithEvent
 
     private function downloader(): string
     {
-        return $this->user?->name ?? 'Administrator HRIS';
+        return $this->user?->name ?? 'Pengelola SDM';
     }
 
     private function notice(): string
     {
-        return 'Dokumen rahasia — diunduh oleh '.$this->downloader().' pada '.now()->format('d-m-Y H:i');
+        return 'Dokumen Sangat Rahasia — diunduh oleh '.$this->downloader().' pada '.now()->format('d-m-Y H:i').' (UU PDP No. 27/2022)';
     }
 }

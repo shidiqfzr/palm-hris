@@ -12,22 +12,29 @@ use App\Http\Requests\Admin\ImportEmployeeFileRequest;
 use App\Http\Requests\Admin\ImportTokenRequest;
 use App\Http\Requests\Admin\StoreEmployeeRequest;
 use App\Http\Requests\Admin\UpdateEmployeeRequest;
+use App\Livewire\Admin\Employees\EmployeeTable;
 use App\Models\Employee;
 use App\Models\EmployeeImportLog;
+use App\Models\Evaluation;
 use App\Models\Position;
 use App\Models\Unit;
 use App\Services\EmployeeDeletionService;
+use App\Services\EmployeeEducationService;
 use App\Services\EmployeeExportService;
 use App\Services\EmployeeImportService;
+use App\Services\EvaluationRecapService;
 use App\Services\FormasiSeatGuard;
 use App\Services\Import\EmployeeImportDictionary;
 use App\Services\Import\EmployeeImportWizardConfig;
 use App\Services\Import\ImportAuditRecorder;
 use App\Services\Import\ImportSessionStore;
+use App\Services\ManPowerPlanningService;
 use App\Services\PensiunService;
+use App\Services\TrainingService;
 use App\Support\HrisPermission;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -52,19 +59,37 @@ class EmployeeController extends Controller
             ->orderBy('tanggal_berakhir_sanksi', 'asc')
             ->get();
 
-        // Fixed Global Headcount KPI Metrics (Executive Overview). The Karpim/Karpel counts use the same
-        // equality condition as the table's `level` filter, so a card's count matches the rows it shows.
-        $kpi = [
-            'total' => Employee::aktif()->count(),
-            'units' => Employee::aktif()->whereNotNull('unit_kerja')->where('unit_kerja', '!=', '')->distinct()->count('unit_kerja'),
-            'karpim' => Employee::aktif()->where('level', Employee::LEVEL_KARPIM)->count(),
-            'karpel' => Employee::aktif()->where('level', Employee::LEVEL_KARPEL)->count(),
-            // Special governance metrics
-            'rangkap' => Employee::aktif()->whereHas('concurrentJobs')->count(),
-            'sanksi' => Employee::aktif()->sanctionActive()->count(),
-            'overflow' => Employee::aktif()->overflow()->count(),
-            'expired' => $expiredSanksiEmployees->count(),
-        ];
+        // Fixed Global Headcount KPI Metrics (Executive Overview). Each KPI & governance count uses the same
+        // scopes as EmployeeTable so every chip's count matches the rows it filters.
+        $computeKpi = static function (): array {
+            $kpiRow = Employee::aktif()->selectRaw(
+                "COUNT(*) AS total,
+                COUNT(DISTINCT CASE WHEN unit_kerja IS NOT NULL AND unit_kerja != '' THEN unit_kerja END) AS units,
+                SUM(CASE WHEN level = ? THEN 1 ELSE 0 END) AS karpim,
+                SUM(CASE WHEN level = ? THEN 1 ELSE 0 END) AS karpel",
+                [
+                    Employee::LEVEL_KARPIM,
+                    Employee::LEVEL_KARPEL,
+                ]
+            )->first();
+
+            return [
+                'total' => (int) ($kpiRow->total ?? 0),
+                'units' => (int) ($kpiRow->units ?? 0),
+                'karpim' => (int) ($kpiRow->karpim ?? 0),
+                'karpel' => (int) ($kpiRow->karpel ?? 0),
+                // Special governance & Jabatan Penampungan metrics
+                'rangkap' => Employee::aktif()->whereHas('concurrentJobs')->count(),
+                'sanksi' => Employee::aktif()->diperbantukan()->count(),
+                'overflow' => Employee::aktif()->overflow()->count(),
+                'ckp' => Employee::aktif()->ckp()->count(),
+            ];
+        };
+
+        $kpi = (app()->runningUnitTests()
+            ? $computeKpi()
+            : Cache::remember(EmployeeTable::CACHE_KPI_KEY, 45, $computeKpi))
+            + ['expired' => $expiredSanksiEmployees->count()];
 
         return view('admin.employees.index', compact('kpi', 'expiredSanksiEmployees'));
     }
@@ -178,13 +203,58 @@ class EmployeeController extends Controller
         return redirect()->route('admin.employees.index')->with('success', "Karyawan baru ({$employee->nama}) berhasil ditambahkan dan formasi jabatan telah terisi.");
     }
 
-    public function show($nik)
+    public function show($nik, TrainingService $trainingService, ManPowerPlanningService $planning, EvaluationRecapService $evaluationRecap, EmployeeEducationService $educationService)
     {
         $employee = Employee::where('nik', $nik)->firstOrFail();
 
+        $educations = $educationService->listForEmployee($employee);
+        $educationLevels = Employee::EDUCATION_LEVELS;
         $histories = $employee->jobHistories()->paginate((int) config('hris.pagination.default'));
-        $trainings = $employee->trainings()->paginate((int) config('hris.pagination.default'));
-        $evaluations = $employee->evaluations()->latest()->paginate((int) config('hris.pagination.default'));
+        $rmLevel = $planning->determineRmLevel($employee);
+        $bidang = $planning->determineBidang($employee);
+        $learningSummary = $trainingService->employeeLearningSummary($employee, $rmLevel);
+        $concurrentJobs = $employee->concurrentJobs()->get(['jabatan', 'unit_kerja', 'status_penugasan']);
+
+        $canViewPenilaian = Gate::allows(HrisPermission::PENILAIAN_VIEW);
+        $latestEvaluation = $canViewPenilaian ? $employee->evaluations()->first() : null;
+        $latestTalentEvaluation = $canViewPenilaian
+            ? $employee->evaluations()
+                ->where(fn ($q) => $q->whereNotNull('kategori_9box')->orWhereNotNull('skor_cli_9box'))
+                ->first()
+            : null;
+        $latestTalentEffective = null;
+
+        if ($canViewPenilaian) {
+            $evalsForResolution = collect([$latestEvaluation, $latestTalentEvaluation])
+                ->filter()
+                ->unique('id')
+                ->each(fn (Evaluation $evaluation) => $evaluation->setRelation('employee', $employee))
+                ->values();
+
+            $effectiveMap = $evaluationRecap->resolveEffectiveDisplayForEvaluations($evalsForResolution);
+            $latestEff = $latestEvaluation ? ($effectiveMap[$latestEvaluation->id] ?? null) : null;
+
+            if (
+                $latestEvaluation !== null
+                && (
+                    $latestEvaluation->skor_cli_9box !== null
+                    || $latestEvaluation->kategori_9box !== null
+                    || ($latestEff['cli_score'] ?? null) !== null
+                    || ($latestEff['category'] ?? null) !== null
+                )
+            ) {
+                $latestTalentEvaluation = $latestEvaluation;
+                $latestTalentEffective = $latestEff;
+            } elseif ($latestTalentEvaluation !== null) {
+                $latestTalentEffective = $effectiveMap[$latestTalentEvaluation->id] ?? null;
+            }
+        }
+
+        $latestAssessment = $canViewPenilaian
+            ? $employee->assessments()->orderByDesc('tanggal_pelaksanaan')->orderByDesc('id')->first()
+            : null;
+        $evaluationCount = $canViewPenilaian ? $employee->evaluations()->count() : 0;
+        $assessmentCount = $canViewPenilaian ? $employee->assessments()->count() : 0;
 
         // Dampak pemberhentian yang ditampilkan pada modal sebelum eksekusi (DESIGN.md §7.2).
         // Pemberhentian berlaku seketika, jadi tanggal bawaan tidak pernah melewati hari ini.
@@ -197,7 +267,24 @@ class EmployeeController extends Controller
             'today' => $today,
         ];
 
-        return view('admin.employees.show', compact('employee', 'histories', 'trainings', 'evaluations', 'separationImpact'));
+        return view('admin.employees.show', compact(
+            'employee',
+            'educations',
+            'educationLevels',
+            'histories',
+            'rmLevel',
+            'bidang',
+            'concurrentJobs',
+            'canViewPenilaian',
+            'latestEvaluation',
+            'latestTalentEvaluation',
+            'latestTalentEffective',
+            'latestAssessment',
+            'evaluationCount',
+            'assessmentCount',
+            'learningSummary',
+            'separationImpact',
+        ));
     }
 
     /**
@@ -303,7 +390,7 @@ class EmployeeController extends Controller
      */
     private function authorizeImportToken(string $token): void
     {
-        abort_unless($this->importSessions->isOwnedBy($token, auth()->user()), 403, 'Sesi impor ini dimulai oleh administrator lain.');
+        abort_unless($this->importSessions->isOwnedBy($token, auth()->user()), 403, 'Sesi impor ini dimulai oleh pengelola SDM lain.');
     }
 
     /** @param  array<string, mixed>  $payload */
@@ -344,7 +431,7 @@ class EmployeeController extends Controller
 
                 return response()->json([
                     'success' => false,
-                    'message' => 'Gagal mengalihkan ke mode sinkron. Silakan coba lagi atau hubungi administrator sistem.',
+                    'message' => 'Gagal mengalihkan ke mode sinkron. Silakan coba lagi atau hubungi Bagian SDM.',
                 ], 422);
             }
         }
@@ -385,7 +472,7 @@ class EmployeeController extends Controller
 
         $this->importAudit->downloaded('baris_gagal', $request->token, auth()->user(), $request->ip(), count($failedRows));
 
-        return Excel::download(new FailedEmployeesWorkbook($failedRows, auth()->user()?->name ?? 'Administrator', now()->translatedFormat('d F Y H:i:s')), $filename);
+        return Excel::download(new FailedEmployeesWorkbook($failedRows, auth()->user()?->name ?? 'Pengelola SDM', now()->translatedFormat('d F Y H:i:s'), auth()->user()), $filename);
     }
 
     public function downloadImportReport(ImportTokenRequest $request)
@@ -401,19 +488,21 @@ class EmployeeController extends Controller
 
         $this->importAudit->downloaded('rekap_impor', $request->token, auth()->user(), $request->ip(), count($reportData['rows'] ?? []) + count($reportData['failed_rows'] ?? []));
 
-        return Excel::download(new ImportSummaryExport($reportData), $filename);
+        return Excel::download(new ImportSummaryExport($reportData, auth()->user()), $filename);
     }
 
     public function export(Request $request, EmployeeExportService $exportService)
     {
+        Gate::authorize(HrisPermission::KARYAWAN_EXPORT);
+
         return $exportService->exportExcel($request, auth()->user());
     }
 
-    public function downloadTemplate()
+    public function downloadTemplate(Request $request)
     {
         Gate::authorize(HrisPermission::KARYAWAN_IMPORT);
 
-        return Excel::download(new EmployeeTemplateExport, 'karyawan_import_template.xlsx');
+        return Excel::download(new EmployeeTemplateExport($request->user()), 'karyawan_import_template.xlsx');
     }
 
     // Edit existing employee
@@ -462,7 +551,7 @@ class EmployeeController extends Controller
 
         // Karyawan yang sudah pensiun: data jabatan dan masa pensiun dibekukan sebagai arsip.
         if ($employee->isSeparated()) {
-            $validated = array_diff_key($validated, array_flip(['status_penugasan', 'golongan', 'tanggal_dalam_jabatan', 'tmt_unit_kerja', 'job_grade', 'person_grade', 'tanggal_mbt', 'tanggal_pensiun']));
+            $validated = array_diff_key($validated, array_flip(['status_penugasan', 'golongan', 'tanggal_dalam_jabatan', 'tmt_unit_kerja', 'job_grade', 'person_grade', 'tanggal_pensiun']));
         }
 
         if ($request->hasFile('foto')) {
@@ -522,7 +611,7 @@ class EmployeeController extends Controller
 
         return redirect()->route('admin.employees.show', $employee)->with(
             $done ? 'success' : 'error',
-            $done ? 'Karyawan berhasil diberhentikan dari jabatan dan kursi formasinya dikosongkan.' : 'Karyawan sudah diberhentikan sebelumnya.'
+            $done ? 'Karyawan berhasil diberhentikan dari jabatan dan formasi jabatannya dikosongkan.' : 'Karyawan sudah diberhentikan sebelumnya.'
         );
     }
 

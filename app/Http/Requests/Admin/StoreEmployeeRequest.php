@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Models\Employee;
 use App\Models\Position;
 use App\Services\KepegawaianPolicy;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -16,7 +17,7 @@ class StoreEmployeeRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        return (bool) $this->user()?->can(HrisPermission::KARYAWAN_MANAGE);
     }
 
     /**
@@ -46,11 +47,11 @@ class StoreEmployeeRequest extends FormRequest
             'job_grade' => ['nullable', 'integer', 'between:'.KepegawaianPolicy::GRADE_MIN.','.KepegawaianPolicy::GRADE_MAX],
             'person_grade' => ['nullable', 'integer', 'between:'.KepegawaianPolicy::GRADE_MIN.','.KepegawaianPolicy::GRADE_MAX],
             'jalur_masuk' => ['nullable', 'string', Rule::in(['CKP', 'Talent Scouting', 'RBB', 'Reguler'])],
-            'tanggal_mbt' => ['nullable', 'date'],
             'tanggal_pensiun' => ['nullable', 'date'],
             'agama' => ['nullable', 'string', 'max:50'],
             'pendidikan_terakhir' => ['nullable', 'string', 'max:100'],
             'sekolah' => ['nullable', 'string', 'max:255'],
+            'jurusan' => ['nullable', 'string', 'max:255'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
             'nomor_sk' => ['nullable', 'string', 'max:255'],
         ];
@@ -96,8 +97,8 @@ class StoreEmployeeRequest extends FormRequest
             'nik.unique' => 'NIK ini sudah terdaftar dalam sistem.',
             'nama.required' => 'Nama lengkap karyawan wajib diisi.',
             'jabatan.required' => 'Jabatan formasi wajib diisi.',
-            'level.required' => 'Strata level karyawan wajib dipilih.',
-            'level.in' => 'Level strata harus bernilai Karpim atau Karpel.',
+            'level.required' => 'Strata karyawan wajib dipilih.',
+            'level.in' => 'Strata karyawan harus bernilai Karpim atau Karpel.',
             'rm_level.in' => 'RM Band harus bernilai RM-1 sampai RM-7.',
             'unit_kerja.required' => 'Unit kerja penempatan wajib dipilih.',
             'status_karyawan.required' => 'Status kepegawaian wajib dipilih.',

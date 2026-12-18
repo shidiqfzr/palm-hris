@@ -5,6 +5,8 @@ namespace App\Services\Structure;
 use App\Models\JobHistory;
 use App\Models\Position;
 use App\Models\StructureDecree;
+use App\Models\Unit;
+use App\Services\JobVacancyService;
 use App\Support\NikMasker;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -114,16 +116,21 @@ class StructureAsOfService
                 $placed = $holders[$unit][$jabatan] ?? [];
                 unset($holders[$unit][$jabatan]);
 
+                $actingCount = count(array_filter($placed, fn (array $h): bool => JobVacancyService::isActing($h['status_penugasan'])));
+                $definitiveCount = count($placed) - $actingCount;
+
                 $row = [
                     'unit' => (string) $unit,
                     'wilayah' => $data['wilayah'] ?? null,
                     'is_active' => (bool) ($data['is_active'] ?? true),
+                    'operational_status' => $data['operational_status'] ?? Unit::OPERATIONAL_ACTIVE,
                     'jabatan' => (string) $jabatan,
                     'rm_level' => $seat['rm_level'] ?? null,
                     'level' => $seat['level'] ?? null,
                     'bidang' => $seat['bidang'] ?? null,
                     'kuota' => (int) ($seat['kuota'] ?? 0),
-                    'holder_count' => count($placed),
+                    'holder_count' => $definitiveCount,
+                    'acting_count' => $actingCount,
                     'holders' => $placed,
                 ];
                 $rows[] = $row;
@@ -134,11 +141,13 @@ class StructureAsOfService
                 'unit' => (string) $unit,
                 'wilayah' => $data['wilayah'] ?? null,
                 'is_active' => (bool) ($data['is_active'] ?? true),
+                'operational_status' => $data['operational_status'] ?? Unit::OPERATIONAL_ACTIVE,
                 'seats' => $units[$unit]['seats'] ?? [],
             ];
             $units[$unit]['seat_count'] = count($units[$unit]['seats']);
             $units[$unit]['kuota'] = array_sum(array_column($units[$unit]['seats'], 'kuota'));
             $units[$unit]['filled'] = array_sum(array_column($units[$unit]['seats'], 'holder_count'));
+            $units[$unit]['acting'] = array_sum(array_column($units[$unit]['seats'], 'acting_count'));
         }
 
         $units = array_values($units);
@@ -261,6 +270,9 @@ class StructureAsOfService
             ->whereDate('job_histories.tmt_awal', '<=', $day)
             ->where(function ($query) use ($day): void {
                 $query->whereNull('job_histories.tmt_akhir')->orWhereDate('job_histories.tmt_akhir', '>=', $day);
+            })
+            ->where(function ($query) use ($day): void {
+                $query->whereNull('employees.tanggal_berhenti')->orWhereDate('employees.tanggal_berhenti', '>', $day);
             })
             ->orderBy('employees.nama')
             ->get(['job_histories.unit_kerja', 'job_histories.jabatan', 'job_histories.status_penugasan', 'job_histories.employee_nik', DB::raw('employees.nama as nama')]);

@@ -112,51 +112,19 @@ class PositionUnitSeeder extends Seeder
 
         $this->command->info("Berhasil! {$insertedCount} formasi Karpim dipetakan ke dalam ".count($values).' kombinasi unik Jabatan-Unit Kerja murni.');
 
-        // Explicitly seed Generic Pool Positions (Advisor & Diperbantukan) since they are missing from master JSON
-        $this->command->info('Memastikan jabatan Pool (Advisor & Diperbantukan) tersedia...');
-        $rms = ['RM-1', 'RM-2', 'RM-3'];
-        foreach ($rms as $rm) {
+        // Explicitly seed standardized Pool Positions (Overflow/Advisor, Diperbantukan & CKP) since they are outside master JSON
+        $this->command->info('Memastikan jabatan Penampungan (Advisor, Diperbantukan & CKP) tersedia...');
+        foreach (Position::STANDARD_POOL_POSITIONS as $spec) {
             Position::firstOrCreate(
-                ['nama' => "Advisor {$rm}"],
+                ['nama' => $spec['nama']],
                 [
                     'bidang' => 'UMU',
-                    'level' => 'Karpim',
-                    'rm_level' => $rm,
+                    'level' => $spec['level'] ?? 'Karpim',
+                    'rm_level' => $spec['rm_level'],
                     'is_active' => true,
-                    'is_overflow' => true,
-                    'is_diperban' => false,
-                ]
-            );
-            Position::firstOrCreate(
-                ['nama' => "Karyawan Diperbantukan {$rm}"],
-                [
-                    'bidang' => 'UMU',
-                    'level' => 'Karpim',
-                    'rm_level' => $rm,
-                    'is_active' => true,
-                    'is_overflow' => true,
-                    'is_diperban' => true,
-                ]
-            );
-        }
-
-        // Jabatan Diperbantukan Spesifik Kantor (RM-1 s/d RM-3)
-        $officeDiperban = [
-            ['nama' => 'Kepala Bagian Diperbantukan', 'rm_level' => 'RM-1'],
-            ['nama' => 'Kepala Sub Bagian Diperbantukan', 'rm_level' => 'RM-2'],
-            ['nama' => 'Staf Pimpinan Diperbantukan', 'rm_level' => 'RM-3'],
-        ];
-
-        foreach ($officeDiperban as $pos) {
-            Position::firstOrCreate(
-                ['nama' => $pos['nama']],
-                [
-                    'bidang' => 'UMU',
-                    'level' => 'Karpim',
-                    'rm_level' => $pos['rm_level'],
-                    'is_active' => true,
-                    'is_overflow' => true,
-                    'is_diperban' => true,
+                    'is_overflow' => $spec['is_overflow'],
+                    'is_diperban' => $spec['is_diperban'],
+                    'is_ckp' => $spec['is_ckp'] ?? false,
                 ]
             );
         }

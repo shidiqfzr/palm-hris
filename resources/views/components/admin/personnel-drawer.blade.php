@@ -12,7 +12,7 @@
     Nama karyawan menjadi tautan ke profil (tab baru) bila NIK ada dan karyawan masih terdaftar.
 
     employees: daftar array dengan kunci nama, nik (hanya untuk tautan profil), status_karyawan, jabatan, unit_kerja,
-    golongan, tanggal_mbt, tanggal_pensiun, tanggal_penempatan, terdaftar. Kunci yang tidak ada tidak dirender.
+    golongan, tanggal_pensiun, tanggal_penempatan, terdaftar. Kunci yang tidak ada tidak dirender.
     show-nik=false (bawaan) menyembunyikan NIK sebagai teks (UU PDP, SECURITY.md); tautan profil tetap memakai NIK.
     Pencarian di panel berjalan lokal (Alpine) atas data yang sudah dimuat, tanpa request.
 --}}
@@ -23,6 +23,7 @@
     'employees' => [],
     'count' => null,
     'showNik' => false,
+    'maskNik' => false,
     'showPlacement' => false,
     'hideList' => false,
     'emptyText' => 'Tidak ada personil pada sel ini',
@@ -31,7 +32,11 @@
 ])
 
 @php
-    $searchPlaceholder ??= $showNik ? 'Cari nama, NIK, atau jabatan di panel...' : 'Cari nama atau golongan di panel...';
+    $searchPlaceholder ??= match (true) {
+        $showNik && ! $maskNik => 'Cari nama, NIK, atau jabatan di panel...',
+        $maskNik => 'Cari nama, jabatan, atau unit di panel...',
+        default => 'Cari nama atau golongan di panel...',
+    };
 @endphp
 
 <div class="fixed inset-0 z-50 overflow-hidden" aria-labelledby="{{ $titleId }}" role="dialog" aria-modal="true"
@@ -40,7 +45,15 @@
     <div class="fixed inset-0 bg-surface-950/30 transition-opacity duration-300" wire:click="{{ $closeAction }}"></div>
 
     <div class="fixed inset-y-0 right-0 max-w-full flex pl-6 sm:pl-10">
-        <div class="w-screen max-w-md sm:max-w-lg bg-white shadow-2xl border-l border-surface-200 flex flex-col" x-data="{ search: '' }">
+        <div class="w-screen max-w-md sm:max-w-lg bg-white shadow-2xl border-l border-surface-200 flex flex-col" x-data="{
+            search: '',
+            matches(text) {
+                const tokens = this.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+                if (tokens.length === 0) return true;
+                const haystack = String(text || '').toLowerCase();
+                return tokens.every(tok => haystack.includes(tok));
+            }
+        }">
             <!-- Header & kontrol -->
             <div class="px-5 py-4 bg-surface-50 border-b border-surface-200 space-y-3">
                 <div class="flex items-start justify-between gap-3">
@@ -96,7 +109,7 @@
                 @else
                     <div class="space-y-2">
                         @foreach ($employees as $emp)
-                            <div x-show="search === '' || $el.innerText.toLowerCase().includes(search.toLowerCase())"
+                            <div x-show="matches($el.innerText)"
                                 class="bg-white rounded-xl border border-surface-200 px-3.5 py-3 shadow-2xs hover:shadow-xs transition duration-150"
                                 wire:key="personnel-{{ $emp['id'] ?? $emp['nik'] ?? $loop->index }}">
                                 <div class="flex items-start justify-between gap-4">
@@ -105,18 +118,23 @@
                                             {{ strtoupper(substr($emp['nama'], 0, 2)) }}
                                         </div>
                                         <div class="min-w-0 space-y-0.5">
-                                            <h4 class="text-xs font-bold text-surface-900 truncate">
-                                                @if (! empty($emp['nik']) && ($emp['terdaftar'] ?? true))
-                                                    <a href="{{ route('admin.employees.show', $emp['nik']) }}" target="_blank" rel="noopener noreferrer"
-                                                        class="rounded text-primary-800 hover:text-primary-700 hover:underline underline-offset-2 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500/40"
-                                                        title="Buka profil lengkap (tab baru)" aria-label="Buka profil {{ $emp['nama'] }} (tab baru)">{{ $emp['nama'] }}</a>
-                                                @else
-                                                    {{ $emp['nama'] }}
+                                            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                <h4 class="text-xs font-bold text-surface-900 truncate">
+                                                    @if (! empty($emp['nik']) && ($emp['terdaftar'] ?? true))
+                                                        <a href="{{ route('admin.employees.show', $emp['nik']) }}" target="_blank" rel="noopener noreferrer"
+                                                            class="rounded text-primary-800 hover:text-primary-700 hover:underline underline-offset-2 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                                                            title="Buka profil lengkap (tab baru)" aria-label="Buka profil {{ $emp['nama'] }} (tab baru)">{{ $emp['nama'] }}</a>
+                                                    @else
+                                                        {{ $emp['nama'] }}
+                                                    @endif
+                                                </h4>
+                                                @if (! empty($emp['status_penugasan']))
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-warning-50 text-warning-800 border border-warning-200">{{ $emp['status_penugasan'] }}</span>
                                                 @endif
-                                            </h4>
+                                            </div>
                                             <p class="text-[11px] font-mono text-surface-500 truncate">
                                                 @if ($showNik)
-                                                    NIK: {{ $emp['nik'] }}<span class="text-surface-300" aria-hidden="true"> • </span>
+                                                    NIK: {{ $maskNik ? \App\Support\NikMasker::mask((string) $emp['nik']) : $emp['nik'] }}<span class="text-surface-300" aria-hidden="true"> • </span>
                                                 @endif
                                                 <span class="font-medium text-primary-700">{{ $emp['status_karyawan'] ?? '—' }}</span>
                                             </p>
@@ -131,7 +149,7 @@
 
                                 @php
                                     $hasRole = isset($emp['jabatan']) || isset($emp['unit_kerja']);
-                                    $hasDates = isset($emp['tanggal_mbt']) || isset($emp['tanggal_pensiun']);
+                                    $hasDates = isset($emp['tanggal_pensiun']);
                                 @endphp
                                 @if ($hasRole || $hasDates || ($showPlacement && isset($emp['tanggal_penempatan'])))
                                     <div class="mt-2.5 pt-2.5 border-t border-surface-100 text-[11px] space-y-1">
@@ -141,9 +159,6 @@
                                                     <i class="fas fa-briefcase text-surface-400 text-[10px] w-3 shrink-0" aria-hidden="true"></i>
                                                     <span class="truncate">{{ $emp['jabatan'] ?? '—' }}</span>
                                                 </p>
-                                                @isset($emp['tanggal_mbt'])
-                                                    <p class="shrink-0 text-surface-500">MBT <span class="font-semibold text-surface-800 tabular-nums">{{ $emp['tanggal_mbt'] }}</span></p>
-                                                @endisset
                                             </div>
                                             <div class="flex items-center justify-between gap-4">
                                                 <p class="flex items-center gap-1.5 min-w-0 text-surface-500">
@@ -155,13 +170,10 @@
                                                 @endisset
                                             </div>
                                         @elseif ($hasDates)
-                                            {{-- Tanpa jabatan/unit (mis. Master Formasi): tanggal berbagi satu baris. --}}
+                                            {{-- Tanpa jabatan/unit (mis. Master Formasi): tanggal pensiun tampil pada satu baris. --}}
                                             <div class="flex items-center justify-between gap-4 text-surface-500">
-                                                @isset($emp['tanggal_mbt'])
-                                                    <p><i class="fas fa-calendar-day text-warning-700 text-[10px] w-3" aria-hidden="true"></i> MBT <span class="font-semibold text-surface-800 tabular-nums">{{ $emp['tanggal_mbt'] }}</span></p>
-                                                @endisset
                                                 @isset($emp['tanggal_pensiun'])
-                                                    <p>Pensiun <span class="font-semibold text-surface-800 tabular-nums">{{ $emp['tanggal_pensiun'] }}</span></p>
+                                                    <p><i class="fas fa-calendar-day text-warning-700 text-[10px] w-3" aria-hidden="true"></i> Pensiun <span class="font-semibold text-surface-800 tabular-nums">{{ $emp['tanggal_pensiun'] }}</span></p>
                                                 @endisset
                                             </div>
                                         @endif

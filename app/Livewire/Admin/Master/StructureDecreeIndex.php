@@ -6,6 +6,7 @@ use App\Livewire\Concerns\WithDataTable;
 use App\Models\StructureDecree;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\Filter;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -41,10 +42,10 @@ class StructureDecreeIndex extends Component
     #[Url(except: '')]
     public string $status = '';
 
-    /** Rute middleware tidak diterapkan ulang pada permintaan update Livewire, jadi tolak non-admin di setiap permintaan. */
+    /** Rute middleware tidak diterapkan ulang pada permintaan update Livewire, jadi periksa izin SK di setiap permintaan. */
     public function boot(): void
     {
-        abort_unless(Gate::allows('struktur.prepare'), 403, 'Unauthorized.');
+        abort_unless(Gate::any([HrisPermission::STRUKTUR_PREPARE, HrisPermission::STRUKTUR_APPROVE]), 403, 'Unauthorized.');
     }
 
     /**

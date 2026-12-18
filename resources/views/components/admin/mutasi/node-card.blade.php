@@ -131,43 +131,39 @@
             <!-- Jenis Mutasi & Status Jabatan -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                    <label for="node-jenis-{{ $index }}" class="block text-xs font-semibold text-surface-700 mb-1.5">
                         Jenis Mutasi <span class="text-danger font-bold">*</span>
                     </label>
-                    <div class="relative">
-                        <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                            <i class="fas fa-arrows-split-up-and-left text-xs" aria-hidden="true"></i>
-                        </div>
-                        <select wire:model.live="nodes.{{ $index }}.jenis_mutasi"
-                            class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-300 bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition appearance-none cursor-pointer">
-                            @foreach (\App\Models\JobHistory::MUTASI_TYPES as $type)
-                                <option value="{{ $type }}">{{ \App\Models\JobHistory::labelFor($type) }}</option>
-                            @endforeach
-                        </select>
-                        <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                            <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                        </div>
-                    </div>
+                    <x-admin.listbox
+                        :id="'node-jenis-'.$index"
+                        label="Jenis Mutasi"
+                        :model="'nodes.'.$index.'.jenis_mutasi'"
+                        :value="$node['jenis_mutasi'] ?? 'MUTASI_UNIT'"
+                        :options="collect(\App\Models\JobHistory::MUTASI_TYPES)->mapWithKeys(fn ($type) => [$type => \App\Models\JobHistory::labelFor($type)])->all()"
+                        variant="mutasi"
+                        icon="fas fa-arrows-split-up-and-left"
+                        required
+                    />
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                    <label for="node-status-{{ $index }}" class="block text-xs font-semibold text-surface-700 mb-1.5">
                         Status Penugasan <span class="text-danger font-bold">*</span>
                     </label>
-                    <div class="relative">
-                        <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                            <i class="fas fa-user-check text-xs" aria-hidden="true"></i>
-                        </div>
-                        <select wire:model.live="nodes.{{ $index }}.status_jabatan"
-                            class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-300 bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition appearance-none cursor-pointer">
-                            <option value="Definitif">Definitif (Pejabat Tetap)</option>
-                            <option value="Pj">Pj (Pejabat Sementara)</option>
-                            <option value="Plt">Plt (Pelaksana Tugas)</option>
-                        </select>
-                        <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                            <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                        </div>
-                    </div>
+                    <x-admin.listbox
+                        :id="'node-status-'.$index"
+                        label="Status Penugasan"
+                        :model="'nodes.'.$index.'.status_jabatan'"
+                        :value="$node['status_jabatan'] ?? 'Definitif'"
+                        :options="[
+                            'Definitif' => 'Definitif (Pejabat Tetap)',
+                            'Pj' => 'Pj (Pejabat Sementara)',
+                            'Plt' => 'Plt (Pelaksana Tugas)',
+                        ]"
+                        variant="mutasi"
+                        icon="fas fa-user-check"
+                        required
+                    />
                 </div>
             </div>
 
@@ -179,27 +175,21 @@
                         Target Unit Kerja <span class="text-danger font-bold">*</span>
                     </label>
                     @if (empty($node['employee_nik']))
-                        <div class="relative">
-                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-building text-xs" aria-hidden="true"></i>
-                            </div>
-                            <select disabled class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-200 bg-surface-100 text-surface-500 cursor-not-allowed text-xs sm:text-sm font-medium appearance-none">
-                                <option value="">-- Pilih Karyawan Terlebih Dahulu --</option>
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                            </div>
-                        </div>
+                        <x-admin.listbox
+                            :id="'node-unit-placeholder-'.$index"
+                            label="Target Unit Kerja"
+                            placeholder="-- Pilih Karyawan Terlebih Dahulu --"
+                            :disabled="true"
+                            variant="mutasi"
+                            icon="fas fa-building"
+                        />
                         <p class="text-[11px] text-surface-500 mt-1">Pilih karyawan pada slot ini terlebih dahulu.</p>
                     @elseif ($node['jenis_mutasi'] === 'ROTASI')
-                        <div class="p-2.5 bg-surface-50 border border-surface-300 rounded-xl flex items-center justify-between text-xs sm:text-sm">
+                        <div class="p-2.5 bg-surface-50 border border-surface-300 rounded-xl flex items-center text-xs sm:text-sm">
                             <div class="flex items-center gap-2">
                                 <i class="fas fa-lock text-surface-400 text-xs" aria-hidden="true"></i>
                                 <span class="font-bold text-surface-800">{{ $node['target_unit_kerja'] ?: $node['current_unit'] }}</span>
                             </div>
-                            <span class="text-[10px] font-bold text-primary-700 bg-primary-50 border border-primary-200 px-2 py-0.5 rounded-md">
-                                Rotasi Internal Unit
-                            </span>
                         </div>
                         <p class="text-[11px] text-surface-500 mt-1">Unit kerja terkunci otomatis untuk rotasi internal dalam kebun/unit yang sama.</p>
                     @else
@@ -220,45 +210,42 @@
 
                 <!-- Target Formasi Jabatan (Cascading Dependent) -->
                 <div>
-                    <label class="block text-xs font-semibold text-surface-700 mb-1.5">
+                    <label for="node-jabatan-{{ $index }}" class="block text-xs font-semibold text-surface-700 mb-1.5">
                         Target Formasi Jabatan <span class="text-danger font-bold">*</span>
                     </label>
                     @if (empty($node['target_unit_kerja']))
-                        <div class="relative">
-                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-briefcase text-xs" aria-hidden="true"></i>
-                            </div>
-                            <select disabled class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-200 bg-surface-100 text-surface-500 cursor-not-allowed text-xs sm:text-sm font-medium appearance-none">
-                                <option value="">-- Pilih Unit Kerja Terlebih Dahulu --</option>
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                            </div>
-                        </div>
+                        <x-admin.listbox
+                            :id="'node-jabatan-'.$index"
+                            label="Target Formasi Jabatan"
+                            placeholder="-- Pilih Unit Kerja Terlebih Dahulu --"
+                            :disabled="true"
+                            variant="mutasi"
+                            icon="fas fa-briefcase"
+                        />
                         <p class="text-[11px] text-surface-500 mt-1">Pilih Unit Kerja Target terlebih dahulu untuk melihat formasi yang tersedia.</p>
                     @else
-                        <div class="relative">
-                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-primary-600">
-                                <i class="fas fa-briefcase text-xs" aria-hidden="true"></i>
-                            </div>
-                            <select wire:model.live="nodes.{{ $index }}.target_jabatan"
-                                class="w-full pl-9.5 pr-8 py-2.5 rounded-xl border border-surface-300 bg-white text-surface-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition appearance-none cursor-pointer">
-                                <option value="">-- Pilih Formasi Jabatan Target --</option>
-                                @forelse ($filteredJobs as $pos)
-                                    <option value="{{ $pos }}">{{ $pos }}</option>
-                                @empty
-                                    <option value="" disabled>-- Tidak Ada Formasi Eselon Sesuai di Unit Ini --</option>
-                                @endforelse
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                            </div>
-                        </div>
+                        @php
+                            $nodeJabatanOptions = empty($filteredJobs)
+                                ? [['value' => '', 'label' => '-- Tidak Ada Formasi RM Band Sesuai di Unit Ini --', 'disabled' => true]]
+                                : collect($filteredJobs)->mapWithKeys(fn ($pos) => [$pos => $pos])->all();
+                        @endphp
+                        <x-admin.listbox
+                            :id="'node-jabatan-'.$index"
+                            label="Target Formasi Jabatan"
+                            :model="'nodes.'.$index.'.target_jabatan'"
+                            :value="$node['target_jabatan'] ?? ''"
+                            placeholder="-- Pilih Formasi Jabatan Target --"
+                            :options="$nodeJabatanOptions"
+                            variant="mutasi"
+                            icon="fas fa-briefcase"
+                            icon-class="text-primary-600"
+                            required
+                        />
                         @if (empty($filteredJobs) && !empty($node['target_unit_kerja']))
-                            <div class="mt-1.5 p-2.5 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-[11px] flex items-start gap-2">
-                                <i class="fas fa-circle-exclamation text-warning-700 text-xs shrink-0 mt-0.5" aria-hidden="true"></i>
+                            <div class="mt-1.5 p-2.5 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-[11px] flex items-baseline gap-2">
+                                <i class="fas fa-circle-exclamation text-warning-700 text-xs shrink-0" aria-hidden="true"></i>
                                 <span>
-                                    Tidak ditemukan formasi yang memenuhi kualifikasi tingkat eselon (<strong>{{ $node['current_rm'] ?? 'RM' }}</strong>) untuk jenis <strong>{{ \App\Models\JobHistory::labelFor($node['jenis_mutasi'] ?? 'MUTASI_UNIT') }}</strong> di unit <strong>{{ $node['target_unit_kerja'] }}</strong>. Silakan ubah jenis mutasi atau pilih unit kerja lain.
+                                    Tidak ditemukan formasi yang memenuhi kualifikasi RM Band (<strong>{{ $node['current_rm'] ?? 'RM' }}</strong>) untuk jenis <strong>{{ \App\Models\JobHistory::labelFor($node['jenis_mutasi'] ?? 'MUTASI_UNIT') }}</strong> di unit <strong>{{ $node['target_unit_kerja'] }}</strong>. Silakan ubah jenis mutasi atau pilih unit kerja lain.
                                 </span>
                             </div>
                         @endif
@@ -300,59 +287,52 @@
                 </div>
             @endif
 
-            <!-- Live Occupant Inspection Banner -->
+            <!-- Live Occupant Inspection Banner (Shared Callout, DESIGN.md §6.1) -->
             @if (!empty($node['target_jabatan']) && !empty($node['target_unit_kerja']))
-                <div class="p-4 rounded-xl text-xs {{ $node['link_type'] === 'chain' ? 'bg-primary-50 border border-primary-200 text-primary-950' : ($node['link_type'] === 'vacant' ? 'bg-info-50 border border-info-200 text-info-800' : 'bg-warning-50 border border-warning-200 text-warning-800') }}">
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div class="flex items-start gap-2.5">
-                            @if ($node['link_type'] === 'chain')
-                                <i class="fas fa-check-circle text-primary-600 text-sm h-4 w-4 inline-flex items-center justify-center shrink-0" aria-hidden="true"></i>
-                                <div>
-                                    <span class="font-bold text-primary-900 block text-xs">Formasi Terhubung dalam Rantai:</span>
-                                    <p class="text-[11px] text-primary-800 leading-relaxed mt-0.5">
-                                        Posisi ini saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> yang juga telah masuk ke dalam antrean rantai mutasi ini.
-                                    </p>
-                                </div>
-                            @elseif ($node['link_type'] === 'vacant')
-                                <i class="fas fa-door-open text-info text-sm h-4 w-4 inline-flex items-center justify-center shrink-0" aria-hidden="true"></i>
-                                <div>
-                                    <span class="font-bold text-info-800 block text-xs">Pengisian Formasi Lowong (Vacant):</span>
-                                    <p class="text-[11px] text-info-800 leading-relaxed mt-0.5">
-                                        Posisi ini sedang kosong definitif. Mutasi ini akan menutup formasi lowong secara otomatis.
-                                    </p>
-                                </div>
-                            @elseif ($node['link_type'] === 'pool')
-                                <i class="fas fa-layer-group text-earth-600 text-sm h-4 w-4 inline-flex items-center justify-center shrink-0" aria-hidden="true"></i>
-                                <div>
-                                    <span class="font-bold text-earth-900 block text-xs">Formasi Penampungan Fungsional:</span>
-                                    <p class="text-[11px] text-earth-800 leading-relaxed mt-0.5">
-                                        Posisi penampungan tanpa batas plafon tunggal.
-                                    </p>
-                                </div>
-                            @else
-                                <i class="fas fa-triangle-exclamation text-warning-700 text-sm h-4 w-4 inline-flex items-center justify-center shrink-0" aria-hidden="true"></i>
-                                <div>
-                                    <span class="font-bold text-warning-800 block text-xs">Target Masih Terisi (Occupied):</span>
-                                    <p class="text-[11px] text-warning-800 leading-relaxed mt-0.5">
-                                        Saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> (NIK: {{ $node['occupant_nik'] }}).
-                                    </p>
-                                </div>
-                            @endif
-                        </div>
-
-                        <!-- Quick Connect Button if occupied by outsider -->
-                        @if ($node['link_type'] === 'conflict' && !empty($node['occupant_nik']))
-                            <button type="button" wire:click="connectOccupantToChain({{ $index }})"
-                                wire:loading.attr="disabled"
-                                wire:target="connectOccupantToChain({{ $index }})"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-warning-700 hover:bg-warning-700 text-white text-xs font-bold transition shadow-xs cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-not-allowed">
-                                <i wire:loading.remove wire:target="connectOccupantToChain({{ $index }})" class="fas fa-link text-[10px]" aria-hidden="true"></i>
-                                <i wire:loading wire:target="connectOccupantToChain({{ $index }})" class="fas fa-spinner fa-spin text-[10px]" aria-hidden="true"></i>
-                                <span>Sambungkan {{ explode(' ', $node['occupant_nama'])[0] }} ke Rantai</span>
-                            </button>
+                @if ($node['link_type'] === 'chain')
+                    <x-admin.callout tone="primary" icon="fa-check-circle" title="Formasi Terhubung dalam Rantai">
+                        Posisi ini saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> yang juga telah masuk ke dalam antrean rantai mutasi ini.
+                    </x-admin.callout>
+                @elseif ($node['link_type'] === 'vacant')
+                    @if (!empty($node['acting_holders']))
+                        @php
+                            $actingSummary = collect($node['acting_holders'])
+                                ->map(fn ($h) => "{$h['status']} {$h['nama']} (NIK: {$h['nik']})")
+                                ->implode(', ');
+                        @endphp
+                        <x-admin.callout tone="info" icon="fa-user-clock" title="Pengisian Formasi Definitif (Menutup Penugasan Sementara)">
+                            Formasi ini saat ini dijabat sementara oleh <strong class="font-bold">{{ $actingSummary }}</strong>. Penugasan sementara akan otomatis berakhir pada H-1 saat SK Definitif ini berlaku.
+                        </x-admin.callout>
+                    @else
+                        <x-admin.callout tone="info" icon="fa-door-open" title="Pengisian Formasi Lowong (Vacant)">
+                            Posisi ini sedang kosong definitif. Mutasi ini akan menutup formasi lowong secara otomatis.
+                        </x-admin.callout>
+                    @endif
+                @elseif ($node['link_type'] === 'pool')
+                    <x-admin.callout tone="neutral" icon="fa-layer-group" title="Formasi Penampungan Fungsional">
+                        Posisi penampungan tanpa batas plafon tunggal.
+                    </x-admin.callout>
+                @elseif (!empty($node['occupant_nik']))
+                    <x-admin.callout tone="warning" icon="fa-triangle-exclamation" title="Target Masih Terisi (Occupied)" role="alert">
+                        Saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> (NIK: {{ $node['occupant_nik'] }}).
+                        @if ($node['link_type'] === 'conflict')
+                            <x-slot:action>
+                                <x-admin.button
+                                    variant="soft-warning"
+                                    size="sm"
+                                    icon="fas fa-link"
+                                    wire:click="connectOccupantToChain({{ $index }})"
+                                    target="connectOccupantToChain({{ $index }})">
+                                    Sambungkan {{ explode(' ', $node['occupant_nama'])[0] }} ke Rantai
+                                </x-admin.button>
+                            </x-slot:action>
                         @endif
-                    </div>
-                </div>
+                    </x-admin.callout>
+                @else
+                    <x-admin.callout tone="warning" icon="fa-triangle-exclamation" title="Formasi Belum Tersedia" role="alert">
+                        {{ $node['conflict_reason'] ?? 'Formasi target belum tersedia untuk penempatan ini.' }}
+                    </x-admin.callout>
+                @endif
             @endif
 
             <!-- Compliance & Dispensasi Guard (Unified Enterprise Component) -->

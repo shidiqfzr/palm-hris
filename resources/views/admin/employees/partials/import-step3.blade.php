@@ -52,7 +52,7 @@
                     <i class="fas fa-user-shield text-primary-600 text-base shrink-0" aria-hidden="true"></i>
                     <div class="min-w-0">
                         <span class="text-[10px] font-bold uppercase tracking-wider text-surface-500 block">Otorisator Sistem</span>
-                        <span class="font-bold text-surface-800 text-xs block">{{ auth()->user()->name ?? 'Administrator SDM' }}</span>
+                        <span class="font-bold text-surface-800 text-xs block">{{ auth()->user()->name ?? 'Pengelola SDM' }}</span>
                     </div>
                 </div>
             </div>
@@ -130,7 +130,7 @@
                     <div>
                         <p class="font-bold">Pengajuan terkirim. Data karyawan belum diubah.</p>
                         <p class="text-[11px] mt-0.5 leading-relaxed">
-                            Admin lain perlu meninjau dan menyetujui sebelum data disimpan (persetujuan empat mata).
+                            Kepala Bagian SDM lain perlu meninjau dan menyetujui sebelum data disimpan (persetujuan empat mata).
                             Pantau statusnya pada <a :href="batchUrl" class="font-bold underline">Riwayat &amp; Persetujuan Impor</a>.
                         </p>
                     </div>

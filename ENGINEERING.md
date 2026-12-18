@@ -64,7 +64,7 @@ Pengembangan modul atau penambahan fitur di repositori ini mengikuti alur **Agil
   ```
 
 ### Tahap 5: Verifikasi Keamanan & Audit Trail
-- Pastikan otorisasi akses (middleware `auth`, `role:admin` atau Policy) sudah aktif.
+- Pastikan otorisasi akses (middleware `auth`, `role:kabag_sdm,kasubbag_sdm` atau Policy) sudah aktif.
 - Pastikan input disanitasi dari potensi XSS/SQL Injection.
 - Cek apakah aksi manipulasi data telah dicatat dalam log audit riwayat.
 
@@ -240,7 +240,7 @@ Mesin pengembangan memerlukan data karyawan agar layar formasi, mutasi, pensiun,
 - **Sintetis dan mudah dikenali**: sekitar 60 karyawan bernama "Karyawan Contoh NN", NIK 8 digit berawalan `99`, ditempatkan pada kursi nyata Master Formasi (satu pemangku per kursi, tidak pernah melebihi kuota; jabatan pool tidak diisi), termasuk beberapa pemangku berstatus Pejabat Sementara (Pjs), beberapa karyawan menjelang atau sedang menjalani MBT, dan 40 penilaian yang mengisi kesembilan kuadran 9-box.
 - **Tiga penjaga** (gagal sebelum menulis apa pun): menolak lingkungan produksi, menolak bila tabel karyawan sudah berisi data, dan menolak bila master unit atau formasi belum ada.
 - **Lewat kode domain, bukan salinan rumus**: karyawan dibuat dengan Eloquent (event model aktif) sehingga `EmployeeObserver` mengisi RM Band, tanggal pensiun, dan MBT serta menulis riwayat penempatan awal pada `job_histories`; penilaian ditulis lewat `EvaluationService`. Seluruh proses satu transaksi dan komposisinya sama pada setiap kali jalan (tanggal dihitung relatif terhadap hari menjalankan).
-- Akun `admin` dan `admin2` (hanya lokal) memungkinkan persetujuan empat mata diuji tanpa data produksi.
+- Akun demo berbasis NIK `99000001` (`kabag_sdm`), `99000002`–`99000004` (`kasubbag_sdm`), dan `99000005` (`user`) hanya untuk lokal dan sejajar dengan penempatan kursi pimpinan Bagian Sumber Daya Manusia di `DemoEmployeeSeeder`, sehingga persetujuan empat mata dapat diuji tanpa data produksi.
 
 ### 3.9 Uji Coba Rekonstruksi Riwayat dari Bezetting
 Rekonstruksi riwayat karir (DOMAIN.md §5.5) memakai berkas Bezetting asli yang berisi data pribadi, sehingga dijalankan bertahap dan tidak pernah oleh pengembang langsung di server produksi:

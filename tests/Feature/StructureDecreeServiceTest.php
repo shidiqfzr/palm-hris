@@ -32,6 +32,8 @@ class StructureDecreeServiceTest extends TestCase
 
     private User $admin;
 
+    private User $checker;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -40,7 +42,8 @@ class StructureDecreeServiceTest extends TestCase
         // Jam tetap: tanggal berlaku "masa lalu" dan "masa depan" pada pengujian tidak bergantung pada hari menjalankan.
         $this->travelTo('2026-11-17 08:00:00');
         $this->service = app(StructureDecreeService::class);
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $this->checker = User::factory()->create(['role' => 'kabag_sdm']);
         $this->baseStructure();
     }
 
@@ -248,21 +251,30 @@ class StructureDecreeServiceTest extends TestCase
     public function test_approval_required_blocks_the_submitter_from_approving(): void
     {
         config(['hris.structure.require_approval' => true]);
-        $decree = $this->submittedDecree();
-        $checker = User::factory()->create(['role' => 'admin']);
+        config(['hris.permissions' => [
+            'struktur.prepare' => ['kasubbag_sdm', 'dual_role'],
+            'struktur.approve' => ['kabag_sdm', 'dual_role'],
+        ] + config('hris.permissions')]);
+        $dual = User::factory()->create(['role' => 'dual_role']);
+        $decree = $this->submittedDecree($dual);
 
-        $this->assertDecreeError(fn () => $this->service->approve($decree, $this->admin), 'empat mata');
+        $this->assertDecreeError(fn () => $this->service->approve($decree, $dual), 'empat mata');
 
-        $approved = $this->service->approve($decree->fresh(), $checker);
+        $approved = $this->service->approve($decree->fresh(), $this->checker);
         $this->assertSame(StructureDecree::STATUS_APPROVED, $approved->status);
-        $this->assertSame($checker->id, $approved->decided_by);
+        $this->assertSame($this->checker->id, $approved->decided_by);
     }
 
     public function test_approval_not_required_lets_the_submitter_approve(): void
     {
         config(['hris.structure.require_approval' => false]);
+        config(['hris.permissions' => [
+            'struktur.prepare' => ['kasubbag_sdm', 'dual_role'],
+            'struktur.approve' => ['kabag_sdm', 'dual_role'],
+        ] + config('hris.permissions')]);
+        $dual = User::factory()->create(['role' => 'dual_role']);
 
-        $approved = $this->service->approve($this->submittedDecree(), $this->admin);
+        $approved = $this->service->approve($this->submittedDecree($dual), $dual);
 
         $this->assertSame(StructureDecree::STATUS_APPROVED, $approved->status);
     }
@@ -271,8 +283,8 @@ class StructureDecreeServiceTest extends TestCase
     {
         $decree = $this->submittedDecree();
 
-        $this->assertDecreeError(fn () => $this->service->reject($decree, $this->admin, 'pendek'), '10 karakter');
-        $rejected = $this->service->reject($decree, $this->admin, 'Lampiran belum sesuai SK asli.');
+        $this->assertDecreeError(fn () => $this->service->reject($decree, $this->checker, 'pendek'), '10 karakter');
+        $rejected = $this->service->reject($decree, $this->checker, 'Lampiran belum sesuai SK asli.');
         $this->assertSame(StructureDecree::STATUS_REJECTED, $rejected->status);
         $this->assertSame('Lampiran belum sesuai SK asli.', $rejected->decision_reason);
 
@@ -292,19 +304,19 @@ class StructureDecreeServiceTest extends TestCase
             ->where('position_id', Position::where('nama', 'Asisten Pemetaan')->value('id'))->update(['kuota' => 5]);
 
         $this->assertTrue($this->service->isStale($decree));
-        $this->assertDecreeError(fn () => $this->service->approve($decree, $this->admin), 'tinjau ulang');
+        $this->assertDecreeError(fn () => $this->service->approve($decree, $this->checker), 'tinjau ulang');
         $this->assertSame(StructureDecree::STATUS_STALE, $decree->fresh()->status);
 
         // Tinjau ulang: kembali ke draf, ajukan lagi, lalu disetujui.
         $draft = $this->service->updateReview($decree->fresh(), [], [], [], [], $this->admin);
         $this->assertSame(StructureDecree::STATUS_DRAFT, $draft->status);
-        $approved = $this->service->approve($this->service->submit($draft, $this->admin), $this->admin);
+        $approved = $this->service->approve($this->service->submit($draft, $this->admin), $this->checker);
         $this->assertSame(StructureDecree::STATUS_APPROVED, $approved->status);
     }
 
     public function test_each_transition_writes_a_master_audit_entry_with_the_decree_id(): void
     {
-        $decree = $this->service->approve($this->submittedDecree(), $this->admin);
+        $decree = $this->service->approve($this->submittedDecree(), $this->checker);
 
         $actions = MasterAuditLog::where('decree_id', $decree->id)->orderBy('id')->pluck('action')->all();
 
@@ -326,14 +338,14 @@ class StructureDecreeServiceTest extends TestCase
     /**
      * Draft, review choices, submit and approve in one go; a decree whose effective date has arrived is applied by approve.
      *
-     * @param  array{mapping?: array, closed?: array, new_units?: array, positions?: array, effective?: ?string}  $choices
+     * @param  array{mapping?: array, closed?: array, new_units?: array, positions?: array, operational_status?: array, effective?: ?string}  $choices
      */
     private function approvedDecree(array $rows, array $choices = [], ?User $approver = null): StructureDecree
     {
         $decree = $this->service->createDraft($this->data(['effective_date' => $choices['effective'] ?? '2026-09-01']), $this->uploadWorkbook($rows), null, $this->admin);
-        $decree = $this->service->updateReview($decree, $choices['mapping'] ?? [], $choices['closed'] ?? [], $choices['new_units'] ?? [], $choices['positions'] ?? [], $this->admin);
+        $decree = $this->service->updateReview($decree, $choices['mapping'] ?? [], $choices['closed'] ?? [], $choices['new_units'] ?? [], $choices['positions'] ?? [], $this->admin, $choices['operational_status'] ?? []);
 
-        return $this->service->approve($this->service->submit($decree, $this->admin), $approver ?? $this->admin);
+        return $this->service->approve($this->service->submit($decree, $this->admin), $approver ?? $this->checker);
     }
 
     public function test_apply_reproduces_the_workbook_structure_and_leaves_uncovered_units_alone(): void
@@ -492,7 +504,7 @@ class StructureDecreeServiceTest extends TestCase
 
     public function test_scheduled_apply_acts_as_the_approving_admin(): void
     {
-        $approver = User::factory()->create(['role' => 'admin', 'name' => 'Penyetuju Utama']);
+        $approver = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Penyetuju Utama']);
         $future = now()->addMonth();
         $decree = $this->approvedDecree([['Bagian Tanaman', 'Kepala Bagian', 'RM 1', 'TAN', 7]], ['effective' => $future->toDateString()], $approver);
 
@@ -565,7 +577,7 @@ class StructureDecreeServiceTest extends TestCase
     {
         $service = app(MppPeriodService::class);
         $service->capture(2026, 8, null);
-        $service->close(2026, 8, null, $this->admin);
+        $service->close(2026, 8, null, $this->checker);
         $before = $service->find(2026, 8)->snapshot['stats']['total_formasi'];
 
         $this->approvedDecree([['Bagian Tanaman', 'Kepala Bagian', 'RM 1', 'TAN', 1], ['Bagian Tanaman', 'Asisten Pemetaan', 'RM 3', 'TAN', 12]]);
@@ -578,7 +590,7 @@ class StructureDecreeServiceTest extends TestCase
     public function test_a_rejected_or_cancelled_sk_number_can_be_used_again(): void
     {
         $decree = $this->submittedDecree();
-        $this->service->reject($decree, $this->admin, 'Lampiran belum sesuai SK asli.');
+        $this->service->reject($decree, $this->checker, 'Lampiran belum sesuai SK asli.');
 
         $again = $this->service->createDraft($this->data(), $this->changedWorkbook(), null, $this->admin);
 
@@ -599,5 +611,66 @@ class StructureDecreeServiceTest extends TestCase
         $this->assertSame(1, $impact['over_quota_seats']);
         $this->assertCount(1, $impact['scheduled_mutations']);
         $this->assertStringContainsString('Asisten Pemetaan', $impact['scheduled_mutations'][0]);
+    }
+
+    public function test_apply_updates_operational_status_atomically_with_decree_audit_link(): void
+    {
+        Employee::factory()->create(['unit_kerja' => 'Kebun Tajati', 'jabatan' => 'Manajer']);
+
+        $decree = $this->approvedDecree([
+            ['Kebun Tajati', 'Manajer', 'RM 1', 'TAN', 1],
+        ], [
+            'operational_status' => ['Kebun Tajati' => Unit::OPERATIONAL_NON_OPERATIONAL],
+        ]);
+
+        $this->assertSame(StructureDecree::STATUS_APPLIED, $decree->status);
+        $unit = Unit::where('nama', 'Kebun Tajati')->firstOrFail();
+        $this->assertTrue($unit->is_active);
+        $this->assertSame(Unit::OPERATIONAL_NON_OPERATIONAL, $unit->operational_status);
+
+        $log = MasterAuditLog::where('decree_id', $decree->id)->where('action', 'unit.operational_status_changed')->firstOrFail();
+        $this->assertSame('Kebun Tajati', $log->entity_label);
+        $this->assertSame(['operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL], $log->new_values);
+        $this->assertSame(1, (int) DB::table('position_unit')->where('unit_id', $unit->id)->sum('kuota'));
+    }
+
+    public function test_seat_remove_and_unit_close_preserve_active_acting_holders_and_include_them_in_worklist(): void
+    {
+        $plt = Employee::factory()->create(['unit_kerja' => 'Bagian Tanaman', 'jabatan' => 'Kepala Bagian', 'status_penugasan' => 'Definitif']);
+        JobHistory::create([
+            'employee_nik' => $plt->nik,
+            'unit_kerja' => 'Kebun Tajati',
+            'jabatan' => 'Manajer',
+            'status_penugasan' => 'Plt',
+            'tmt_awal' => '2026-08-01',
+            'tmt_akhir' => null,
+            'is_applied' => true,
+        ]);
+
+        // Workbook removes 'Manajer' from Kebun Tajati (seat.remove) and keeps Kebun Tajati with Asisten Kebun.
+        $seatRemoveDecree = $this->approvedDecree([
+            ['Bagian Tanaman', 'Kepala Bagian', 'RM 1', 'TAN', 1],
+            ['Bagian Tanaman', 'Asisten Pemetaan', 'RM 3', 'TAN', 1],
+            ['Kebun Tajati', 'Asisten Kebun', 'RM 3', 'TAN', 2],
+        ]);
+
+        $manajerPos = Position::where('nama', 'Manajer')->firstOrFail();
+        $tajati = Unit::where('nama', 'Kebun Tajati')->firstOrFail();
+        $seat = DB::table('position_unit')->where('unit_id', $tajati->id)->where('position_id', $manajerPos->id)->first();
+        $this->assertNotNull($seat, 'Seat with active Plt holder should be kept at quota 0 instead of deleted.');
+        $this->assertSame(0, (int) $seat->kuota);
+        $this->assertContains($plt->nik, $this->service->worklist($seatRemoveDecree)->pluck('nik')->all());
+
+        // Next decree attempts to close Kebun Tajati altogether; unit must remain active because of the open Plt assignment.
+        $draft = $this->service->createDraft($this->data(['sk_number' => 'DPSB/SKPTS/353/X/2026', 'effective_date' => '2026-09-02']), $this->uploadWorkbook([
+            ['Bagian Tanaman', 'Kepala Bagian', 'RM 1', 'TAN', 1],
+            ['Bagian Tanaman', 'Asisten Pemetaan', 'RM 3', 'TAN', 1],
+        ]), null, $this->admin);
+        $reviewed = $this->service->updateReview($draft, [], ['Kebun Tajati'], [], [], $this->admin);
+        $unitCloseDecree = $this->service->approve($this->service->submit($reviewed, $this->admin), $this->checker);
+
+        $this->assertTrue($tajati->fresh()->is_active);
+        $this->assertStringContainsString('Kebun Tajati', implode(' ', $unitCloseDecree->unit_mapping['apply_warnings'] ?? []));
+        $this->assertContains($plt->nik, $this->service->worklist($unitCloseDecree)->pluck('nik')->all());
     }
 }

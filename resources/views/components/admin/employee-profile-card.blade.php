@@ -5,6 +5,7 @@
     'showReadinessMetrics' => false,
     'showGradeBadge' => true,
     'unitTenure' => null,
+    'layout' => 'vertical',
     'emptyMessage' => 'Pilih karyawan pada pencarian di atas untuk melihat profil penempatan saat ini.',
 ])
 
@@ -20,7 +21,106 @@
 @endphp
 
 @if (!empty($nama) || !empty($nikVal))
-    <div class="space-y-2.5 animate-fade-in">
+    @if ($layout === 'horizontal')
+        <div class="bg-white rounded-xl border border-surface-200 p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 items-center animate-fade-in">
+            {{-- Left: Compact Identity & Current Placement --}}
+            <div class="space-y-2.5 min-w-0">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-primary-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                        {{ strtoupper(substr($nama ?? '?', 0, 1)) }}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-bold text-surface-900 truncate text-sm">{{ $nama }}</span>
+                            @if ($showGradeBadge && ($rm || $golongan))
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-earth-100 text-earth-800 border border-earth-200 tabular-nums shrink-0">
+                                    {{ $rm ?? '—' }} • {{ $golongan ?? '—' }}
+                                </span>
+                            @endif
+                        </div>
+                        <div class="text-xs font-mono text-surface-600">
+                            NIK: {{ $nikVal }}@if (! $showGradeBadge && ($rm || $golongan)) &bull; {{ $rm ?? '—' }} &bull; Gol: {{ $golongan ?? '—' }}@endif
+                        </div>
+                    </div>
+                </div>
+
+                <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 pt-2 border-t border-surface-100 text-xs">
+                    <div class="min-w-0">
+                        <dt class="text-[11px] text-surface-500">Jabatan Terkini</dt>
+                        <dd class="font-semibold text-surface-900 truncate" title="{{ $jabatan }}">{{ $jabatan }}</dd>
+                    </div>
+                    <div class="min-w-0">
+                        <dt class="text-[11px] text-surface-500">Unit Kerja</dt>
+                        <dd class="font-medium text-surface-800 truncate" title="{{ $unit }}">{{ $unit }}</dd>
+                    </div>
+                </dl>
+            </div>
+
+            {{-- Right: Inline Readiness Metrics Strip (no nested mini-boxes) --}}
+            @if ($showReadinessMetrics && !empty($emp))
+                <div class="lg:border-l lg:border-surface-200 lg:pl-4 space-y-2.5 min-w-0">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10px] font-bold text-surface-500 uppercase tracking-wider flex items-center gap-1.5">
+                            <i class="fas fa-chart-line text-primary-600" aria-hidden="true"></i>
+                            <span>Kesiapan Talenta &amp; Masa Kerja</span>
+                        </span>
+                        @if (!empty($nikVal))
+                            <button type="button" wire:click="openTalentDrawer('{{ $nikVal }}')"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold text-primary-700 bg-white hover:bg-primary-50 border border-primary-200 transition cursor-pointer"
+                                title="Buka panel rekam jejak talenta 9-Box &amp; asesmen lengkap">
+                                <i class="fas fa-th-large text-[10px]" aria-hidden="true"></i>
+                                <span>Lihat 9-Box</span>
+                            </button>
+                        @endif
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 bg-surface-50/70 rounded-lg border border-surface-200/80 divide-y sm:divide-y-0 sm:divide-x divide-surface-200 text-[11px]">
+                        <div class="px-2.5 py-2 text-center">
+                            <span class="text-[10px] text-surface-500 block font-medium">Masa Jabatan</span>
+                            <span class="font-bold text-surface-900 text-xs block leading-tight mt-0.5">{{ $emp['tenure_jabatan_formatted'] ?? '—' }}</span>
+                        </div>
+                        <div class="px-2.5 py-2 text-center">
+                            <span class="text-[10px] text-surface-500 block font-medium">Masa Unit</span>
+                            <div class="flex items-center justify-center gap-1 mt-0.5">
+                                <span class="font-bold text-surface-900 text-xs leading-tight">{{ $emp['tenure_unit_formatted'] ?? '—' }}</span>
+                                @if ($emp['is_tenure_unit_compliant'] ?? false)
+                                    <i class="fas fa-check-circle text-[10px] text-primary-600" title="&ge;2 Tahun" aria-hidden="true"></i>
+                                @else
+                                    <i class="fas fa-triangle-exclamation text-[10px] text-warning-700" title="&lt;2 Tahun" aria-hidden="true"></i>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="px-2.5 py-2 text-center">
+                            <span class="text-[10px] text-surface-500 block font-medium">Usia (BUP)</span>
+                            <span class="font-bold text-surface-900 text-xs block leading-tight mt-0.5 truncate" title="Pensiun: {{ $emp['tanggal_pensiun_formatted'] ?? '—' }}">{{ $emp['usia_formatted'] ?? '—' }}</span>
+                        </div>
+                        <div class="px-2.5 py-2 text-center">
+                            <span class="text-[10px] text-surface-500 block font-medium">9-Box</span>
+                            <span class="font-bold text-xs block leading-tight mt-0.5 {{ !empty($emp['kategori_9box']) ? 'text-primary-700' : 'text-surface-500 italic font-normal text-[10px]' }}">{{ $emp['kategori_9box'] ?? 'Belum ada' }}</span>
+                        </div>
+                    </div>
+
+                    @if (!empty($emp['last_sk_nomor']))
+                        <div class="flex items-center justify-between text-[10px] text-surface-500">
+                            <div class="truncate flex items-center gap-1.5">
+                                <i class="fas fa-file-contract text-primary-600" aria-hidden="true"></i>
+                                <span>SK Aktif:</span>
+                                <span class="font-mono font-semibold text-surface-800 truncate" title="{{ $emp['last_sk_nomor'] }}">{{ $emp['last_sk_nomor'] }}</span>
+                            </div>
+                            @if (!empty($emp['last_job_id']) && !empty($emp['has_last_sk_file']))
+                                <a href="{{ route('admin.mutasi.downloadSk', $emp['last_job_id']) }}" target="_blank"
+                                    class="text-primary-700 hover:text-primary-800 font-bold shrink-0 ml-2"
+                                    title="Unduh Berkas SK">
+                                    <i class="fas fa-arrow-up-right-from-square text-[10px]" aria-hidden="true"></i> SK
+                                </a>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+            @endif
+        </div>
+    @else
+        <div class="space-y-2.5 animate-fade-in">
         <!-- Main Biodata Card -->
         <div class="p-4 bg-surface-50/80 rounded-2xl border border-surface-200 text-xs space-y-2.5 shadow-2xs">
             <div class="flex items-center gap-3 pb-2.5 border-b border-surface-200/80">
@@ -53,12 +153,6 @@
                     <div class="flex items-start justify-between gap-2">
                         <span class="text-surface-600 shrink-0">Masa Dinas Unit:</span>
                         <span class="font-medium text-surface-800 text-right">{{ $unitTenure }}</span>
-                    </div>
-                @endif
-                @if (!empty($level))
-                    <div class="flex items-center justify-between pt-1 border-t border-surface-200/60">
-                        <span class="text-surface-600">Klasifikasi Karyawan:</span>
-                        <span class="font-bold text-primary-800">{{ $level }}</span>
                     </div>
                 @endif
             </div>
@@ -145,7 +239,8 @@
                 @endif
             </div>
         @endif
-    </div>
+        </div>
+    @endif
 @elseif ($showEmptyState)
     <div class="p-6 rounded-2xl bg-surface-50/70 border border-dashed border-surface-200 text-center space-y-2.5 shadow-2xs animate-fade-in">
         <div class="w-11 h-11 mx-auto rounded-2xl bg-surface-100 text-surface-500 flex items-center justify-center text-base shadow-2xs">

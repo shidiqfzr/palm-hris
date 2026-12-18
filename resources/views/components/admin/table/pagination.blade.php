@@ -26,11 +26,14 @@
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div class="flex items-center gap-2">
             <label for="{{ $perPageId }}" class="whitespace-nowrap">Tampilkan</label>
-            <select id="{{ $perPageId }}" wire:model.live="perPage" class="w-14 h-7 py-0 pl-2 pr-5 appearance-none bg-white select-chevron border border-surface-300 rounded-md text-xs leading-none text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-100 focus:border-primary-600 cursor-pointer shadow-2xs">
-                @foreach ($perPageOptions as $option)
-                    <option value="{{ $option }}">{{ $option }}</option>
-                @endforeach
-            </select>
+            <x-admin.listbox
+                :id="$perPageId"
+                label="Baris per halaman"
+                model="perPage"
+                :value="$paginator->perPage()"
+                :options="array_combine($perPageOptions, $perPageOptions)"
+                variant="pagination"
+            />
             <span class="whitespace-nowrap">baris per halaman</span>
         </div>
         <p aria-live="polite">

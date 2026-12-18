@@ -193,4 +193,37 @@ class AdminSharedComponentsTest extends TestCase
 
         $this->assertSame([], $offenders, 'Pemberitahuan kebijakan empat mata wajib memakai <x-admin.approval-policy-notice>.');
     }
+
+    public function test_callout_component_renders_semantic_tones_title_and_optional_action(): void
+    {
+        $warningMarkup = <<<'BLADE'
+        <x-admin.callout tone="warning" icon="fa-circle-info" title="Judul Peringatan">
+            Isi keterangan peringatan.
+            <x-slot:action>
+                <a href="/test">Tindak Lanjut</a>
+            </x-slot:action>
+        </x-admin.callout>
+        BLADE;
+
+        $warning = $this->blade($warningMarkup);
+        $warning->assertSee('Judul Peringatan');
+        $warning->assertSee('Isi keterangan peringatan.');
+        $warning->assertSee('Tindak Lanjut');
+        $warning->assertSee('bg-warning-50', false);
+        $warning->assertSee('border-warning-200', false);
+        $warning->assertSee('fa-circle-info', false);
+        $warning->assertSee('role="status"', false);
+        $warning->assertDontSee('w-8 h-8 rounded-xl', false);
+
+        $infoMarkup = <<<'BLADE'
+        <x-admin.callout tone="info" title="Informasi Utama">
+            Rincian informasi.
+        </x-admin.callout>
+        BLADE;
+
+        $info = $this->blade($infoMarkup);
+        $info->assertSee('Informasi Utama');
+        $info->assertSee('bg-info-50', false);
+        $info->assertSee('border-info-200', false);
+    }
 }

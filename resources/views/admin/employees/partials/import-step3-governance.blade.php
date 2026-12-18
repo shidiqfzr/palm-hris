@@ -43,7 +43,7 @@
                 <div class="min-w-0">
                     <strong class="text-surface-800 font-bold block text-xs">Kepatuhan Batas Usia Kerja</strong>
                     <span class="text-surface-500 text-[11px] block mt-0.5 leading-snug">
-                        Perhitungan otomatis Batas Usia Pensiun (56 tahun) dan MBT (6 bulan sebelum pensiun) aktif sesuai regulasi kepegawaian.
+                        Perhitungan otomatis Batas Usia Pensiun (56 tahun) aktif sesuai regulasi kepegawaian.
                     </span>
                 </div>
             </li>

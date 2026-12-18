@@ -129,6 +129,11 @@ class ImportSessionStore
         return Cache::has($this->key('failed_rows', $token));
     }
 
+    public function hasOwnedFailedRows(string $token, ?User $user): bool
+    {
+        return $this->hasFailedRows($token) && $this->isOwnedBy($token, $user);
+    }
+
     /** Baris gagal dari sesi pratinjau maupun pasca-komit, atau null bila tidak ada. @return array<int, mixed>|null */
     public function failedRows(string $token): ?array
     {

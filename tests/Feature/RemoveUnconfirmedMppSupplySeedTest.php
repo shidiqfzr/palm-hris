@@ -35,7 +35,7 @@ class RemoveUnconfirmedMppSupplySeedTest extends TestCase
 
     public function test_a_plan_an_admin_has_edited_is_kept(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->storeMppSupplyPlan(2026);
         MppSupplyPlan::where(['year' => 2026, 'source' => 'rbb', 'rm_level' => 'RM-3', 'bidang' => 'KEU'])
             ->update(['jumlah' => 5, 'updated_by' => $admin->id]);

@@ -2,41 +2,53 @@
 
 namespace App\Services\Structure;
 
+use App\Exports\Concerns\BuildsImportTemplate;
+use App\Models\Unit;
+use App\Models\User;
 use App\Services\Formasi\FormasiExcelParser;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * Template lampiran SK struktur organisasi: berkas Excel berisi struktur saat ini dalam format yang dibaca
- * FormasiExcelParser, ditambah lembar petunjuk. Admin menyesuaikan barisnya dengan SK dari Holding lalu mengunggahnya;
- * template yang tidak diubah menghasilkan selisih kosong. Tidak memuat data pribadi karyawan.
+ * FormasiExcelParser, ditambah lembar petunjuk dan referensi master data. Admin menyesuaikan barisnya dengan SK
+ * dari Holding lalu mengunggahnya; template yang tidak diubah menghasilkan selisih kosong. Tidak memuat data pribadi karyawan.
  */
 class StructureTemplateBuilder
 {
+    use BuildsImportTemplate;
+
     public const FILE_NAME = 'template-struktur-organisasi.xlsx';
 
     public function __construct(private readonly StructureReader $reader) {}
 
-    public function build(): Spreadsheet
+    public function build(?User $user = null): Spreadsheet
     {
         $book = new Spreadsheet;
-        $this->fillStructureSheet($book);
+        $this->applyTemplateProperties(
+            $book,
+            'Template Revisi Struktur Organisasi (SK)',
+            'Template Lampiran Surat Keputusan Revisi Struktur Organisasi & Formasi Jabatan PTPN IV Regional V',
+            $user,
+        );
+
+        $lastDataRow = $this->fillStructureSheet($book);
         $this->fillInstructionSheet($book);
+        $this->fillReferenceAndValidations($book, $lastDataRow);
         $book->setActiveSheetIndex(0);
 
         return $book;
     }
 
     /** Menyusun dan menulis template ke $target (jalur berkas atau `php://output`). */
-    public function writeTo(string $target): void
+    public function writeTo(string $target, ?User $user = null): void
     {
-        (new Xlsx($this->build()))->save($target);
+        (new Xlsx($this->build($user)))->save($target);
     }
 
-    private function fillStructureSheet(Spreadsheet $book): void
+    private function fillStructureSheet(Spreadsheet $book): int
     {
         $sheet = $book->getActiveSheet();
         $sheet->setTitle('Struktur Organisasi');
@@ -44,9 +56,38 @@ class StructureTemplateBuilder
         foreach (FormasiExcelParser::HEADERS_STRUKTUR as $index => $header) {
             $sheet->setCellValueExplicit([$index + 1, 1], $header, DataType::TYPE_STRING);
         }
-        $sheet->getStyle('A1:H1')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
-        $sheet->getStyle('A1:H1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('2F8250');
-        $sheet->freezePane('A2');
+
+        $this->styleTemplateHeaderRow($sheet, 'H', 1, true, true, 28);
+        $this->applyHeaderInputPrompts($sheet, [
+            'B1' => [
+                'title' => 'Panduan Unit/Bagian (Wajib)',
+                'prompt' => 'Nama unit kerja atau bagian resmi. Untuk unit baru, tulis namanya di sini; detail kode dan wilayah diisi pada tahap tinjau.',
+            ],
+            'C1' => [
+                'title' => 'Panduan Sub Bagian',
+                'prompt' => 'Opsional (kosongkan atau isi "-" bila tidak ada). Kolom ini tidak disimpan ke struktur.',
+            ],
+            'D1' => [
+                'title' => 'Panduan Jabatan (Wajib)',
+                'prompt' => 'Nama formasi jabatan yang berlaku pada unit terkait sesuai Lampiran SK Holding.',
+            ],
+            'E1' => [
+                'title' => 'Panduan Strata RM (Wajib)',
+                'prompt' => 'Pilih dari daftar: RM 1, RM 2, RM 3, atau RM 5. Strata RM harus konsisten untuk nama jabatan yang sama di seluruh unit.',
+            ],
+            'F1' => [
+                'title' => 'Panduan Bidang (Wajib)',
+                'prompt' => 'Pilih bidang fungsional resmi: KEU, TAN, TEK, atau UMU.',
+            ],
+            'G1' => [
+                'title' => 'Panduan Kuota',
+                'prompt' => 'Bilangan bulat jumlah formasi jabatan. Kosongkan atau isi 0 untuk formasi berbasis norma.',
+            ],
+            'H1' => [
+                'title' => 'Panduan Keterangan',
+                'prompt' => 'Catatan tambahan penyesuaian SK (opsional, hanya untuk referensi lampiran).',
+            ],
+        ]);
 
         $row = 2;
         foreach ($this->reader->current()['units'] as $unit => $data) {
@@ -70,6 +111,8 @@ class StructureTemplateBuilder
         foreach (['A' => 6, 'B' => 44, 'C' => 20, 'D' => 52, 'E' => 12, 'F' => 10, 'G' => 10, 'H' => 36] as $column => $width) {
             $sheet->getColumnDimension($column)->setWidth($width);
         }
+
+        return max(2, $row - 1);
     }
 
     private function fillInstructionSheet(Spreadsheet $book): void
@@ -100,5 +143,37 @@ class StructureTemplateBuilder
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
         $sheet->getColumnDimension('A')->setWidth(140);
         $sheet->getStyle('A1:A'.count($lines))->getAlignment()->setWrapText(true)->setVertical(Alignment::VERTICAL_TOP);
+    }
+
+    private function fillReferenceAndValidations(Spreadsheet $book, int $lastDataRow): void
+    {
+        $rmLevels = array_map(
+            static fn (string $rm): string => str_replace('-', ' ', $rm),
+            FormasiExcelParser::RM_LEVELS,
+        );
+        $bidangList = FormasiExcelParser::BIDANG;
+        $activeUnits = Unit::active()->orderBy('urutan')->orderBy('nama')->pluck('nama')->all();
+
+        $this->buildReferenceSheet($book, [
+            'STRATA RM' => $rmLevels,
+            'BIDANG' => $bidangList,
+            'UNIT KERJA AKTIF' => $activeUnits,
+        ]);
+
+        $structureSheet = $book->getSheet(0);
+        $validationEndRow = max($lastDataRow + 100, 500);
+
+        $this->applyListDropdown(
+            $structureSheet,
+            "E2:E{$validationEndRow}",
+            $this->referenceRangeFormula('A', count($rmLevels)),
+            'Strata RM',
+        );
+        $this->applyListDropdown(
+            $structureSheet,
+            "F2:F{$validationEndRow}",
+            $this->referenceRangeFormula('B', count($bidangList)),
+            'Bidang Fungsional',
+        );
     }
 }

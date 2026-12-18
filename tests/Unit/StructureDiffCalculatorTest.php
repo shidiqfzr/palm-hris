@@ -195,4 +195,22 @@ class StructureDiffCalculatorTest extends TestCase
         $this->assertSame($calculator->calculate($targetA, $current)->digest(), $calculator->calculate($targetA, $current)->digest());
         $this->assertNotSame($calculator->calculate($targetA, $current)->digest(), $calculator->calculate($targetB, $current)->digest());
     }
+
+    public function test_operational_status_change_emits_diff_only_when_different(): void
+    {
+        $seats = ['Penanggung Jawab' => $this->seat('RM-3', 'UMU', 1)];
+        $current = $this->structure(['Proyek A' => $seats]);
+        $current['units']['Proyek A']['operational_status'] = 'aktif';
+        $target = $this->structure(['Proyek A' => $seats]);
+
+        $calculator = new StructureDiffCalculator;
+
+        $unchanged = $calculator->calculate($target, $current, [], [], [], ['Proyek A' => 'aktif']);
+        $this->assertTrue($unchanged->isEmpty());
+
+        $changed = $calculator->calculate($target, $current, [], [], [], ['Proyek A' => 'non_operasional']);
+        $this->assertSame(['unit.operational_status'], $this->types($changed->changes));
+        $this->assertSame('aktif', $changed->changes[0]['from']);
+        $this->assertSame('non_operasional', $changed->changes[0]['to']);
+    }
 }

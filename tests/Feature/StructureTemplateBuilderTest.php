@@ -34,7 +34,7 @@ class StructureTemplateBuilderTest extends TestCase
 
         Storage::fake('local');
         $this->travelTo('2026-11-17 08:00:00');
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->baseStructure();
     }
 
@@ -157,9 +157,45 @@ class StructureTemplateBuilderTest extends TestCase
 
         $this->assertSame('Struktur Organisasi', $book->getSheet(0)->getTitle());
         $this->assertSame('Petunjuk', $book->getSheet(1)->getTitle());
+        $this->assertSame('Referensi Master Data', $book->getSheet(2)->getTitle());
         $text = collect($book->getSheet(1)->toArray())->flatten()->filter()->implode(' ');
         foreach (['Kuota', 'baris', 'SK'] as $word) {
             $this->assertStringContainsString($word, $text);
         }
+    }
+
+    public function test_template_applies_enterprise_properties_header_styling_prompts_and_dropdowns(): void
+    {
+        $book = app(StructureTemplateBuilder::class)->build($this->admin);
+        $props = $book->getProperties();
+
+        $this->assertSame('PT Perkebunan Nusantara IV (Persero) Regional V', $props->getCompany());
+        $this->assertSame('HRIS Import Template', $props->getCategory());
+        $this->assertStringContainsString((string) $this->admin->name, $props->getCreator());
+
+        $sheet = $book->getSheet(0);
+        $this->assertSame('A2', $sheet->getFreezePane());
+        $this->assertSame('A1:H1', $sheet->getAutoFilter()->getRange());
+        $this->assertSame('2F8250', strtoupper($sheet->getStyle('A1')->getFill()->getStartColor()->getRGB()));
+        $this->assertTrue($sheet->getCell('E1')->getDataValidation()->getShowInputMessage());
+        $this->assertStringContainsString("'Referensi Master Data'!", $sheet->getCell('E2')->getDataValidation()->getFormula1());
+        $this->assertStringContainsString("'Referensi Master Data'!", $sheet->getCell('F2')->getDataValidation()->getFormula1());
+
+        $refSheet = $book->getSheet(2);
+        $this->assertSame('1E293B', strtoupper($refSheet->getStyle('A1')->getFill()->getStartColor()->getRGB()));
+        $this->assertSame('STRATA RM', $refSheet->getCell('A1')->getValue());
+        $this->assertSame('BIDANG', $refSheet->getCell('B1')->getValue());
+        $this->assertSame('UNIT KERJA AKTIF', $refSheet->getCell('C1')->getValue());
+    }
+
+    public function test_sk_template_download_route_enforces_struktur_prepare_permission(): void
+    {
+        $this->actingAs($this->admin)->get(route('admin.master.sk.template'))->assertOk();
+
+        $kabag = User::factory()->create(['role' => 'kabag_sdm']);
+        $employee = User::factory()->create(['role' => 'user']);
+
+        $this->actingAs($kabag)->get(route('admin.master.sk.template'))->assertForbidden();
+        $this->actingAs($employee)->get(route('admin.master.sk.template'))->assertForbidden();
     }
 }

@@ -4,8 +4,8 @@
     <x-admin.flash />
 
     @if ($run->payload_purged_at && $run->status !== 'completed' && $run->status !== 'rolled_back')
-        <div role="status" class="flex items-start gap-3 rounded-xl border border-surface-200 bg-surface-50 px-4 py-3 text-sm text-surface-700">
-            <i class="fas fa-circle-info mt-1 text-surface-500" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-3 rounded-xl border border-surface-200 bg-surface-50 px-4 py-3 text-sm text-surface-700">
+            <i class="fas fa-circle-info shrink-0 text-surface-500" aria-hidden="true"></i>
             <p>Data berkas proses ini sudah dihapus sesuai batas penyimpanan. Unggah ulang berkas Bezetting untuk memulai proses baru.</p>
         </div>
     @endif
@@ -136,19 +136,33 @@
                 <div class="px-5 py-3 border-b border-surface-200 flex flex-wrap items-center gap-4 text-xs">
                     <div class="flex items-center gap-2">
                         <label for="decision-filter" class="font-semibold text-surface-700">Status</label>
-                        <select id="decision-filter" wire:model.live="decisionFilter" class="h-8 py-0 pl-2 pr-7 appearance-none bg-white select-chevron border border-surface-300 rounded-md text-xs text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-100 focus:border-primary-600">
-                            <option value="undecided">Belum diputuskan ({{ $undecidedTotal }})</option>
-                            <option value="decided">Sudah diputuskan ({{ $decidedTotal }})</option>
-                        </select>
+                        <x-admin.listbox
+                            id="decision-filter"
+                            label="Status keputusan"
+                            model="decisionFilter"
+                            :value="$decisionFilter"
+                            :options="[
+                                'undecided' => 'Belum diputuskan ('.$undecidedTotal.')',
+                                'decided' => 'Sudah diputuskan ('.$decidedTotal.')',
+                            ]"
+                            variant="compact"
+                        />
                     </div>
                     <div class="flex items-center gap-2">
                         <label for="kind-filter" class="font-semibold text-surface-700">Jenis</label>
-                        <select id="kind-filter" wire:model.live="kindFilter" class="h-8 py-0 pl-2 pr-7 appearance-none bg-white select-chevron border border-surface-300 rounded-md text-xs text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-100 focus:border-primary-600">
-                            <option value="">Semua ({{ array_sum($blockingCounts) }})</option>
-                            <option value="unit">Unit kerja ({{ $blockingCounts['unit'] ?? 0 }})</option>
-                            <option value="jabatan">Jabatan ({{ $blockingCounts['jabatan'] ?? 0 }})</option>
-                            <option value="status">Frasa status ({{ $blockingCounts['status'] ?? 0 }})</option>
-                        </select>
+                        <x-admin.listbox
+                            id="kind-filter"
+                            label="Jenis nama"
+                            model="kindFilter"
+                            :value="$kindFilter"
+                            :options="[
+                                '' => 'Semua ('.array_sum($blockingCounts).')',
+                                'unit' => 'Unit kerja ('.($blockingCounts['unit'] ?? 0).')',
+                                'jabatan' => 'Jabatan ('.($blockingCounts['jabatan'] ?? 0).')',
+                                'status' => 'Frasa status ('.($blockingCounts['status'] ?? 0).')',
+                            ]"
+                            variant="compact"
+                        />
                     </div>
                 </div>
                 <x-admin.table.guide :guide="\App\Support\BezettingReviewGuide::names()" />
@@ -230,11 +244,11 @@
 
     {{-- The decision comes after the review (DESIGN.md §8.6a): what the bar cannot say in a line is explained just above it. --}}
     @if ($submitHint || $blockedByFourEyes || $run->status === 'completed')
-        <div role="status" class="flex items-start gap-3 rounded-xl border border-surface-200 bg-white px-4 py-3 text-sm text-surface-700 leading-relaxed" data-testid="bezetting-submit-hint">
-            <i class="fas {{ $blockedByFourEyes ? 'fa-user-lock' : 'fa-circle-info' }} mt-1 text-surface-500" aria-hidden="true"></i>
+        <div role="status" class="flex items-baseline gap-3 rounded-xl border border-surface-200 bg-white px-4 py-3 text-sm text-surface-700 leading-relaxed" data-testid="bezetting-submit-hint">
+            <i class="fas {{ $blockedByFourEyes ? 'fa-user-lock' : 'fa-circle-info' }} shrink-0 text-surface-500" aria-hidden="true"></i>
             <p>
                 @if ($blockedByFourEyes)
-                    Anda adalah pengaju proses ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Admin lain perlu meninjau dan menyetujui.
+                    Anda adalah pengaju proses ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Kepala Bagian SDM lain perlu meninjau dan menyetujui.
                 @elseif ($run->status === 'completed')
                     Riwayat tersimpan sebagai catatan data kepegawaian (bukan SK mutasi) dan tampil pada Riwayat Karir dengan lencana Bezetting Historis.
                 @else
@@ -275,7 +289,7 @@
                     @elseif ($canApprove)
                         menunggu persetujuan Anda, {{ $barRows }} baris riwayat untuk {{ $barPeople }} karyawan.
                     @elseif ($blockedByFourEyes)
-                        menunggu persetujuan admin lain.
+                        menunggu persetujuan Kepala Bagian SDM.
                     @elseif ($undecidedCount > 0)
                         {{ number_format($undecidedCount, 0, ',', '.') }} nama belum diputuskan.
                     @else
@@ -307,7 +321,7 @@
 
     {{-- Dialog konfirmasi (DESIGN.md §7.6) --}}
     @if ($canSubmit)
-        <x-admin.modal open="submitOpen" title="Ajukan rekonstruksi ini?" description="Setelah diajukan, keputusan nama dikunci dan admin lain perlu menyetujui sebelum riwayat tersimpan.">
+        <x-admin.modal open="submitOpen" title="Ajukan rekonstruksi ini?" description="Setelah diajukan, keputusan nama dikunci dan Kepala Bagian SDM perlu menyetujui sebelum riwayat tersimpan.">
             <x-slot:footer>
                 <x-admin.button icon="fas fa-paper-plane" wire:click="submit" target="submit">Ajukan</x-admin.button>
             </x-slot:footer>

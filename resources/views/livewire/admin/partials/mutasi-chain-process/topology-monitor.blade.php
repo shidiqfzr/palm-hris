@@ -414,22 +414,22 @@
             <div class="space-y-2 pt-1">
                 @if ($chainAnalysis['topology'] === 'incomplete')
                     @foreach ($chainAnalysis['errors'] as $msg)
-                        <div class="flex items-start gap-2.5 text-xs text-info-800 bg-info-50 px-3.5 py-2.5 rounded-xl border border-info-200">
-                            <i class="fas fa-circle-info text-info mt-0.5 shrink-0 text-sm" aria-hidden="true"></i>
+                        <div class="flex items-baseline gap-2.5 text-xs text-info-800 bg-info-50 px-3.5 py-2.5 rounded-xl border border-info-200">
+                            <i class="fas fa-circle-info text-info shrink-0 text-sm" aria-hidden="true"></i>
                             <span class="font-medium leading-relaxed">{{ $msg }}</span>
                         </div>
                     @endforeach
                 @else
                     @foreach ($chainAnalysis['errors'] as $err)
-                        <div class="flex items-start gap-2.5 text-xs text-danger-800 bg-danger-50 px-3.5 py-2.5 rounded-xl border border-danger-200">
-                            <i class="fas fa-circle-xmark text-danger mt-0.5 shrink-0 text-sm" aria-hidden="true"></i>
+                        <div class="flex items-baseline gap-2.5 text-xs text-danger-800 bg-danger-50 px-3.5 py-2.5 rounded-xl border border-danger-200">
+                            <i class="fas fa-circle-xmark text-danger shrink-0 text-sm" aria-hidden="true"></i>
                             <span class="font-medium leading-relaxed">{{ $err }}</span>
                         </div>
                     @endforeach
                 @endif
                 @foreach ($chainAnalysis['warnings'] as $warn)
-                    <div class="flex items-start gap-2.5 text-xs text-warning-800 bg-warning-50 px-3.5 py-2.5 rounded-xl border border-warning-200">
-                        <i class="fas fa-triangle-exclamation text-warning-700 mt-0.5 shrink-0 text-sm" aria-hidden="true"></i>
+                    <div class="flex items-baseline gap-2.5 text-xs text-warning-800 bg-warning-50 px-3.5 py-2.5 rounded-xl border border-warning-200">
+                        <i class="fas fa-triangle-exclamation text-warning-700 shrink-0 text-sm" aria-hidden="true"></i>
                         <span class="font-medium leading-relaxed">{{ $warn }}</span>
                     </div>
                 @endforeach

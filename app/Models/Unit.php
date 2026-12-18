@@ -14,11 +14,26 @@ class Unit extends Model
 
     protected $table = 'units';
 
+    public const OPERATIONAL_ACTIVE = 'aktif';
+
+    public const OPERATIONAL_NON_OPERATIONAL = 'non_operasional';
+
+    public const OPERATIONAL_STATUS_LABELS = [
+        self::OPERATIONAL_ACTIVE => 'Beroperasi',
+        self::OPERATIONAL_NON_OPERATIONAL => 'Non-Operasional (Pemeliharaan Aset)',
+    ];
+
+    public const OPERATIONAL_STATUS_SHORT_LABELS = [
+        self::OPERATIONAL_ACTIVE => 'Beroperasi',
+        self::OPERATIONAL_NON_OPERATIONAL => 'Non-Operasional',
+    ];
+
     protected $fillable = [
         'nama',
         'kode',
         'wilayah',
         'is_active',
+        'operational_status',
         'urutan',
     ];
 
@@ -40,6 +55,37 @@ class Unit extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
+    }
+
+    public function scopeOperational(Builder $query): Builder
+    {
+        return $query->where('is_active', true)
+            ->where('operational_status', self::OPERATIONAL_ACTIVE);
+    }
+
+    public function scopeNonOperational(Builder $query): Builder
+    {
+        return $query->where('is_active', true)
+            ->where('operational_status', self::OPERATIONAL_NON_OPERATIONAL);
+    }
+
+    public function isOperational(): bool
+    {
+        return $this->is_active && ($this->operational_status ?? self::OPERATIONAL_ACTIVE) === self::OPERATIONAL_ACTIVE;
+    }
+
+    public function isNonOperational(): bool
+    {
+        return $this->is_active && $this->operational_status === self::OPERATIONAL_NON_OPERATIONAL;
+    }
+
+    public function statusLabel(): string
+    {
+        if (! $this->is_active) {
+            return 'Nonaktif';
+        }
+
+        return $this->isNonOperational() ? 'Non-Operasional' : 'Aktif';
     }
 
     /**
@@ -84,6 +130,8 @@ class Unit extends Model
 
         return str_contains($lower, 'kebun') ||
                str_contains($lower, 'pks') ||
+               str_contains($lower, 'pkr') ||
+               strtolower((string) $this->kode) === 'pkr' ||
                str_contains($lower, 'pabrik') ||
                str_contains($lower, 'group') ||
                str_contains($lower, 'distrik');

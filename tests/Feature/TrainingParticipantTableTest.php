@@ -30,7 +30,7 @@ class TrainingParticipantTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
 
         $this->training = $this->makeTraining('Pelatihan Utama');
         $otherTraining = $this->makeTraining('Pelatihan Lain');
@@ -74,7 +74,7 @@ class TrainingParticipantTableTest extends TestCase
             ->assertSee('Alice Peserta')
             ->assertSee('Bob Peserta')
             ->assertDontSee('Carol Luar')
-            ->assertSee('sertifikat/alice.pdf')
+            ->assertSee(route('admin.trainings.participants.certificate', ['training' => $this->training->id, 'employee' => $this->alice->nik]), false)
             ->assertSee('Tidak ada')
             ->assertSee(route('admin.trainings.participants.edit', ['training' => $this->training->id, 'employee' => $this->alice->nik]), false);
     }
@@ -114,8 +114,9 @@ class TrainingParticipantTableTest extends TestCase
 
     public function test_remove_participant_still_works(): void
     {
-        $this->delete(route('admin.trainings.participants.destroy', ['training' => $this->training->id, 'employee' => $this->alice->nik]))
-            ->assertRedirect();
+        $this->delete(route('admin.trainings.participants.destroy', ['training' => $this->training->id, 'employee' => $this->alice->nik]), [
+            'alasan' => 'Peserta batal hadir karena penugasan unit',
+        ])->assertRedirect();
 
         $this->assertFalse($this->training->employees()->where('employee_nik', $this->alice->nik)->exists());
         $this->table()->assertDontSee('Alice Peserta')->assertSee('Bob Peserta');
@@ -123,6 +124,7 @@ class TrainingParticipantTableTest extends TestCase
         $html = $this->table()->html();
         $this->assertStringContainsString('name="_method" value="DELETE"', $html);
         $this->assertStringContainsString('name="_token"', $html);
+        $this->assertStringContainsString('name="alasan"', $html);
     }
 
     public function test_page_embeds_the_table_with_its_own_pagination_name(): void
@@ -140,5 +142,24 @@ class TrainingParticipantTableTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'user']));
 
         Livewire::test(TrainingParticipantTable::class, ['trainingId' => $this->training->id])->assertForbidden();
+    }
+
+    public function test_displays_participant_jpl_cost_and_searches_historical_snapshot(): void
+    {
+        $this->training->employees()->updateExistingPivot($this->alice->nik, [
+            'jabatan' => 'Asisten Kepala Kebun Lama',
+            'unit_kerja' => 'Kebun Sungai Paring',
+            'biaya_pelatihan' => 500000,
+            'biaya_tiket' => 250000,
+        ]);
+
+        // 2026-02-10..2026-02-12 = 3 hari × 8 jam = 24 JPL
+        $this->table()
+            ->assertSee('24 JPL')
+            ->assertSee('Rp 750.000')
+            ->assertSee('Biaya kolektif')
+            ->set('search', 'Kebun Sungai Paring')
+            ->assertSee('Alice Peserta')
+            ->assertDontSee('Bob Peserta');
     }
 }

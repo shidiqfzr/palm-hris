@@ -6,6 +6,7 @@ use App\Livewire\Tables\TrainingTable;
 use App\Models\Employee;
 use App\Models\Training;
 use App\Models\User;
+use App\Services\TrainingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -28,7 +29,7 @@ class TrainingTableTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
 
         $this->employee = Employee::factory()->create();
         $this->other = Employee::factory()->create();
@@ -108,9 +109,9 @@ class TrainingTableTest extends TestCase
             ->assertDontSeeHtml("sortBy('jenis')")
             ->assertDontSeeHtml("sortBy('sertifikat')")
             ->assertDontSeeHtml("sortBy('aksi')")
-            // A cancelled delete confirm must stop the wire:click listener (Livewire ignores preventDefault).
-            ->assertSeeHtml('event.stopImmediatePropagation()')
-            ->assertDontSeeHtml('return confirm(');
+            // Delete confirmation uses the shared x-admin.modal dialog rather than browser confirm().
+            ->assertSee('Hapus Riwayat Pelatihan')
+            ->assertDontSeeHtml('confirm(');
 
         $this->assertCount(7, $component->instance()->rows->items());
         $this->assertSame([10, 25, 50, 100], invade($component->instance())->perPageOptions());
@@ -175,19 +176,79 @@ class TrainingTableTest extends TestCase
     public function test_row_action_still_works(): void
     {
         $training = Training::where('judul', 'Pelatihan 07')->firstOrFail();
+        $training->employees()->attach($this->other->nik);
+        app(TrainingService::class)->recalculateManHours($training);
+        $this->assertSame(80, (int) $training->fresh()->jumlah_man_hours);
 
         $this->table()
+            ->set('deleteReason', 'Karyawan batal mengikuti pelatihan karena penugasan lain')
             ->call('detachTraining', $training->id)
+            ->assertDispatched('training-row-detached')
             ->assertDontSee('Pelatihan 07');
 
         $this->assertFalse($training->employees()->where('employee_nik', $this->employee->nik)->exists());
         $this->assertNotNull(Training::find($training->id));
+        $this->assertSame(40, (int) $training->fresh()->jumlah_man_hours);
+        $this->assertDatabaseHas('master_audit_logs', [
+            'action' => 'training.participant_removed',
+            'entity_type' => 'training',
+            'entity_id' => $training->id,
+            'reason' => 'Karyawan batal mengikuti pelatihan karena penugasan lain',
+        ]);
 
         // Livewire drops flash data at the end of an update request that does not redirect, so the
         // flashed text is checked by invoking the action directly on a mounted instance.
         $second = Training::where('judul', 'Pelatihan 06')->firstOrFail();
-        $this->table()->instance()->detachTraining($second->id);
+        $instance = $this->table()->instance();
+        $instance->deleteReason = 'Penyesuaian ulang data kepesertaan';
+        $instance->detachTraining($second->id);
         $this->assertSame('Pelatihan berhasil dihapus dari karyawan.', session('message'));
+    }
+
+    public function test_detach_training_requires_valid_reason(): void
+    {
+        $training = Training::where('judul', 'Pelatihan 07')->firstOrFail();
+
+        $this->table()
+            ->set('deleteReason', 'kurang')
+            ->call('detachTraining', $training->id)
+            ->assertHasErrors(['deleteReason'])
+            ->assertNotDispatched('training-row-detached');
+
+        $this->assertTrue($training->employees()->where('employee_nik', $this->employee->nik)->exists());
+    }
+
+    public function test_non_admin_cannot_mount_training_table(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'user']));
+
+        Livewire::test(TrainingTable::class, ['employeeId' => $this->employee->nik])
+            ->assertForbidden();
+
+        $training = Training::where('judul', 'Pelatihan 07')->firstOrFail();
+        $this->actingAs(User::factory()->create(['role' => 'kabag_sdm']));
+
+        Livewire::test(TrainingTable::class, ['employeeId' => $this->employee->nik])
+            ->assertOk()
+            ->assertDontSee('Hapus Pelatihan')
+            ->set('deleteReason', 'Permintaan pelepasan peserta uji coba')
+            ->call('detachTraining', $training->id)
+            ->assertForbidden();
+    }
+
+    public function test_certificate_link_uses_authorized_stream_route(): void
+    {
+        $training = Training::where('judul', 'Pelatihan 07')->firstOrFail();
+        $training->employees()->updateExistingPivot($this->employee->nik, ['sertifikat' => 'sertifikat/demo.pdf']);
+
+        $expectedUrl = route('admin.trainings.participants.certificate', [
+            'training' => $training->id,
+            'employee' => $this->employee->nik,
+        ]);
+
+        $this->table()
+            ->assertSeeHtml('href="'.$expectedUrl.'"')
+            ->assertDontSeeHtml('storage/sertifikat/demo.pdf');
     }
 
     public function test_employee_id_cannot_be_changed_from_the_client(): void
@@ -207,5 +268,92 @@ class TrainingTableTest extends TestCase
             ->assertSeeHtml('wire:loading.delay.class.remove="hidden" wire:target="'.$targets.'"')
             ->assertSeeHtml('wire:loading.attr="aria-busy" wire:target="'.$targets.'"')
             ->assertSeeHtml('wire:loading.attr="disabled" wire:target="detachTraining"');
+    }
+
+    public function test_renders_indonesian_dates_jpl_and_neutral_missing_certificate_badge(): void
+    {
+        // Multi-day August training (5 days * 8 jam = 40 jam) + single-day training (1 day * 6 jam = 6 jam).
+        $this->makeTraining([
+            'judul' => 'Pelatihan Agustus Multi Hari',
+            'jenis' => 'Leadership',
+            'metode' => 'In-House Training',
+            'tanggal_mulai' => '2026-08-01',
+            'tanggal_akhir' => '2026-08-05',
+            'jam_belajar_per_hari' => 8,
+        ])->employees()->attach($this->employee->nik);
+
+        $this->makeTraining([
+            'judul' => 'Workshop Sehari',
+            'jenis' => 'Teknis Kelapa Sawit',
+            'metode' => 'Workshop Praktik',
+            'tanggal_mulai' => '2026-09-10',
+            'tanggal_akhir' => '2026-09-10',
+            'jam_belajar_per_hari' => 6,
+        ])->employees()->attach($this->employee->nik);
+
+        $html = $this->table()->set('perPage', 25)->html();
+
+        // Carbon Indonesian uses 'Agt' for August; single-day training omits duplicate end date.
+        $this->assertStringContainsString('01 Agt 2026', $html);
+        $this->assertStringContainsString('05 Agt 2026', $html);
+        $this->assertStringContainsString('10 Sep 2026', $html);
+        $this->assertStringNotContainsString('10 Sep 2026 &ndash; 10 Sep 2026', $html);
+
+        // Individual JPL column and clean 2-line Jenis / Metode stack.
+        $this->assertStringContainsString('JPL', $html);
+        $this->assertStringContainsString('40', $html);
+        $this->assertStringContainsString('In-House Training', $html);
+
+        // Missing certificate uses neutral surface badge with uniform text-[11px] sizing (never warning amber).
+        $this->assertStringContainsString('Belum Ada', $html);
+        $this->assertStringContainsString('bg-surface-100 text-surface-600 border border-surface-200 text-[11px]', $html);
+        $this->assertStringNotContainsString('bg-warning-50 text-warning-800', $html);
+    }
+
+    public function test_effective_days_and_participant_override_govern_individual_jpl_and_summary(): void
+    {
+        $service = app(TrainingService::class);
+        $freshEmployee = Employee::factory()->create();
+
+        // Program dengan jendela akses 10 hari tetapi hari belajar efektif = 1 hari x 2 jam = 2 JPL
+        $elearning = $this->makeTraining([
+            'judul' => 'PALMS : Business Strategy & Execution',
+            'jenis' => 'Soft Competency',
+            'metode' => 'Online',
+            'tanggal_mulai' => now()->format('Y-m-d'),
+            'tanggal_akhir' => now()->addDays(9)->format('Y-m-d'),
+            'jumlah_hari' => 1,
+            'jam_belajar_per_hari' => 2,
+        ]);
+        $elearning->employees()->attach($freshEmployee->nik);
+        $service->recalculateManHours($elearning);
+
+        $this->assertSame(1, $elearning->effective_days);
+        $this->assertSame(2, $elearning->individual_jpl);
+        $this->assertSame(2, (int) $elearning->fresh()->jumlah_man_hours);
+
+        // Pelatihan kedua dengan override durasi khusus peserta (3 hari x 6 jam = 18 JPL)
+        $custom = $this->makeTraining([
+            'judul' => 'Workshop Lapangan',
+            'tanggal_mulai' => now()->subDays(5)->format('Y-m-d'),
+            'tanggal_akhir' => now()->subDays(1)->format('Y-m-d'),
+            'jam_belajar_per_hari' => 8,
+        ]);
+        $custom->employees()->attach($freshEmployee->nik, [
+            'jumlah_hari' => 3,
+            'jam_belajar_per_hari' => 6,
+        ]);
+        $service->recalculateManHours($custom);
+
+        $summary = $service->employeeLearningSummary($freshEmployee);
+        $this->assertSame(2, $summary['total_trainings']);
+        $this->assertSame(20, $summary['total_man_hours']);
+        $this->assertSame(20, $summary['year_man_hours']);
+
+        // Tabel profil karyawan menampilkan JPL per peserta (18 jam) bukan bawaan program (40 jam)
+        $component = Livewire::test(TrainingTable::class, ['employeeId' => $freshEmployee->nik])
+            ->assertSeeInOrder(['Workshop Lapangan', '18', 'jam']);
+        $plain = preg_replace('/\s+/', ' ', strip_tags($component->html())) ?? '';
+        $this->assertDoesNotMatchRegularExpression('/\b40\s+jam\b/', $plain);
     }
 }

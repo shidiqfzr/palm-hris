@@ -32,6 +32,7 @@ class StructureReaderTest extends TestCase
                     'wilayah' => 'Regional Office (Kantor Direksi Pontianak)',
                     'urutan' => 3,
                     'is_active' => true,
+                    'operational_status' => 'aktif',
                     'seats' => ['Kepala Bagian Tanaman' => ['rm_level' => 'RM-1', 'level' => 'Karpim', 'bidang' => 'TAN', 'kuota' => 1]],
                 ],
             ],

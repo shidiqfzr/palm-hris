@@ -1,14 +1,8 @@
-<div class="inline-flex items-center gap-2">
-    <a href="{{ route('admin.evaluations.show', $row->id) }}"
-       class="w-8 h-8 flex items-center justify-center rounded-md bg-info text-white hover:bg-info transition"
-       title="Lihat Detail">
-        <i class="fas fa-eye" aria-hidden="true"></i>
-    </a>
-
-    <button wire:click="deleteRow({{ $row->id }})" wire:loading.attr="disabled" wire:target="deleteRow"
-            onclick="confirm('Yakin ingin menghapus data evaluasi ini?') || event.stopImmediatePropagation()"
-            class="w-8 h-8 flex items-center justify-center rounded-md bg-danger text-white hover:bg-danger transition"
-            title="Hapus">
-        <i class="fas fa-trash" aria-hidden="true"></i>
-    </button>
-</div>
+<x-admin.row-menu :label="'evaluasi tahun '.$row->tahun">
+    <x-admin.master.menu-item icon="fas fa-eye" :href="route('admin.evaluations.show', $row->id)">Lihat Detail</x-admin.master.menu-item>
+    @can(\App\Support\HrisPermission::PENILAIAN_MANAGE)
+        <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.evaluations.edit', $row->id)">Ubah Evaluasi</x-admin.master.menu-item>
+        <x-admin.master.menu-item icon="fas fa-trash-can" tone="danger" separated
+            @click="targetId = {{ $row->id }}; targetLabel = {{ \Illuminate\Support\Js::from('Evaluasi Tahun '.$row->tahun) }}; $wire.clearDeleteState(); confirmOpen = true">Hapus Evaluasi</x-admin.master.menu-item>
+    @endcan
+</x-admin.row-menu>

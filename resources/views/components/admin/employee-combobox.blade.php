@@ -30,13 +30,14 @@
             @endif
         },
         get filtered() {
-            if (!this.search.trim()) return this.employeesList;
-            const q = this.search.toLowerCase();
+            const tokens = String(this.search || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+            if (tokens.length === 0) return this.employeesList;
             return this.employeesList.filter(e =>
-                (e.nama && e.nama.toLowerCase().includes(q)) ||
-                (e.nik && e.nik.toLowerCase().includes(q)) ||
-                (e.jabatan && e.jabatan.toLowerCase().includes(q)) ||
-                (e.unit_kerja && e.unit_kerja.toLowerCase().includes(q))
+                [e.nama, e.nik, e.jabatan, e.unit_kerja].some(field => {
+                    if (!field) return false;
+                    const text = String(field).toLowerCase();
+                    return tokens.every(tok => text.includes(tok));
+                })
             );
         },
         select(nik) {

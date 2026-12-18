@@ -117,6 +117,22 @@ class ViewDesignGuardTest extends TestCase
         );
     }
 
+    public function test_data_tables_use_uniform_xs_body_typography(): void
+    {
+        $this->assertNoViolations(
+            $this->scan('/<(?:table|tbody)(?=[\s>])(?:"[^"]*"|\'[^\']*\'|->|=>|[^>"\'])*\btext-(?:sm|base|lg)\b(?:"[^"]*"|\'[^\']*\'|->|=>|[^>"\'])*>/', fn () => true),
+            'Seluruh tabel data memakai tipografi badan seragam text-xs, bukan text-sm/base/lg (DESIGN.md §7.5).'
+        );
+    }
+
+    public function test_views_never_use_native_browser_confirm_dialogs(): void
+    {
+        $this->assertNoViolations(
+            $this->occurrences('/\bon(?:submit|click)="[^"]*\bconfirm\s*\(|\breturn\s+confirm\s*\(/i'),
+            'Konfirmasi penghapusan wajib memakai x-admin.confirm-delete-modal / x-admin.modal, bukan dialog confirm() bawaan peramban (DESIGN.md §7.5, §7.6).'
+        );
+    }
+
     public function test_every_nav_landmark_is_labelled(): void
     {
         $this->assertNoViolations(
@@ -226,6 +242,59 @@ class ViewDesignGuardTest extends TestCase
         $this->assertNoViolations($violations, 'Pesan validasi/notifikasi tidak boleh menyebut nama dokumen internal (AGENTS.md aturan 6).');
     }
 
+    public function test_views_use_indonesian_impor_and_ekspor_in_visible_text(): void
+    {
+        $violations = [];
+        $preserveNewlines = static fn (array $m): string => str_repeat("\n", substr_count($m[0], "\n"));
+
+        foreach (self::views() as $path => $source) {
+            // 1. Atribut HTML yang terlihat pengguna akhir (title, aria-label, placeholder, label)
+            if (preg_match_all('/\b(?:title|aria-label|placeholder|label)="([^"]*)"/', $source, $attrMatches, PREG_OFFSET_CAPTURE)) {
+                foreach ($attrMatches[1] as [$value, $offset]) {
+                    if (preg_match('/\b(?:import|export)\b/i', $value)) {
+                        $violations[] = $path.':'.(substr_count($source, "\n", 0, $offset) + 1);
+                    }
+                }
+            }
+
+            // 2. Literal string berspasi di dalam ekspresi cetak Blade {{ ... }} (selain route/config/view)
+            if (preg_match_all('/\{\{(.*?)\}\}/s', $source, $bladeMatches, PREG_OFFSET_CAPTURE)) {
+                foreach ($bladeMatches[1] as [$expr, $exprOffset]) {
+                    $cleaned = preg_replace('/\b(?:route|config|view)\s*\([^)]*\)/', '', $expr);
+                    if (preg_match_all("/'([^']*\\s[^']*)'/", $cleaned, $strMatches, PREG_OFFSET_CAPTURE)) {
+                        foreach ($strMatches[1] as [$literal, $litOffset]) {
+                            if (preg_match('/\b(?:import|export)\b/i', $literal)) {
+                                $violations[] = $path.':'.(substr_count($source, "\n", 0, $exprOffset + $litOffset) + 1);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Teks terlihat di antara tag HTML setelah menyingkirkan script, style, PHP, Blade, dan tag
+            $visible = preg_replace_callback('/<script\b[^>]*>.*?<\/script>/is', $preserveNewlines, $source);
+            $visible = preg_replace_callback('/<style\b[^>]*>.*?<\/style>/is', $preserveNewlines, $visible);
+            $visible = preg_replace_callback('/@php\b.*?@endphp/s', $preserveNewlines, $visible);
+            $visible = preg_replace_callback('/\{\{.*?\}\}|\{!!.*?!!\}/s', $preserveNewlines, $visible);
+            $visible = preg_replace_callback('/@[a-zA-Z_]+\s*\((?:[^()]|\((?:[^()]|\([^)]*\))*\))*\)/s', $preserveNewlines, $visible);
+            $visible = preg_replace_callback('/<\/?[a-zA-Z][\w:-]*'.self::TAG_BODY.'>/s', $preserveNewlines, $visible);
+
+            if (preg_match_all('/\b(?:import|export)\b/i', $visible, $textMatches, PREG_OFFSET_CAPTURE)) {
+                foreach ($textMatches[0] as [, $offset]) {
+                    $violations[] = $path.':'.(substr_count($visible, "\n", 0, $offset) + 1);
+                }
+            }
+        }
+
+        $violations = array_values(array_unique($violations));
+        sort($violations);
+
+        $this->assertNoViolations(
+            $violations,
+            'Teks antarmuka pengguna wajib memakai istilah baku "Impor" / "Ekspor", bukan ejaan Inggris "Import" / "Export" (DOMAIN.md §2.0).'
+        );
+    }
+
     public function test_unescaped_blade_output_is_limited_to_the_highlight_component(): void
     {
         $violations = array_filter(
@@ -243,7 +312,7 @@ class ViewDesignGuardTest extends TestCase
     {
         $this->assertNoViolations(
             $this->occurrences('/(?:parseInt\([^)]*\)|\byear|\bmonth)\s*[-+]\s*(?:56|6)\b/'),
-            'Batas Usia Pensiun & MBT wajib bersumber dari KepegawaianPolicy, bukan angka literal di view (DOMAIN.md Bab 5.1).'
+            'Batas Usia Pensiun wajib bersumber dari KepegawaianPolicy, bukan angka literal di view (aturan tata kelola SDM).'
         );
     }
 
@@ -306,21 +375,13 @@ class ViewDesignGuardTest extends TestCase
         );
     }
 
-    public function test_shared_header_and_form_components_carry_no_decorative_gradient(): void
+    public function test_views_carry_no_decorative_gradient(): void
     {
-        // DESIGN.md §1 dan §5.2: gradien dekoratif dilarang. Kepala halaman dan komponen formulir dipakai
-        // di setiap halaman admin, sehingga pelanggaran di sini menyebar ke seluruh aplikasi.
-        $violations = [];
-
-        foreach (self::views() as $path => $source) {
-            $shared = $path === 'components/admin/page-header.blade.php' || str_starts_with($path, 'components/admin/form/');
-
-            if ($shared && str_contains($source, 'gradient')) {
-                $violations[] = $path;
-            }
-        }
-
-        $this->assertSame([], $violations, 'Komponen bersama tidak boleh memakai gradien dekoratif (DESIGN.md §1, §5.2).');
+        // DESIGN.md §1 dan §5.2: gradien dekoratif (bg-gradient-*) dilarang di seluruh aplikasi.
+        $this->assertNoViolations(
+            $this->occurrences('/\bbg-gradient-/'),
+            'Gradien dekoratif (bg-gradient-*) dilarang; gunakan warna solid token (DESIGN.md §1, §5.2).'
+        );
     }
 
     public function test_module_index_pages_use_the_shared_header_and_flash(): void
@@ -423,17 +484,9 @@ class ViewDesignGuardTest extends TestCase
             'components/admin/file-upload.blade.php',
             'components/admin/file-dropzone.blade.php',
         ];
-        // Utang desain tercatat (DESIGN.md §17 D20): form lama yang belum dimigrasi ke komponen bersama. Tidak boleh bertambah.
-        $debt = [
-            ...$shared,
-            'components/admin/employee-form.blade.php',
-            'admin/trainings/add-participant.blade.php',
-            'admin/trainings/edit-participant.blade.php',
-        ];
-
         $violations = array_values(array_filter(
             $this->tags('input', fn (string $tag) => preg_match('/type=["\']file["\']/', $tag) === 1),
-            fn (string $location) => ! in_array(explode(':', $location)[0], $debt, true),
+            fn (string $location) => ! in_array(explode(':', $location)[0], $shared, true),
         ));
 
         $this->assertNoViolations(
@@ -444,8 +497,8 @@ class ViewDesignGuardTest extends TestCase
 
     public function test_table_cards_always_carry_the_shared_table_header(): void
     {
-        // Pengecualian: cangkang komponen itu sendiri dan tabel sematan profil pengguna non-admin (utang D21).
-        $allowed = ['components/admin/table/card.blade.php', 'user/trainings/show.blade.php'];
+        // Pengecualian: cangkang komponen itu sendiri.
+        $allowed = ['components/admin/table/card.blade.php'];
 
         $violations = [];
         foreach (self::views() as $path => $source) {
@@ -460,6 +513,41 @@ class ViewDesignGuardTest extends TestCase
         $this->assertNoViolations(
             $violations,
             'Kartu tabel (x-admin.table.card) wajib memuat bilah judul bersama x-admin.table.header; dilarang membuat header tabel sendiri (DESIGN.md §7.5).'
+        );
+    }
+
+    public function test_views_never_use_visible_native_select_elements(): void
+    {
+        $violations = $this->tags('select', fn (string $tag) => ! str_contains($tag, 'sr-only'));
+
+        $this->assertNoViolations(
+            $violations,
+            'Dropdown wajib memakai custom listbox bertema hijau (x-admin.listbox, x-admin.filter-select, x-admin.form.select, atau x-admin.searchable-select); elemen <select> native hanya boleh tampil sebagai backing control sr-only (DESIGN.md §3.1, §7.5).'
+        );
+    }
+
+    public function test_blade_component_string_props_never_double_escape_ampersands(): void
+    {
+        // Komponen Blade mencetak prop melalui {{ $prop }}, sehingga "&amp;" pada string prop akan tampil harfiah ke pengguna.
+        $violations = $this->scan(
+            '/<x-[\w.:-]+'.self::TAG_BODY.'>/',
+            fn (string $tag) => preg_match('/\b(?:title|subtitle|label|helper|placeholder|description|empty-text|button-text)="[^"]*&amp;/', $tag) === 1
+        );
+
+        $this->assertNoViolations(
+            $violations,
+            'Atribut string komponen Blade (<x-...>) tidak boleh memakai "&amp;" karena akan ter-escape ganda; tulis "&" biasa.'
+        );
+    }
+
+    public function test_listbox_compact_variant_fills_its_container_width(): void
+    {
+        $source = self::views()['components/admin/listbox.blade.php'] ?? '';
+
+        $this->assertStringContainsString(
+            "'compact' => 'w-full ",
+            $source,
+            'Varian compact pada x-admin.listbox wajib memakai w-full agar ikon panah kanan tetap berada di dalam kotak trigger.'
         );
     }
 

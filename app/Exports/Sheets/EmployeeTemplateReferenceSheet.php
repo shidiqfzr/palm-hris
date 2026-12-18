@@ -29,7 +29,7 @@ class EmployeeTemplateReferenceSheet implements FromArray, WithEvents, WithHeadi
         return [
             'UNIT KERJA RESMI',
             'STRATA KARYAWAN',
-            'RM LEVEL',
+            'RM BAND',
             'STATUS KARYAWAN',
             'STATUS JABATAN UTAMA',
             'JALUR MASUK',
@@ -126,6 +126,8 @@ class EmployeeTemplateReferenceSheet implements FromArray, WithEvents, WithHeadi
                 ]);
 
                 $sheet->getRowDimension(1)->setRowHeight(26);
+                $sheet->freezePane('A2', 'A2');
+                $sheet->setSelectedCell('A2');
             },
         ];
     }

@@ -18,6 +18,7 @@
     'hasPulse' => false,
     'theme' => 'primary',
     'badge' => null,
+    'badgeTheme' => null,
     'href' => null,
     'tabKey' => null,
     'activeTabVar' => 'activeFilterTab',
@@ -125,6 +126,17 @@
         ],
     };
 
+    $badgePalette = [
+        'primary' => 'bg-primary-50 text-primary-800 border border-primary-200/80',
+        'info' => 'bg-info-50 text-info-800 border border-info-200/80',
+        'earth' => 'bg-earth-50 text-earth-800 border border-earth-200/80',
+        'warning' => 'bg-warning-50 text-warning-800 border border-warning-200/80',
+        'danger' => 'bg-danger-50 text-danger-700 border border-danger-200/80',
+        'teal' => 'bg-teal-50 text-teal-800 border border-teal-200/80',
+        'neutral' => 'bg-surface-100 text-surface-700 border border-surface-200/80',
+    ];
+    $badgeClass = $badgeTheme ? ($badgePalette[$badgeTheme] ?? $themeConfig['badge']) : $themeConfig['badge'];
+
     $valueColorClass = $useColoredValue ? $themeConfig['value'] : 'text-surface-900';
     $cursorClass = $isInteractive ? 'cursor-pointer' : 'cursor-default';
     $containerBase = 'relative group rounded-2xl border p-4 sm:p-5 transition-all duration-200 flex flex-col justify-between bg-white text-left overflow-hidden shadow-2xs ' . $cursorClass . ' ' . $class;
@@ -182,12 +194,12 @@
                 @if ($xText)
                     <span x-text="{{ $xText }}">0</span>
                 @else
-                    {{ is_numeric($value) ? number_format($value) : ($value ?? '0') }}
+                    {{ is_numeric($value) ? number_format((float) $value, 0, ',', '.') : ($value ?? '0') }}
                 @endif
             </span>
 
             @if ($badge)
-                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 {{ $themeConfig['badge'] }}">
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 {{ $badgeClass }}">
                     {{ $badge }}
                 </span>
             @endif

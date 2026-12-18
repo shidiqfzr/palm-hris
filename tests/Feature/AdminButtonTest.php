@@ -50,7 +50,12 @@ class AdminButtonTest extends TestCase
         $view = $this->blade('<x-admin.button icon="fas fa-check">Simpan</x-admin.button>');
 
         $view->assertSee('<i class="fas fa-check', false);
+        $view->assertSee('leading-none shrink-0 translate-y-px', false);
         $view->assertSee('aria-hidden="true"', false);
+
+        $small = $this->blade('<x-admin.button variant="soft" size="sm" icon="fas fa-plus">Tambah</x-admin.button>');
+        $small->assertSee('gap-1.5', false);
+        $small->assertSee('text-[11px] leading-none shrink-0 translate-y-px', false);
     }
 
     public function test_livewire_target_disables_the_button_and_swaps_the_icon_for_a_spinner(): void

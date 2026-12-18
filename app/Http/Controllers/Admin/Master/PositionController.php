@@ -21,6 +21,7 @@ class PositionController extends Controller
      */
     public function store(Request $request, MasterFormasiService $service)
     {
+        $this->authorizeStructure();
         $validated = $request->validate([
             'nama' => 'required|string|max:255|unique:positions,nama',
             'bidang' => 'nullable|string|in:TAN,TEK,KEU,UMU',
@@ -68,6 +69,7 @@ class PositionController extends Controller
      */
     public function update(Request $request, Position $position, MasterFormasiService $service)
     {
+        $this->authorizeStructure();
         $validated = $request->validate([
             'nama' => 'required|string|max:255|unique:positions,nama,'.$position->id,
             'bidang' => 'nullable|string|in:TAN,TEK,KEU,UMU',
@@ -99,6 +101,7 @@ class PositionController extends Controller
      */
     public function toggleStatus(Request $request, Position $position, MasterFormasiService $service)
     {
+        $this->authorizeStructure();
         $activate = ! $position->is_active;
 
         try {
@@ -118,6 +121,7 @@ class PositionController extends Controller
      */
     public function destroy(Request $request, Position $position, MasterFormasiService $service)
     {
+        $this->authorizeStructure();
         $nama = $position->nama;
 
         try {

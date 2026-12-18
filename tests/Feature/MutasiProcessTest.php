@@ -6,6 +6,7 @@ use App\Livewire\Admin\MutasiProcess;
 use App\Models\Employee;
 use App\Models\Evaluation;
 use App\Models\JobHistory;
+use App\Models\MutasiChainProposal;
 use App\Models\Position;
 use App\Models\Unit;
 use App\Models\User;
@@ -25,7 +26,7 @@ class MutasiProcessTest extends TestCase
         parent::setUp();
 
         // The screen is admin-only; every Livewire test below runs as an admin unless it says otherwise
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kabag_sdm']));
 
         // Base Setup for all tests
         Unit::factory()->create(['nama' => 'Bagian SDM', 'wilayah' => 'Regional Office (Kantor Direksi Pontianak)']);
@@ -48,10 +49,10 @@ class MutasiProcessTest extends TestCase
             ->set('form.employeeNik', $emp->nik)
             ->set('form.jenisMutasi', 'PROMOSI')
             ->set('form.targetUnitKerja', 'Bagian SDM')
-            ->assertSeeHtml('<option value="Kepala Bagian SDM">Kepala Bagian SDM</option>')
-            ->assertDontSeeHtml('<option value="General Manager SDM">General Manager SDM</option>') // Two bands up must not appear
-            ->assertDontSeeHtml('<option value="Staff SDM">Staff SDM</option>') // Lower rank should not appear
-            ->assertDontSeeHtml('<option value="Asisten SDM">Asisten SDM</option>'); // Same rank should not appear
+            ->assertSeeHtml('data-option-value="Kepala Bagian SDM"')
+            ->assertDontSeeHtml('data-option-value="General Manager SDM"') // Two bands up must not appear
+            ->assertDontSeeHtml('data-option-value="Staff SDM"') // Lower rank should not appear
+            ->assertDontSeeHtml('data-option-value="Asisten SDM"'); // Same rank should not appear
     }
 
     public function test_sanksi_indisipliner_requires_tanggal_berakhir()
@@ -299,7 +300,7 @@ class MutasiProcessTest extends TestCase
     {
         Storage::fake('local');
 
-        $user = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'kabag_sdm']);
 
         $emp = Employee::factory()->create(['jabatan' => 'Asisten Kebun A', 'unit_kerja' => 'Kebun Sawit A']);
         Storage::disk('local')->put('dokumen_sk/test_sk.pdf', 'dummy pdf content');
@@ -819,9 +820,12 @@ class MutasiProcessTest extends TestCase
             ->assertSee('Tinjau &amp; Eksekusi Mutasi', false)
             ->assertSeeHtml('data-blocked="true"');
 
-        // One primary CTA: only the blocker card links to the chain flow; the action bar keeps a disabled review button.
-        $this->assertSame(1, substr_count($c->html(), 'href="'.route('admin.mutasi.chain').'"'));
-        $this->assertMatchesRegularExpression('/<button[^>]*wire:click="openSummaryModal"[^>]*\sdisabled/', $c->html());
+        // One primary CTA: only the blocker card links to the chain flow (with prefill context); the action bar keeps a disabled review button.
+        $html = $c->html();
+        $this->assertSame(1, substr_count($html, 'href="'.route('admin.mutasi.chain')));
+        $this->assertStringContainsString('target_jabatan=Kasubag%20B', $html);
+        $this->assertStringContainsString('incumbent_nik=', $html);
+        $this->assertMatchesRegularExpression('/<button[^>]*wire:click="openSummaryModal"[^>]*\sdisabled/', $html);
     }
 
     #[DataProvider('nonChainBlocks')]
@@ -1107,8 +1111,9 @@ class MutasiProcessTest extends TestCase
             ->assertDontSee('Langkah 2 dari 2');
 
         $html = $c->html();
-        $this->assertMatchesRegularExpression('/<input[^>]*form\.alasanDispensasiDireksi"[^>]*\sdisabled/s', $html);
-        $this->assertMatchesRegularExpression('/<input[^>]*form\.tanggalDispensasiDireksi"[^>]*\sdisabled/s', $html);
+        // When blocked, the disabled inputs are omitted so the card stays clean while remaining readable.
+        $this->assertStringNotContainsString('wire:model.live.debounce.300ms="form.alasanDispensasiDireksi"', $html);
+        $this->assertStringNotContainsString('wire:model.live="form.tanggalDispensasiDireksi"', $html);
         // The approval is no longer a self-attested checkbox
         $this->assertStringNotContainsString('form.dispensasiDireksi"', $html);
     }
@@ -1142,7 +1147,9 @@ class MutasiProcessTest extends TestCase
         $this->occupiedRm1Promotion()
             ->assertSee('Profil Pejabat Petahana Saat Ini')
             ->assertSee('Kesiapan Talenta &amp; Masa Kerja', false)
-            ->assertSee('Klasifikasi Karyawan');
+            ->assertSee('Jabatan Terkini')
+            ->assertSee('Unit Kerja')
+            ->assertDontSee('Klasifikasi Karyawan');
     }
 
     public function test_incumbent_unit_tenure_is_shown_once_and_separate_from_candidate()
@@ -1310,16 +1317,498 @@ class MutasiProcessTest extends TestCase
         Livewire::actingAs($staff)->test(MutasiProcess::class)->assertForbidden();
     }
 
-    public function test_a_single_mutation_takes_effect_at_once_so_it_needs_the_approve_permission(): void
+    public function test_single_mutation_maker_checker_permissions(): void
     {
         config(['hris.permissions' => [
-            'mutasi.prepare' => ['admin', 'hr_staff'],
-            'mutasi.approve' => ['admin', 'hr_manager'],
+            'mutasi.prepare' => ['kasubbag_sdm', 'hr_staff'],
+            'mutasi.approve' => ['kabag_sdm', 'hr_manager'],
         ]]);
 
-        // Preparer role: may draft chain proposals, but cannot issue a placement on its own
-        Livewire::actingAs(User::factory()->create(['role' => 'hr_staff']))->test(MutasiProcess::class)->assertForbidden();
+        // Preparer role can compose and submit for approval (never executes directly)
+        Livewire::actingAs(User::factory()->create(['role' => 'hr_staff']))
+            ->test(MutasiProcess::class)
+            ->assertOk()
+            ->assertSee('Tinjau &amp; Ajukan Persetujuan', false)
+            ->assertDontSee('Tinjau &amp; Eksekusi Mutasi', false);
 
-        Livewire::actingAs(User::factory()->create(['role' => 'hr_manager']))->test(MutasiProcess::class)->assertOk();
+        // When four-eyes approval is active, an approver-only role cannot start a blank mutation
+        config(['hris.mutasi_chain.require_approval' => true]);
+        Livewire::actingAs(User::factory()->create(['role' => 'hr_manager']))
+            ->test(MutasiProcess::class)
+            ->assertForbidden();
+
+        // When four-eyes approval is off, an approver can execute directly
+        config(['hris.mutasi_chain.require_approval' => false]);
+        Livewire::actingAs(User::factory()->create(['role' => 'hr_manager']))
+            ->test(MutasiProcess::class)
+            ->assertOk()
+            ->assertSee('Tinjau &amp; Eksekusi Mutasi', false);
+    }
+
+    public function test_maker_can_save_draft_and_submit_single_transfer_even_when_require_approval_is_false(): void
+    {
+        config(['hris.mutasi_chain.require_approval' => false]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm', 'name' => 'Djoko Purwanto']);
+        $emp = Employee::factory()->create([
+            'jabatan' => 'Asisten A',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        Position::factory()->create(['nama' => 'Asisten B', 'rm_level' => 'RM-3']);
+        Unit::where('nama', 'Kebun Sawit A')->first()->positions()->attach(Position::where('nama', 'Asisten B')->pluck('id'));
+
+        $component = Livewire::actingAs($maker)->test(MutasiProcess::class)
+            ->set('form.employeeNik', $emp->nik)
+            ->set('form.jenisMutasi', 'MUTASI_UNIT')
+            ->set('form.targetUnitKerja', 'Kebun Sawit A')
+            ->set('form.targetJabatan', 'Asisten B')
+            ->set('form.nomorSk', 'SK/TUNGGAL/001')
+            ->set('form.tanggalSk', now()->toDateString())
+            ->set('form.tmtAwal', now()->toDateString())
+            ->set('form.catatan', 'Pengisian formasi kosong')
+            ->call('saveDraft')
+            ->assertHasNoErrors();
+
+        $draft = MutasiChainProposal::sole();
+        $this->assertSame(MutasiChainProposal::TYPE_SINGLE, $draft->type);
+        $this->assertSame(MutasiChainProposal::STATUS_DRAFT, $draft->status);
+        $this->assertSame(1, $draft->participant_count);
+
+        // Even with require_approval=false, maker can only submit for approval (never executes directly)
+        $component->call('submitMutasi')->assertHasNoErrors();
+
+        $draft->refresh();
+        $this->assertSame(MutasiChainProposal::STATUS_PENDING, $draft->status);
+        $this->assertNotNull($draft->payload_digest);
+        $this->assertSame('Asisten A', $emp->fresh()->jabatan);
+        $this->assertSame('Bagian SDM', $emp->fresh()->unit_kerja);
+    }
+
+    public function test_maker_submits_swap_proposal_and_checker_approves_it(): void
+    {
+        config(['hris.mutasi_chain.require_approval' => true]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm', 'name' => 'Djoko Purwanto']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Budi Santoso']);
+
+        $empA = Employee::factory()->create([
+            'jabatan' => 'Posisi A',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-2',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        $empB = Employee::factory()->create([
+            'jabatan' => 'Posisi B',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-2',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        Position::factory()->create(['nama' => 'Posisi A', 'rm_level' => 'RM-2']);
+        Position::factory()->create(['nama' => 'Posisi B', 'rm_level' => 'RM-2']);
+        Unit::where('nama', 'Bagian SDM')->first()->positions()->attach(
+            Position::whereIn('nama', ['Posisi A', 'Posisi B'])->pluck('id')
+        );
+
+        Livewire::actingAs($maker)->test(MutasiProcess::class)
+            ->set('form.employeeNik', $empA->nik)
+            ->set('form.jenisMutasi', 'ROTASI')
+            ->set('form.targetUnitKerja', 'Bagian SDM')
+            ->set('form.targetJabatan', 'Posisi B')
+            ->set('form.swapConfirmed', true)
+            ->set('form.nomorSk', 'SK/SWAP/001')
+            ->set('form.tanggalSk', now()->toDateString())
+            ->set('form.tmtAwal', now()->toDateString())
+            ->set('form.catatan', 'Rotasi silang unit')
+            ->call('submitForApproval')
+            ->assertHasNoErrors();
+
+        $proposal = MutasiChainProposal::sole();
+        $this->assertSame(MutasiChainProposal::TYPE_SINGLE, $proposal->type);
+        $this->assertSame(2, $proposal->participant_count);
+        $this->assertSame(MutasiChainProposal::STATUS_PENDING, $proposal->status);
+
+        // Checker reviews & approves
+        Livewire::actingAs($checker)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->assertSee('Tinjau &amp; Setujui Usulan', false)
+            ->call('approveProposal')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('admin.mutasi.index', ['tab' => 'history']));
+
+        $proposal->refresh();
+        $this->assertSame(MutasiChainProposal::STATUS_EXECUTED, $proposal->status);
+        $this->assertSame($checker->id, $proposal->decided_by);
+        $this->assertNotNull($proposal->batch_id);
+
+        $this->assertSame('Posisi B', $empA->fresh()->jabatan);
+        $this->assertSame('Posisi A', $empB->fresh()->jabatan);
+        $this->assertSame($maker->id, JobHistory::where('employee_nik', $empA->nik)->latest('id')->first()->created_by);
+    }
+
+    public function test_checker_can_reject_single_proposal_and_maker_can_revise_and_resubmit(): void
+    {
+        config(['hris.mutasi_chain.require_approval' => true]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
+        $emp = Employee::factory()->create([
+            'jabatan' => 'Asisten A',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        Position::factory()->create(['nama' => 'Asisten B', 'rm_level' => 'RM-3']);
+        Unit::where('nama', 'Kebun Sawit A')->first()->positions()->attach(Position::where('nama', 'Asisten B')->pluck('id'));
+
+        Livewire::actingAs($maker)->test(MutasiProcess::class)
+            ->set('form.employeeNik', $emp->nik)
+            ->set('form.jenisMutasi', 'MUTASI_UNIT')
+            ->set('form.targetUnitKerja', 'Kebun Sawit A')
+            ->set('form.targetJabatan', 'Asisten B')
+            ->set('form.nomorSk', 'SK/REV/001')
+            ->set('form.tanggalSk', now()->toDateString())
+            ->set('form.tmtAwal', now()->toDateString())
+            ->set('form.catatan', 'Usulan mutasi awal')
+            ->call('submitForApproval');
+
+        $proposal = MutasiChainProposal::sole();
+
+        // Short rejection reason fails validation
+        Livewire::actingAs($checker)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->set('rejectReason', 'pendek')
+            ->call('rejectProposal')
+            ->assertHasErrors(['rejectReason']);
+
+        // Valid rejection returns proposal to maker
+        Livewire::actingAs($checker)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->set('rejectReason', 'Nomor SK belum sesuai nota dinas Direksi.')
+            ->call('rejectProposal')
+            ->assertHasNoErrors();
+
+        $proposal->refresh();
+        $this->assertSame(MutasiChainProposal::STATUS_REJECTED, $proposal->status);
+        $this->assertSame('Asisten A', $emp->fresh()->jabatan);
+
+        // Maker revises and resubmits
+        Livewire::actingAs($maker)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->set('form.nomorSk', 'SK/REV/002')
+            ->call('submitForApproval')
+            ->assertHasNoErrors();
+
+        $this->assertSame(MutasiChainProposal::STATUS_PENDING, $proposal->fresh()->status);
+        $this->assertSame('SK/REV/002', $proposal->fresh()->nomor_sk);
+    }
+
+    public function test_maker_can_withdraw_pending_proposal_and_discard_unsubmitted_draft(): void
+    {
+        config(['hris.mutasi_chain.require_approval' => true]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $emp = Employee::factory()->create([
+            'jabatan' => 'Asisten A',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        Position::factory()->create(['nama' => 'Asisten B', 'rm_level' => 'RM-3']);
+        Unit::where('nama', 'Kebun Sawit A')->first()->positions()->attach(Position::where('nama', 'Asisten B')->pluck('id'));
+
+        // Unsubmitted draft can be discarded
+        Livewire::actingAs($maker)->test(MutasiProcess::class)
+            ->set('form.employeeNik', $emp->nik)
+            ->set('form.nomorSk', 'SK/DRAFT/001')
+            ->call('saveDraft')
+            ->call('discardDraft')
+            ->assertRedirect(route('admin.mutasi.index', ['tab' => 'usulan']));
+        $this->assertDatabaseCount('mutasi_chain_proposals', 0);
+
+        // Submitted proposal can be withdrawn back to draft, but cannot be discarded
+        Livewire::actingAs($maker)->test(MutasiProcess::class)
+            ->set('form.employeeNik', $emp->nik)
+            ->set('form.jenisMutasi', 'MUTASI_UNIT')
+            ->set('form.targetUnitKerja', 'Kebun Sawit A')
+            ->set('form.targetJabatan', 'Asisten B')
+            ->set('form.nomorSk', 'SK/WD/001')
+            ->set('form.tanggalSk', now()->toDateString())
+            ->set('form.tmtAwal', now()->toDateString())
+            ->set('form.catatan', 'Tarik kembali')
+            ->call('submitForApproval');
+
+        $proposal = MutasiChainProposal::sole();
+
+        Livewire::actingAs($maker)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->call('withdrawProposal')
+            ->assertHasNoErrors();
+        $this->assertSame(MutasiChainProposal::STATUS_DRAFT, $proposal->fresh()->status);
+
+        // Submitted once -> cannot be discarded
+        Livewire::actingAs($maker)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->call('discardDraft')
+            ->assertHasErrors(['form.employeeNik']);
+        $this->assertDatabaseCount('mutasi_chain_proposals', 1);
+    }
+
+    public function test_locked_single_proposal_rejects_edits_self_approval_and_tampered_digest(): void
+    {
+        config(['hris.mutasi_chain.require_approval' => true]);
+
+        $makerAndApprover = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
+        $emp = Employee::factory()->create([
+            'jabatan' => 'Asisten A',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        Position::factory()->create(['nama' => 'Asisten B', 'rm_level' => 'RM-3']);
+        Unit::where('nama', 'Kebun Sawit A')->first()->positions()->attach(Position::where('nama', 'Asisten B')->pluck('id'));
+
+        Livewire::actingAs($makerAndApprover)->test(MutasiProcess::class)
+            ->set('form.employeeNik', $emp->nik)
+            ->set('form.jenisMutasi', 'MUTASI_UNIT')
+            ->set('form.targetUnitKerja', 'Kebun Sawit A')
+            ->set('form.targetJabatan', 'Asisten B')
+            ->set('form.nomorSk', 'SK/LOCK/001')
+            ->set('form.tanggalSk', now()->toDateString())
+            ->set('form.tmtAwal', now()->toDateString())
+            ->set('form.catatan', 'Kunci isian')
+            ->call('submitForApproval');
+
+        $proposal = MutasiChainProposal::sole();
+
+        // Locked pending proposal rejects client mutations
+        Livewire::actingAs($makerAndApprover)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->set('form.nomorSk', 'SK/TAMPERED')
+            ->assertForbidden();
+
+        // Maker cannot approve own proposal even if granted mutasi.approve
+        $perms = config('hris.permissions');
+        $perms['mutasi.approve'] = ['kabag_sdm', 'kasubbag_sdm'];
+        config(['hris.permissions' => $perms]);
+        Livewire::actingAs($makerAndApprover)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->call('approveProposal')
+            ->assertHasErrors(['form.employeeNik']);
+
+        // Tampering payload in DB fails SHA-256 verification during approval
+        $payload = $proposal->payload;
+        $payload['new_golongan'] = 'IVC/00';
+        $proposal->forceFill(['payload' => $payload])->save();
+
+        Livewire::actingAs($checker)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->call('approveProposal')
+            ->assertHasErrors(['form.employeeNik']);
+
+        $this->assertSame('Asisten A', $emp->fresh()->jabatan);
+    }
+
+    public function test_mutasi_hub_gates_compose_buttons_by_permission_and_approval_policy(): void
+    {
+        config(['hris.mutasi_chain.require_approval' => true]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
+
+        $this->actingAs($maker)
+            ->get(route('admin.mutasi.index'))
+            ->assertOk()
+            ->assertSee('Buat Mutasi Baru')
+            ->assertSee('Mutasi Tunggal &amp; Swap', false)
+            ->assertSee('Usulan Mutasi');
+
+        $this->actingAs($checker)
+            ->get(route('admin.mutasi.index'))
+            ->assertOk()
+            ->assertDontSee('Buat Mutasi Baru')
+            ->assertSee('Usulan Mutasi');
+    }
+
+    public function test_hr_operator_cannot_initiate_or_approve_self_mutation(): void
+    {
+        config(['hris.mutasi_chain.require_approval' => true]);
+
+        $selfEmp = Employee::factory()->create([
+            'nik' => '13004853',
+            'nama' => 'Djoko Purwanto',
+            'jabatan' => 'Kasubbag SDM',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-2',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        $checkerEmp = Employee::factory()->create([
+            'nik' => '13004620',
+            'nama' => 'Kabag SDM',
+            'jabatan' => 'Kepala Bagian SDM',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-1',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        Position::factory()->create(['nama' => 'Kepala Bagian SDM', 'rm_level' => 'RM-1']);
+        Position::factory()->create(['nama' => 'Kepala Sub Bagian Kosong', 'rm_level' => 'RM-2']);
+        Unit::where('nama', 'Bagian SDM')->first()->positions()->attach(
+            Position::whereIn('nama', ['Kepala Bagian SDM', 'Kepala Sub Bagian Kosong'])->pluck('id')
+        );
+
+        $makerSelf = User::factory()->create([
+            'role' => 'kasubbag_sdm',
+            'employee_nik' => $selfEmp->nik,
+            'name' => 'Djoko Purwanto',
+        ]);
+        $otherMaker = User::factory()->create([
+            'role' => 'kasubbag_sdm',
+            'employee_nik' => '99000088',
+            'name' => 'Rina Wijaya',
+        ]);
+        $checkerSelf = User::factory()->create([
+            'role' => 'kabag_sdm',
+            'employee_nik' => $checkerEmp->nik,
+            'name' => 'Kabag SDM',
+        ]);
+
+        // 1. Maker cannot submit a mutation for themselves
+        $c = Livewire::actingAs($makerSelf)->test(MutasiProcess::class)
+            ->set('form.employeeNik', $selfEmp->nik)
+            ->set('form.jenisMutasi', 'ROTASI')
+            ->set('form.targetUnitKerja', 'Bagian SDM')
+            ->set('form.targetJabatan', 'Kepala Sub Bagian Kosong')
+            ->set('form.nomorSk', 'SK/SELF/001')
+            ->set('form.tanggalSk', now()->toDateString())
+            ->set('form.tmtAwal', now()->toDateString())
+            ->set('form.catatan', 'Self mutation attempt')
+            ->assertSee('Tidak Dapat Memproses Mutasi Diri Sendiri');
+
+        $this->assertStringContainsString('diri sendiri', $c->instance()->blockingReason);
+        $c->call('submitForApproval')->assertHasErrors(['employeeNik']);
+        $this->assertDatabaseCount('mutasi_chain_proposals', 0);
+
+        // 2. Checker cannot approve a proposal that mutates themselves
+        Livewire::actingAs($otherMaker)->test(MutasiProcess::class)
+            ->set('form.employeeNik', $checkerEmp->nik)
+            ->set('form.jenisMutasi', 'ROTASI')
+            ->set('form.targetUnitKerja', 'Bagian SDM')
+            ->set('form.targetJabatan', 'Kepala Sub Bagian Kosong')
+            ->set('form.nomorSk', 'SK/SELF/002')
+            ->set('form.tanggalSk', now()->toDateString())
+            ->set('form.tmtAwal', now()->toDateString())
+            ->set('form.catatan', 'Checker self mutation')
+            ->call('submitForApproval')
+            ->assertHasNoErrors();
+
+        $proposal = MutasiChainProposal::sole();
+
+        Livewire::actingAs($checkerSelf)->test(MutasiProcess::class, ['usulan' => $proposal->id])
+            ->call('approveProposal')
+            ->assertHasErrors(['employeeNik']);
+
+        $this->assertSame(MutasiChainProposal::STATUS_PENDING, $proposal->fresh()->status);
+    }
+
+    public function test_vacancy_deeplink_prefills_target_before_and_after_employee_selection(): void
+    {
+        $targetPos = Position::factory()->create(['nama' => 'Asisten Tata Usaha & Keuangan', 'rm_level' => 'RM-3']);
+        Position::factory()->create(['nama' => 'Asisten SDM', 'rm_level' => 'RM-3']);
+        Position::factory()->create(['nama' => 'Asisten Afdeling', 'rm_level' => 'RM-3']);
+        Position::factory()->create(['nama' => 'Krani Keuangan', 'rm_level' => 'RM-4']);
+
+        Unit::where('nama', 'Kebun Sawit A')->first()->positions()->attach($targetPos->id, ['kuota' => 1]);
+
+        $otherUnitRm3 = Employee::factory()->create([
+            'jabatan' => 'Asisten SDM',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        $sameUnitRm3 = Employee::factory()->create([
+            'jabatan' => 'Asisten Afdeling',
+            'unit_kerja' => 'Kebun Sawit A',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        $otherUnitRm4 = Employee::factory()->create([
+            'jabatan' => 'Krani Keuangan',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-4',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+
+        Livewire::test(MutasiProcess::class, [
+            'jabatan' => 'Asisten Tata Usaha & Keuangan',
+            'unit' => 'Kebun Sawit A',
+        ])
+            ->assertSee('Pengisian Formasi Kosong')
+            ->assertSee('Kebun Sawit A')
+            ->assertSee('Asisten Tata Usaha & Keuangan')
+            ->assertDontSee('Menunggu Pemilihan Karyawan...')
+            ->assertSet('form.targetUnitKerja', 'Kebun Sawit A')
+            ->assertSet('form.targetJabatan', 'Asisten Tata Usaha & Keuangan')
+            ->set('form.employeeNik', $otherUnitRm3->nik)
+            ->assertSee('Pengisian Formasi Kosong')
+            ->assertSet('form.targetUnitKerja', 'Kebun Sawit A')
+            ->assertSet('form.targetJabatan', 'Asisten Tata Usaha & Keuangan')
+            ->assertSet('form.jenisMutasi', 'MUTASI_UNIT')
+            ->assertSet('targetAnalysis.type', 'vacant')
+            ->set('form.employeeNik', $sameUnitRm3->nik)
+            ->assertSet('form.targetUnitKerja', 'Kebun Sawit A')
+            ->assertSet('form.targetJabatan', 'Asisten Tata Usaha & Keuangan')
+            ->assertSet('form.jenisMutasi', 'ROTASI')
+            ->assertSet('targetAnalysis.type', 'vacant')
+            ->set('form.employeeNik', $otherUnitRm4->nik)
+            ->assertSet('form.targetUnitKerja', 'Kebun Sawit A')
+            ->assertSet('form.targetJabatan', 'Asisten Tata Usaha & Keuangan')
+            ->assertSet('form.jenisMutasi', 'PROMOSI')
+            ->assertSet('targetAnalysis.type', 'vacant')
+            ->set('form.targetUnitKerja', 'Bagian SDM')
+            ->assertDontSee('Pengisian Formasi Kosong');
+    }
+
+    public function test_occupied_target_held_only_by_temporary_plt_or_zero_quota_blocks_cleanly_without_null_offset_error(): void
+    {
+        $pltSeat = Position::factory()->create(['nama' => 'Asisten Plt Terisi', 'rm_level' => 'RM-3']);
+        Position::factory()->create(['nama' => 'Asisten Sumber', 'rm_level' => 'RM-3']);
+        Unit::where('nama', 'Kebun Sawit A')->first()->positions()->attach($pltSeat->id, ['kuota' => 1]);
+
+        $mover = Employee::factory()->create([
+            'jabatan' => 'Asisten Sumber',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+
+        // An open Plt JobHistory takes the temporary acting role on the seat.
+        $pltHolder = Employee::factory()->create([
+            'nama' => 'PEJABAT PLT UJI',
+            'jabatan' => 'Asisten Tetap Lain',
+            'unit_kerja' => 'Kebun Sawit A',
+            'rm_level' => 'RM-3',
+        ]);
+        JobHistory::create([
+            'employee_nik' => $pltHolder->nik,
+            'jabatan' => 'Asisten Plt Terisi',
+            'unit_kerja' => 'Kebun Sawit A',
+            'tmt_awal' => now()->subMonth()->toDateString(),
+            'tmt_akhir' => null,
+            'jenis_mutasi' => 'PENUGASAN',
+            'status_penugasan' => 'Plt',
+            'is_applied' => true,
+        ]);
+
+        // 1. Definitif appointment supersedes the acting Plt: target is vacant with acting-closure notice.
+        $component = Livewire::test(MutasiProcess::class)
+            ->set('form.employeeNik', $mover->nik)
+            ->set('form.jenisMutasi', 'MUTASI_UNIT')
+            ->set('form.targetUnitKerja', 'Kebun Sawit A')
+            ->set('form.targetJabatan', 'Asisten Plt Terisi')
+            ->assertOk()
+            ->assertSet('targetAnalysis.type', 'vacant')
+            ->assertSee('Pengisian Formasi Definitif (Menutup Penugasan Sementara)')
+            ->assertSee('PEJABAT PLT UJI');
+
+        // 2. Switching to temporary Plt status refuses stacking onto the Plt-occupied seat cleanly without null-offset errors.
+        $component->set('form.statusJabatan', 'Plt')
+            ->assertOk()
+            ->assertSet('targetAnalysis.type', 'occupied')
+            ->assertSet('isSwapAllowed', false)
+            ->assertSee('Formasi Belum Tersedia untuk Penempatan')
+            ->assertSee('pemegang sementara (Pj/Plt)');
     }
 }

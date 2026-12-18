@@ -37,11 +37,14 @@ class ManPowerPlanningTest extends TestCase
 
     protected User $user;
 
+    protected User $maker;
+
     protected function setUp(): void
     {
         parent::setUp();
         Carbon::setTestNow(self::TODAY);
-        $this->user = User::factory()->create(['role' => 'admin']);
+        $this->user = User::factory()->create(['role' => 'kabag_sdm']);
+        $this->maker = User::factory()->create(['role' => 'kasubbag_sdm']);
     }
 
     protected function tearDown(): void
@@ -67,7 +70,7 @@ class ManPowerPlanningTest extends TestCase
             [$source, $rm, $bidang] = explode('.', $path);
             $cells[$source][$rm][$bidang] = $value;
         }
-        $plan->save($year, $cells, $expected, 'Penyesuaian hasil rapat SDM', $this->user);
+        $plan->save($year, $cells, $expected, 'Penyesuaian hasil rapat SDM', $this->maker);
     }
 
     /** Pejabat RM-1 bidang TAN (heuristik "kebun"). */
@@ -108,7 +111,8 @@ class ManPowerPlanningTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Buat Mutasi &amp; Penempatan Baru', false);
-        $response->assertSee('Kembali ke Hub Mutasi');
+        $response->assertSee(route('admin.mutasi.index'), false);
+        $response->assertSee('Buat Mutasi Baru');
     }
 
     public function test_matrix_renders_from_employee_records_only(): void
@@ -148,7 +152,7 @@ class ManPowerPlanningTest extends TestCase
     {
         Livewire::actingAs($this->user)
             ->test(ManPowerPlanning::class)
-            ->assertSee('Export Excel')
+            ->assertSee('Ekspor Excel')
             ->assertDontSee('CSV')
             ->assertDontSee('Cetak');
     }
@@ -189,7 +193,7 @@ class ManPowerPlanningTest extends TestCase
             ->call('setAsOfMonth', 6)
             ->assertSet('asOfMonth', 6)
             ->assertSee('Realisasi per Jun 2026')
-            ->assertSee('Kursi kosong sejak MBT · Jul 2026 – Des 2027')
+            ->assertSee('Kosong saat pensiun · Jul 2026 – Des 2027')
             ->call('setAsOfMonth', 13)
             ->assertSet('asOfMonth', 6)
             ->set('asOfMonth', 0)
@@ -207,24 +211,29 @@ class ManPowerPlanningTest extends TestCase
 
     // ───────────────────────── Data karyawan pada tanggal posisi ─────────────────────────
 
-    public function test_realisasi_and_pensiun_follow_the_mbt_date_relative_to_the_position(): void
+    public function test_realisasi_and_pensiun_follow_the_retirement_date_relative_to_the_position(): void
     {
-        // Lahir 1971-03-02 -> pensiun 2027-03-01, MBT 2026-09-01 (6 bulan sebelum pensiun).
-        $this->makeKarpim('77770001', '1971-03-02');
-        // Lahir 1971-11-14 -> pensiun 2027-11-01, MBT 2027-05-01.
-        $this->makeKarpim('77770002', '1971-11-14');
+        // Lahir 1970-10-02 -> pensiun 2026-10-01, MBT 2026-04-01.
+        $this->makeKarpim('77770001', '1970-10-02');
+        // Lahir 1971-03-02 -> pensiun 2027-03-01, MBT 2026-09-01.
+        $this->makeKarpim('77770002', '1971-03-02');
         $service = new ManPowerPlanningService;
 
+        // Per Juni: keduanya masih aktif (termasuk pejabat pertama yang sedang MBT).
         $june = $service->getPositionCounts(2026, 6);
         $this->assertSame(2, $june['realisasi']['RM-1']['TAN']);
         $this->assertSame(1, $june['pensiun_t']['RM-1']['TAN']);
         $this->assertSame(1, $june['pensiun_t1']['RM-1']['TAN']);
 
-        // Per Oktober pejabat pertama sudah bebas tugas: tidak lagi menjabat, kursinya sudah kosong.
+        // Per Oktober: pejabat pertama sudah mencapai tanggal pensiun; pejabat kedua yang sedang MBT tetap dihitung aktif.
         $october = $service->getPositionCounts(2026, 10);
         $this->assertSame(1, $october['realisasi']['RM-1']['TAN']);
         $this->assertSame(0, $october['pensiun_t']['RM-1']['TAN']);
         $this->assertSame(1, $october['pensiun_t1']['RM-1']['TAN']);
+
+        // Per Maret 2027: pejabat kedua telah mencapai tanggal pensiun.
+        $march2027 = $service->getPositionCounts(2027, 3);
+        $this->assertSame(0, $march2027['realisasi']['RM-1']['TAN']);
     }
 
     public function test_position_excludes_ended_contracts_and_later_hires(): void
@@ -268,8 +277,8 @@ class ManPowerPlanningTest extends TestCase
 
         $service = new ManPowerPlanningService;
         $this->assertSame([
-            'RM-1' => ['KEU' => 2, 'TAN' => 30, 'TEK' => 11, 'UMU' => 5],
-            'RM-2' => ['KEU' => 5, 'TAN' => 38, 'TEK' => 12, 'UMU' => 20],
+            'RM-1' => ['KEU' => 1, 'TAN' => 30, 'TEK' => 11, 'UMU' => 5],
+            'RM-2' => ['KEU' => 6, 'TAN' => 38, 'TEK' => 12, 'UMU' => 20],
             'RM-3' => ['KEU' => 66, 'TAN' => 146, 'TEK' => 61, 'UMU' => 65],
         ], $service->standarFormasi());
         $this->assertSame(461, $service->getMppMatrix(2026, 11)['stats']['total_formasi']);
@@ -477,8 +486,8 @@ class ManPowerPlanningTest extends TestCase
 
     public function test_every_personnel_cell_opens_exactly_its_count(): void
     {
-        $this->makeKarpim('77770011', '1972-05-14'); // MBT 2027-11
-        $this->makeKarpim('77770012', '1971-09-02'); // MBT 2027-03
+        $this->makeKarpim('77770011', '1971-05-14'); // Pensiun 2027-05
+        $this->makeKarpim('77770012', '1970-09-02'); // Pensiun 2026-09
         $this->makeKarpim('77770013', '1990-01-10');
         Position::create(['nama' => 'Advisor RM-1', 'rm_level' => 'RM-1', 'is_overflow' => true, 'is_active' => true]);
         $this->makeKarpim('77770014', '1990-01-10', ['jabatan' => 'Advisor RM-1']);
@@ -504,8 +513,8 @@ class ManPowerPlanningTest extends TestCase
 
     public function test_position_members_match_every_personnel_cell(): void
     {
-        $this->makeKarpim('77770011', '1972-05-14');
-        $this->makeKarpim('77770012', '1971-09-02');
+        $this->makeKarpim('77770011', '1971-05-14');
+        $this->makeKarpim('77770012', '1970-09-02');
         $this->makeKarpim('77770013', '1990-01-10');
         Position::create(['nama' => 'Advisor RM-1', 'rm_level' => 'RM-1', 'is_overflow' => true, 'is_active' => true]);
         $this->makeKarpim('77770014', '1990-01-10', ['jabatan' => 'Advisor RM-1']);
@@ -594,7 +603,7 @@ class ManPowerPlanningTest extends TestCase
             ->assertSee('Rincian Pasokan CKP Internal')
             ->assertSee('Terealisasi melebihi rencana: 2')
             ->assertSee('3 Personil')
-            ->assertSee('Export Excel');
+            ->assertSee('Ekspor Excel');
     }
 
     public function test_supply_and_formula_drawers_share_one_breakdown_card(): void
@@ -695,14 +704,17 @@ class ManPowerPlanningTest extends TestCase
             ->assertSee('Kebutuhan Bersih '.sprintf('%+d', $stats['total_kebutuhan']));
     }
 
-    public function test_pensiun_kpi_names_the_mbt_window(): void
+    public function test_pensiun_kpi_names_the_retirement_window_without_mbt(): void
     {
         Livewire::actingAs($this->user)
             ->test(ManPowerPlanning::class)
-            ->assertSee('Kursi kosong sejak MBT · Des 2026 – Des 2027')
+            ->assertSee('Kosong saat pensiun · Des 2026 – Des 2027')
+            ->assertSee('RM Band')
+            ->assertSee('tanggal pensiun')
+            ->assertDontSee('MBT')
             ->assertDontSee('BUP periode')
             ->call('setAsOfMonth', 12)
-            ->assertSee('Kursi kosong sejak MBT · Jan 2027 – Des 2027');
+            ->assertSee('Kosong saat pensiun · Jan 2027 – Des 2027');
     }
 
     public function test_kebutuhan_totals_show_net_with_the_split_only_when_both_exist(): void
@@ -762,18 +774,26 @@ class ManPowerPlanningTest extends TestCase
 
     public function test_missing_plan_notice_is_shown(): void
     {
-        Livewire::actingAs($this->user)
+        Livewire::actingAs($this->maker)
             ->test(ManPowerPlanning::class)
             ->assertSee('Rencana pasokan 2026 belum diisi. Angka pasokan dihitung 0.')
             ->assertSee('Rencana pasokan 2027 belum diisi. Angka pasokan dihitung 0.')
             ->assertSee('Kelola Rencana Pasokan')
+            ->assertSee('Isi rencana pasokan')
             // Editor dibuka pada tahun dan posisi yang sama dengan matriks.
             ->assertSeeHtml("open-mpp-supply-plan-editor', { year: 2026, month: 11 }");
+
+        // Approver (kabag_sdm) melihat pemberitahuan tetapi tidak melihat tombol/tautan edit rencana.
+        Livewire::actingAs($this->user)
+            ->test(ManPowerPlanning::class)
+            ->assertSee('Rencana pasokan 2026 belum diisi. Angka pasokan dihitung 0.')
+            ->assertDontSee('Kelola Rencana Pasokan')
+            ->assertDontSee('Isi rencana pasokan');
 
         $this->savePlan(2026, ['ckp.RM-3.KEU' => 1]);
         $this->savePlan(2027, ['ckp.RM-3.KEU' => 1]);
 
-        Livewire::actingAs($this->user)
+        Livewire::actingAs($this->maker)
             ->test(ManPowerPlanning::class)
             ->assertDontSee('belum diisi. Angka pasokan dihitung 0.');
     }
@@ -791,7 +811,7 @@ class ManPowerPlanningTest extends TestCase
 
         Livewire::actingAs($this->user)
             ->test(ManPowerPlanning::class)
-            ->assertSee('Rencana pasokan 2026 diperbarui oleh '.$this->user->name.' · 05 Nov 2026 14:20');
+            ->assertSee('Rencana pasokan 2026 diperbarui oleh '.$this->maker->name.' · 05 Nov 2026 14:20');
     }
 
     public function test_matrix_confirms_a_saved_supply_plan(): void
@@ -862,7 +882,11 @@ class ManPowerPlanningTest extends TestCase
             '/^Personil_RM-1_TAN_.+_\d{8}_\d{6}\.xlsx$/',
             function (MppPersonnelExport $export) {
                 $this->assertSame('NIK', $export->headings()[1]);
-                $this->assertSame(['B' => NumberFormat::FORMAT_TEXT], $export->columnFormats());
+                $this->assertNotContains('TANGGAL MBT', $export->headings());
+                $this->assertCount(9, $export->headings());
+                $this->assertSame([
+                    'B' => NumberFormat::FORMAT_TEXT,
+                ], $export->columnFormats());
                 $this->assertContains('77770007', array_column($export->array(), 1));
 
                 return true;
@@ -874,8 +898,7 @@ class ManPowerPlanningTest extends TestCase
     {
         $staff = User::factory()->create(['role' => 'user']);
 
-        Livewire::actingAs($staff)->test(ManPowerPlanning::class)->call('exportExcel')->assertForbidden();
-        Livewire::actingAs($staff)->test(ManPowerPlanning::class)->call('exportDrilldownExcel')->assertForbidden();
+        Livewire::actingAs($staff)->test(ManPowerPlanning::class)->assertForbidden();
     }
 
     public function test_mpp_exports_are_written_to_the_audit_log_without_nik(): void
@@ -961,28 +984,40 @@ class ManPowerPlanningTest extends TestCase
 
     public function test_month_state_banner_and_source(): void
     {
-        $october = fn () => Livewire::actingAs($this->user)->test(ManPowerPlanning::class)->set('asOfMonth', 10);
+        $octoberMaker = fn () => Livewire::actingAs($this->maker)->test(ManPowerPlanning::class)->set('asOfMonth', 10);
+        $octoberApprover = fn () => Livewire::actingAs($this->user)->test(ManPowerPlanning::class)->set('asOfMonth', 10);
 
-        $october()
+        $octoberMaker()
             ->assertViewHas('periodState', 'unclosed')
             ->assertSee('Periode Okt 2026 belum pernah ditutup: angka dihitung dari data karyawan saat ini.')
             ->assertSee('Rekam Draf')
             ->assertDontSee('Tutup Periode');
+        $octoberApprover()
+            ->assertSee('Periode Okt 2026 belum pernah ditutup: angka dihitung dari data karyawan saat ini.')
+            ->assertDontSee('Rekam Draf');
 
         $this->periods()->capture(2026, 10, null);
-        $october()
+        $octoberMaker()
             ->assertViewHas('periodState', 'draft')
             ->assertSee('Draf periode Okt 2026 direkam oleh sistem · 05 Nov 2026 09:00. Belum ditutup.')
-            ->assertSee('Tutup Periode')
             ->assertSee('Perbarui Draf')
+            ->assertDontSee('Tutup Periode')
+            ->assertDontSee('Buka Kembali');
+        $octoberApprover()
+            ->assertViewHas('periodState', 'draft')
+            ->assertSee('Tutup Periode')
+            ->assertDontSee('Perbarui Draf')
             ->assertDontSee('Buka Kembali');
 
         $this->periods()->close(2026, 10, null, $this->user);
-        $october()
+        $octoberApprover()
             ->assertViewHas('periodState', 'closed')
             ->assertSee('Periode Okt 2026 ditutup oleh '.$this->user->name.' · 05 Nov 2026 09:00 · Revisi 1')
             ->assertSee('Buka Kembali')
             ->assertDontSee('Tutup Periode');
+        $octoberMaker()
+            ->assertViewHas('periodState', 'closed')
+            ->assertDontSee('Buka Kembali');
 
         Livewire::actingAs($this->user)->test(ManPowerPlanning::class)
             ->assertViewHas('periodState', 'live')
@@ -993,16 +1028,16 @@ class ManPowerPlanningTest extends TestCase
 
     public function test_draft_banner_names_the_user_who_captured_it(): void
     {
-        $this->periods()->capture(2026, 10, $this->user);
+        $this->periods()->capture(2026, 10, $this->maker);
 
         Livewire::actingAs($this->user)->test(ManPowerPlanning::class)->set('asOfMonth', 10)
-            ->assertSee('direkam oleh '.$this->user->name.' · 05 Nov 2026 09:00');
+            ->assertSee('direkam oleh '.$this->maker->name.' · 05 Nov 2026 09:00');
     }
 
     public function test_closed_month_renders_the_snapshot_after_data_changes(): void
     {
         $this->makeAsistenKeuangan('90000001');
-        $this->periods()->capture(2026, 10, $this->user);
+        $this->periods()->capture(2026, 10, $this->maker);
         $this->periods()->close(2026, 10, null, $this->user);
         $this->makeAsistenKeuangan('90000002');
 
@@ -1017,7 +1052,7 @@ class ManPowerPlanningTest extends TestCase
     public function test_closed_month_shows_historical_jabatan(): void
     {
         $emp = $this->makeAsistenKeuangan('90000001');
-        $this->periods()->capture(2026, 10, $this->user);
+        $this->periods()->capture(2026, 10, $this->maker);
         $this->periods()->close(2026, 10, null, $this->user);
         $emp->update(['jabatan' => 'Jabatan Pindahan Baru']);
 
@@ -1032,7 +1067,7 @@ class ManPowerPlanningTest extends TestCase
     public function test_closed_month_drawer_survives_deleted_employees(): void
     {
         $emp = $this->makeAsistenKeuangan('90000001');
-        $this->periods()->capture(2026, 10, $this->user);
+        $this->periods()->capture(2026, 10, $this->maker);
         $this->periods()->close(2026, 10, null, $this->user);
         $emp->delete();
 
@@ -1049,7 +1084,7 @@ class ManPowerPlanningTest extends TestCase
     {
         $gone = $this->makeAsistenKeuangan('90000001');
         $this->makeAsistenKeuangan('90000002');
-        $this->periods()->capture(2026, 10, $this->user);
+        $this->periods()->capture(2026, 10, $this->maker);
         $this->periods()->close(2026, 10, null, $this->user);
         $gone->delete();
 
@@ -1086,7 +1121,7 @@ class ManPowerPlanningTest extends TestCase
     public function test_snapshot_drawers_use_the_stored_supply_and_formula(): void
     {
         $this->savePlan(2026, ['ckp.RM-3.KEU' => 5]);
-        $this->periods()->capture(2026, 10, $this->user);
+        $this->periods()->capture(2026, 10, $this->maker);
         $this->periods()->close(2026, 10, null, $this->user);
         $this->savePlan(2026, ['ckp.RM-3.KEU' => 9]);
 
@@ -1128,16 +1163,16 @@ class ManPowerPlanningTest extends TestCase
 
     public function test_capture_from_the_screen_records_a_draft(): void
     {
-        Livewire::actingAs($this->user)->test(ManPowerPlanning::class)->set('asOfMonth', 10)
+        Livewire::actingAs($this->maker)->test(ManPowerPlanning::class)->set('asOfMonth', 10)
             ->call('capturePeriod')
             ->assertViewHas('periodState', 'draft');
 
-        $this->assertSame($this->user->id, $this->periods()->find(2026, 10)->captured_by);
+        $this->assertSame($this->maker->id, $this->periods()->find(2026, 10)->captured_by);
     }
 
     public function test_period_actions_are_refused_for_the_current_month(): void
     {
-        Livewire::actingAs($this->user)->test(ManPowerPlanning::class)
+        Livewire::actingAs($this->maker)->test(ManPowerPlanning::class)
             ->call('capturePeriod')
             ->assertSee('Periode berjalan atau mendatang belum dapat direkam atau ditutup.');
 
@@ -1158,21 +1193,21 @@ class ManPowerPlanningTest extends TestCase
 
     public function test_snapshot_months_hide_the_plan_editor(): void
     {
-        $this->periods()->capture(2026, 10, $this->user);
+        $this->periods()->capture(2026, 10, $this->maker);
 
-        $october = fn () => Livewire::actingAs($this->user)->test(ManPowerPlanning::class)->set('asOfMonth', 10);
+        $october = fn () => Livewire::actingAs($this->maker)->test(ManPowerPlanning::class)->set('asOfMonth', 10);
 
         $october()->assertDontSee('Kelola Rencana Pasokan')->assertDontSee('belum diisi. Angka pasokan dihitung 0.');
         $this->periods()->close(2026, 10, null, $this->user);
         $october()->assertDontSee('Kelola Rencana Pasokan')->assertDontSee('belum diisi. Angka pasokan dihitung 0.');
 
-        Livewire::actingAs($this->user)->test(ManPowerPlanning::class)->assertSee('Kelola Rencana Pasokan');
+        Livewire::actingAs($this->maker)->test(ManPowerPlanning::class)->assertSee('Kelola Rencana Pasokan');
     }
 
     public function test_snapshot_export_is_labelled(): void
     {
         $this->makeAsistenKeuangan('90000001');
-        $this->periods()->capture(2026, 10, $this->user);
+        $this->periods()->capture(2026, 10, $this->maker);
         $this->periods()->close(2026, 10, null, $this->user);
         Log::spy();
 
@@ -1187,14 +1222,17 @@ class ManPowerPlanningTest extends TestCase
             ->once();
     }
 
-    public function test_non_admin_cannot_change_periods(): void
+    public function test_non_admin_and_wrong_maker_checker_roles_cannot_change_periods(): void
     {
         $staff = User::factory()->create(['role' => 'user']);
 
-        foreach (['capturePeriod', 'confirmPeriodAction', 'cancelPeriodAction'] as $action) {
-            Livewire::actingAs($staff)->test(ManPowerPlanning::class)->call($action)->assertForbidden();
+        Livewire::actingAs($staff)->test(ManPowerPlanning::class)->assertForbidden();
+        Livewire::actingAs($this->user)->test(ManPowerPlanning::class)->call('capturePeriod')->assertForbidden();
+
+        foreach (['confirmPeriodAction', 'cancelPeriodAction'] as $action) {
+            Livewire::actingAs($this->maker)->test(ManPowerPlanning::class)->call($action)->assertForbidden();
         }
-        Livewire::actingAs($staff)->test(ManPowerPlanning::class)->call('requestPeriodAction', 'close')->assertForbidden();
+        Livewire::actingAs($this->maker)->test(ManPowerPlanning::class)->call('requestPeriodAction', 'close')->assertForbidden();
         $this->assertSame(0, MppPeriod::count());
     }
 
@@ -1260,5 +1298,194 @@ class ManPowerPlanningTest extends TestCase
 
         $this->assertSame('RM-5', $service->determineRmLevel(new Employee(['jabatan' => 'Satpam', 'unit_kerja' => 'Bagian Sekretariat & Hukum', 'level' => 'Karpel'])));
         $this->assertSame('RM-4', $service->determineRmLevel(new Employee(['jabatan' => 'Operator Boiler', 'unit_kerja' => 'PKS Kembayan', 'level' => 'Karpel'])));
+    }
+
+    // ───────────────────────── Audit Enterprise HRIS & UU PDP ─────────────────────────
+
+    public function test_separated_employees_are_excluded_from_realisasi_and_pensiun_after_separation_date(): void
+    {
+        $this->makeKarpim('77770081', '1990-01-10', [
+            'tanggal_berhenti' => '2026-08-15',
+            'alasan_berhenti' => Employee::ALASAN_BERHENTI[2],
+        ]);
+        $service = new ManPowerPlanningService;
+
+        $this->assertSame(1, $service->getPositionCounts(2026, 7)['realisasi']['RM-1']['TAN']);
+        $this->assertSame(0, $service->getPositionCounts(2026, 8)['realisasi']['RM-1']['TAN']);
+        $this->assertSame(0, $service->getPositionCounts(2026, 8)['pensiun_t']['RM-1']['TAN']);
+    }
+
+    public function test_pool_retirements_do_not_inflate_structural_kebutuhan(): void
+    {
+        $this->seed(PositionUnitSeeder::class);
+        Position::firstOrCreate(
+            ['nama' => 'Advisor Khusus Uji'],
+            ['rm_level' => 'RM-1', 'level' => 'Karpim', 'is_overflow' => true, 'is_diperban' => false, 'is_active' => true]
+        );
+        Position::firstOrCreate(
+            ['nama' => 'Staf Diperbantukan Uji'],
+            ['rm_level' => 'RM-2', 'level' => 'Karpim', 'is_overflow' => true, 'is_diperban' => true, 'is_active' => true]
+        );
+
+        // Keduanya pensiun pada 2027-04-01; karena jabatan penampungan bukan formasi baku, tidak boleh menambah Kebutuhan.
+        $this->makeKarpim('77770091', '1971-04-05', ['jabatan' => 'Advisor Khusus Uji', 'unit_kerja' => 'Bagian Sumber Daya Manusia']);
+        $this->makeKarpim('77770092', '1971-04-05', ['jabatan' => 'Staf Diperbantukan Uji', 'unit_kerja' => 'Bagian Sumber Daya Manusia']);
+
+        $mpp = (new ManPowerPlanningService)->getMppMatrix(2026, 11);
+
+        $this->assertSame(1, $mpp['matrix'][11]['levels']['RM-1']['fields']['UMU']);
+        $this->assertSame(1, $mpp['matrix'][12]['levels']['RM-2']['fields']['UMU']);
+        $this->assertSame(0, $mpp['matrix'][5]['levels']['RM-1']['fields']['UMU']);
+        $this->assertSame(0, $mpp['matrix'][5]['levels']['RM-2']['fields']['UMU']);
+        $this->assertSame(
+            $mpp['matrix'][1]['levels']['RM-1']['fields']['UMU'],
+            $mpp['matrix'][10]['levels']['RM-1']['fields']['UMU']
+        );
+    }
+
+    public function test_custom_pool_positions_are_classified_by_master_flags(): void
+    {
+        Position::create(['nama' => 'Penugasan Ahli Utama', 'rm_level' => 'RM-1', 'level' => 'Karpim', 'is_overflow' => true, 'is_diperban' => false, 'is_active' => true]);
+        Position::create(['nama' => 'Penugasan Khusus Sanksi', 'rm_level' => 'RM-2', 'level' => 'Karpim', 'is_overflow' => false, 'is_diperban' => true, 'is_active' => true]);
+
+        $this->makeKarpim('77770093', '1990-01-10', ['jabatan' => 'Penugasan Ahli Utama', 'unit_kerja' => 'Bagian Umum Uji']);
+        $this->makeKarpim('77770094', '1990-01-10', ['jabatan' => 'Penugasan Khusus Sanksi', 'unit_kerja' => 'Bagian Umum Uji']);
+
+        $counts = (new ManPowerPlanningService)->getPositionCounts(2026, 11);
+
+        $this->assertSame(1, $counts['advisor']['RM-1']['UMU']);
+        $this->assertSame(0, $counts['diperban']['RM-1']['UMU']);
+        $this->assertSame(1, $counts['diperban']['RM-2']['UMU']);
+        $this->assertSame(0, $counts['advisor']['RM-2']['UMU']);
+    }
+
+    public function test_determine_bidang_covers_all_domain_fallback_keywords(): void
+    {
+        $service = new ManPowerPlanningService;
+
+        $this->assertSame('KEU', $service->determineBidang(new Employee(['jabatan' => 'Staf Tata Usaha', 'unit_kerja' => 'Unit Khusus'])));
+        $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'Mandor Pemeliharaan', 'unit_kerja' => 'Unit Khusus'])));
+        $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'Asisten TBS', 'unit_kerja' => 'Unit Khusus'])));
+        $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'Operator Mill', 'unit_kerja' => 'Unit Khusus'])));
+        $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'Analis Laboratorium', 'unit_kerja' => 'Unit Khusus'])));
+
+        // Generic pool title inherits unit kerja bidang
+        $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'Calon Karyawan Pimpinan (CKP)', 'unit_kerja' => 'Kebun Tajati'])));
+        $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'Calon Karyawan Pimpinan (CKP)', 'unit_kerja' => 'PKS Gunung Meliau'])));
+        $this->assertSame('KEU', $service->determineBidang(new Employee(['jabatan' => 'Calon Karyawan Pimpinan (CKP)', 'unit_kerja' => 'Bagian Akuntansi & Keuangan'])));
+        $this->assertSame('UMU', $service->determineBidang(new Employee(['jabatan' => 'Calon Karyawan Pimpinan (CKP)', 'unit_kerja' => 'Bagian Sumber Daya Manusia'])));
+
+        // Functional pool title prioritizes jabatan keywords over unit kerja keywords
+        $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'CKP Teknik', 'unit_kerja' => 'Kebun Parindu'])));
+        $this->assertSame('KEU', $service->determineBidang(new Employee(['jabatan' => 'CKP Keuangan', 'unit_kerja' => 'Kebun Parindu'])));
+        $this->assertSame('UMU', $service->determineBidang(new Employee(['jabatan' => 'CKP SDM', 'unit_kerja' => 'Kebun Parindu'])));
+        $this->assertSame('UMU', $service->determineBidang(new Employee(['jabatan' => 'CKP Umum', 'unit_kerja' => 'PKS Samuntai'])));
+
+        // October 2026 Bezetting functional CKP titles resolve deterministically (including Personalia -> UMU)
+        $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'CKP Asisten Afdeling', 'unit_kerja' => 'Kebun Tajati'])));
+        $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'CKP Asisten Pengolahan', 'unit_kerja' => 'PKS Gunung Meliau'])));
+        $this->assertSame('KEU', $service->determineBidang(new Employee(['jabatan' => 'CKP Asisten Tata Usaha & Keuangan', 'unit_kerja' => 'PKS Ngabang'])));
+        $this->assertSame('UMU', $service->determineBidang(new Employee(['jabatan' => 'CKP Asisten Personalia & Teknik Kebun', 'unit_kerja' => 'Kebun Pelaihari'])));
+
+        // Base-seat lookup in Master Formasi overrides fallback when base position exists on the unit
+        $kebun = Unit::create(['nama' => 'Kebun Pelaihari', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Selatan & Kalimantan Tengah', 'is_active' => true, 'urutan' => 1]);
+        $basePos = Position::create(['nama' => 'Asisten Personalia & Teknik Kebun', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'is_active' => true]);
+        DB::table('position_unit')->insert(['unit_id' => $kebun->id, 'position_id' => $basePos->id, 'kuota' => 1, 'bidang' => 'UMU']);
+        $this->assertSame('UMU', (new ManPowerPlanningService)->determineBidang(new Employee(['jabatan' => 'CKP Asisten Personalia & Teknik Kebun', 'unit_kerja' => 'Kebun Pelaihari'])));
+
+        // Word-boundary protection prevents false UMU matches on substrings like "it" in "Kemitraan"
+        $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'Asisten Kemitraan', 'unit_kerja' => 'Kebun Kemitraan Area Kalbar'])));
+    }
+
+    public function test_mpp_drawer_masks_nik_for_uu_pdp_while_keeping_profile_link(): void
+    {
+        $this->makeKarpim('77770007', '1990-01-10');
+
+        $html = Livewire::actingAs($this->user)
+            ->test(ManPowerPlanning::class)
+            ->call('openDrilldown', 'RM-1', 'TAN', 2)
+            ->assertSee('NIK: *****007')
+            ->assertDontSee('NIK: 77770007')
+            ->assertDontSee('MBT ')
+            ->html();
+
+        $this->assertStringContainsString(route('admin.employees.show', '77770007'), $html);
+    }
+
+    public function test_mpp_exports_are_rate_limited(): void
+    {
+        $component = Livewire::actingAs($this->user)->test(ManPowerPlanning::class);
+
+        for ($i = 0; $i < 20; $i++) {
+            $component->call('exportExcel')->assertStatus(200);
+        }
+
+        $component->call('exportExcel')->assertStatus(429);
+    }
+
+    public function test_ckp_transitional_pool_employees_are_excluded_from_mpp_realisasi_advisor_and_diperban(): void
+    {
+        Position::create([
+            'nama' => 'Calon Karyawan Pimpinan (CKP)',
+            'bidang' => 'UMU',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'is_active' => true,
+            'is_overflow' => true,
+            'is_diperban' => false,
+            'is_ckp' => true,
+        ]);
+
+        Employee::factory()->create([
+            'nik' => '77770095',
+            'nama' => 'PESERTA CKP UJI',
+            'jabatan' => 'Calon Karyawan Pimpinan (CKP)',
+            'unit_kerja' => 'Kebun Tajati',
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-3',
+            'jalur_masuk' => 'CKP',
+            'tmt_bekerja' => '2024-01-01',
+        ]);
+
+        $counts = (new ManPowerPlanningService)->getPositionCounts(2026, 11);
+
+        foreach (['RM-1', 'RM-2', 'RM-3'] as $rm) {
+            foreach (['KEU', 'TAN', 'TEK', 'UMU'] as $bidang) {
+                $this->assertSame(0, $counts['realisasi'][$rm][$bidang]);
+                $this->assertSame(0, $counts['advisor'][$rm][$bidang]);
+                $this->assertSame(0, $counts['diperban'][$rm][$bidang]);
+            }
+        }
+
+        $service = new ManPowerPlanningService;
+        $this->assertSame([], $service->getPositionMembers(2026, 11));
+        $pipeline = $service->getCkpPipelineSummary(2026, 11);
+        $this->assertSame(1, $pipeline['total']);
+        $this->assertSame(1, $pipeline['by_bidang']['TAN']);
+
+        $members = $service->getCkpPipelineEmployees(2026, 11, 'TAN');
+        $this->assertCount(1, $members);
+        $this->assertSame('77770095', $members[0]['nik']);
+        $this->assertSame([], $service->getCkpPipelineEmployees(2026, 11, 'KEU'));
+
+        $html = Livewire::actingAs($this->user)
+            ->test(ManPowerPlanning::class)
+            ->assertSee('Pipeline CKP Aktif (Transisi → RM-3)')
+            ->assertSeeHtml('data-cell="ckp-RM-3-TAN">1</span>')
+            ->assertSeeHtml('data-cell="ckp-total">1</span>')
+            ->assertDontSee('bg-amber-')
+            ->call('openCkpPipelineDrilldown', 'TAN')
+            ->assertSet('showDrilldown', true)
+            ->assertSet('drilldownRm', 'RM-3')
+            ->assertSet('drilldownBidang', 'TAN')
+            ->assertSee('PESERTA CKP UJI')
+            ->assertSee('NIK: *****095')
+            ->assertDontSee('NIK: 77770095')
+            ->html();
+
+        $this->assertStringContainsString('bg-purple-50 text-purple-800 border-purple-200', $html);
+        $this->assertStringContainsString('bg-surface-100 text-surface-600 border border-surface-200', $html);
+        $this->assertStringContainsString('Bidang TAN', $html);
+        $this->assertStringContainsString(route('admin.employees.show', '77770095'), $html);
     }
 }

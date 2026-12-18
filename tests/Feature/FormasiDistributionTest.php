@@ -32,7 +32,7 @@ class FormasiDistributionTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->alfa = Unit::create(['nama' => 'Unit Alfa Uji', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Barat', 'is_active' => true, 'urutan' => 1]);
         $this->beta = Unit::create(['nama' => 'Unit Beta Uji', 'kode' => 'PKS', 'wilayah' => 'Wilayah Kalimantan Timur', 'is_active' => true, 'urutan' => 2]);
 
@@ -180,10 +180,26 @@ class FormasiDistributionTest extends TestCase
             ->assertSeeHtml('aria-label="Hapus filter Status Formasi"');
     }
 
-    public function test_search_is_trimmed_and_capped_and_finds_the_family(): void
+    public function test_search_is_capped_preserves_trailing_space_and_finds_multi_word_family(): void
     {
         $this->table()->set('search', 'afdeling')->assertSee('Asisten Afdeling')->assertDontSee('Kepala Keuangan Uji');
-        $this->table()->set('search', '  '.str_repeat('a', 150).'  ')->assertSet('search', str_repeat('a', 100));
+        $this->table()->set('search', 'Asisten Afdeling')->assertSee('Asisten Afdeling')->assertDontSee('Kepala Keuangan Uji');
+        $this->table()->set('search', 'Asisten  Afdeling')->assertSee('Asisten Afdeling')->assertDontSee('Kepala Keuangan Uji');
+        $this->table()->set('search', 'Kepala Uji')->assertSee('Kepala Keuangan Uji')->assertDontSee('Asisten Afdeling');
+
+        // Live typing after Space must keep the trailing space on $search while showing a trimmed active chip.
+        $this->table()->set('search', 'Asisten ')
+            ->assertSet('search', 'Asisten ')
+            ->assertSee('Asisten Afdeling')
+            ->assertDontSee('Kepala Keuangan Uji')
+            ->assertSeeHtml('Pencarian: "<strong>Asisten</strong>"');
+
+        $this->table()->set('search', '   ')
+            ->assertSet('search', '   ')
+            ->assertSee('Asisten Afdeling')
+            ->assertDontSeeHtml('aria-label="Hapus filter Pencarian"');
+
+        $this->table()->set('search', str_repeat('a', 150))->assertSet('search', str_repeat('a', 100));
     }
 
     public function test_unknown_filter_values_views_and_page_sizes_are_discarded(): void

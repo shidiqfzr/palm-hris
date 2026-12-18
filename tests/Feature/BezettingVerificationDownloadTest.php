@@ -7,7 +7,11 @@ use App\Models\MasterAuditLog;
 use App\Models\User;
 use App\Services\Bezetting\BezettingBackfillService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Maatwebsite\Excel\Events\AfterSheet;
 use Maatwebsite\Excel\Facades\Excel;
+use Maatwebsite\Excel\Sheet;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Tests\Concerns\BuildsBezettingWorkbooks;
 use Tests\TestCase;
 
@@ -23,7 +27,7 @@ class BezettingVerificationDownloadTest extends TestCase
     public function test_the_download_lists_excluded_people_and_is_audited_without_their_data(): void
     {
         Excel::fake();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->bezettingScenario();
         $run = $this->stagedBezettingRun($admin, 'Kebun Parindu', [['99001234', '=HYPERLINK("x")', 'Kebun Parindu', '01-04-2023']]);
 
@@ -49,8 +53,8 @@ class BezettingVerificationDownloadTest extends TestCase
     public function test_after_approval_the_download_reports_what_was_written_not_a_rebuilt_plan(): void
     {
         Excel::fake();
-        $maker = User::factory()->create(['role' => 'admin']);
-        $checker = User::factory()->create(['role' => 'admin']);
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
         $this->bezettingScenario();
         $run = $this->stagedBezettingRun($maker);
         app(BezettingBackfillService::class)->submit($run, $maker);
@@ -72,14 +76,30 @@ class BezettingVerificationDownloadTest extends TestCase
 
     public function test_spreadsheet_cells_are_neutralised_against_formula_injection(): void
     {
-        $sheet = (new BezettingVerificationExport(['Dikecualikan' => [['99001234', '=HYPERLINK("x")', 'Alasan', '']]]))->sheets()[0];
+        $admin = User::factory()->make(['name' => 'Operator SDM', 'employee_nik' => '13001122']);
+        $export = new BezettingVerificationExport(['Dikecualikan' => [['00123456', '=HYPERLINK("x")', 'Alasan', '']]], $admin);
+        $this->assertSame('PT Perkebunan Nusantara IV (Persero) Regional V', $export->properties()['company']);
 
+        $sheet = $export->sheets()[0];
         $this->assertSame("'=HYPERLINK(\"x\")", $sheet->array()[0][1]);
+
+        $ss = new Spreadsheet;
+        $active = $ss->getActiveSheet();
+        $active->fromArray($sheet->headings(), null, 'A1');
+        $sheet->bindValue($active->getCell('A2'), '00123456');
+        $this->assertSame(DataType::TYPE_STRING, $active->getCell('A2')->getDataType());
+
+        $events = $sheet->registerEvents();
+        ($events[AfterSheet::class])(new AfterSheet(new Sheet($active), $sheet));
+
+        $this->assertSame('A2', $active->getFreezePane());
+        $this->assertSame('2F8250', strtoupper($active->getStyle('A1')->getFill()->getStartColor()->getRGB()));
+        $this->assertStringContainsString('UU PDP No. 27/2022', $active->getHeaderFooter()->getOddFooter());
     }
 
     public function test_an_account_without_the_import_permission_cannot_download(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'kabag_sdm']);
         $this->bezettingScenario();
         $run = $this->stagedBezettingRun($admin);
 

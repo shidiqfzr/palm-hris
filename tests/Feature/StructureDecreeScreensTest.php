@@ -24,6 +24,8 @@ class StructureDecreeScreensTest extends TestCase
 
     private User $admin;
 
+    private User $checker;
+
     private StructureDecreeService $service;
 
     protected function setUp(): void
@@ -33,7 +35,8 @@ class StructureDecreeScreensTest extends TestCase
         Storage::fake('local');
         $this->travelTo('2026-11-17 08:00:00');
         $this->service = app(StructureDecreeService::class);
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $this->checker = User::factory()->create(['role' => 'kabag_sdm']);
         $this->baseStructure();
     }
 
@@ -68,11 +71,18 @@ class StructureDecreeScreensTest extends TestCase
     {
         $decree = $this->draft($this->changedRows());
         $user = User::factory()->create(['role' => 'user']);
+        $legacyAdmin = User::factory()->create(['role' => 'admin']);
 
         foreach (['admin.master.sk.index' => [], 'admin.master.sk.create' => [], 'admin.master.sk.show' => [$decree], 'admin.master.sk.review' => [$decree]] as $route => $params) {
             $this->actingAs($user)->get(route($route, $params))->assertForbidden();
+            $this->actingAs($legacyAdmin)->get(route($route, $params))->assertForbidden();
             $this->actingAs($this->admin)->get(route($route, $params))->assertOk();
         }
+
+        $this->actingAs($this->checker)->get(route('admin.master.sk.index'))->assertOk();
+        $this->actingAs($this->checker)->get(route('admin.master.sk.show', $decree))->assertOk();
+        $this->actingAs($this->checker)->get(route('admin.master.sk.create'))->assertForbidden();
+        $this->actingAs($this->checker)->get(route('admin.master.sk.review', $decree))->assertForbidden();
     }
 
     public function test_index_lists_decrees_with_number_subject_dates_and_status(): void
@@ -320,7 +330,7 @@ class StructureDecreeScreensTest extends TestCase
     public function test_the_timeline_records_a_rejection_with_its_reason_and_actor(): void
     {
         $decree = $this->submitted($this->changedRows(), '2026-12-01');
-        $checker = User::factory()->create(['role' => 'admin', 'name' => 'Penyetuju Dua']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm', 'name' => 'Penyetuju Dua']);
         $this->service->reject($decree, $checker, 'Lampiran belum sesuai SK asli.');
 
         Livewire::actingAs($this->admin)->test(StructureDecreeDetail::class, ['decree' => $decree->fresh()])
@@ -356,13 +366,25 @@ class StructureDecreeScreensTest extends TestCase
     public function test_detail_hides_approval_from_the_submitter_when_four_eyes_is_on(): void
     {
         config(['hris.structure.require_approval' => true]);
-        $decree = $this->submitted($this->changedRows(), '2026-12-01');
-        $checker = User::factory()->create(['role' => 'admin']);
+        config([
+            'hris.hr_portal_roles' => ['kabag_sdm', 'kasubbag_sdm', 'dual_role'],
+            'hris.permissions' => [
+                'struktur.prepare' => ['kasubbag_sdm', 'dual_role'],
+                'struktur.approve' => ['kabag_sdm', 'dual_role'],
+            ] + config('hris.permissions'),
+        ]);
+        $dual = User::factory()->create(['role' => 'dual_role']);
+        $decree = $this->service->submit($this->service->createDraft(
+            ['sk_number' => 'DPSB/SKPTS/352/IX/2026', 'title' => 'Perubahan Struktur Organisasi Region Office', 'sk_date' => '2026-09-01', 'effective_date' => '2026-12-01'],
+            $this->uploadWorkbook($this->changedRows()),
+            null,
+            $dual,
+        ), $dual);
 
-        Livewire::actingAs($this->admin)->test(StructureDecreeDetail::class, ['decree' => $decree])
+        Livewire::actingAs($dual)->test(StructureDecreeDetail::class, ['decree' => $decree])
             ->assertDontSee('Setujui SK')
             ->assertSee('tidak dapat menyetujui');
-        Livewire::actingAs($checker)->test(StructureDecreeDetail::class, ['decree' => $decree])
+        Livewire::actingAs($this->checker)->test(StructureDecreeDetail::class, ['decree' => $decree])
             ->assertSee('Setujui SK');
     }
 
@@ -370,7 +392,7 @@ class StructureDecreeScreensTest extends TestCase
     {
         $decree = $this->submitted($this->changedRows(), '2026-12-01');
 
-        Livewire::actingAs($this->admin)->test(StructureDecreeDetail::class, ['decree' => $decree])
+        Livewire::actingAs($this->checker)->test(StructureDecreeDetail::class, ['decree' => $decree])
             ->set('reason', 'pendek')
             ->call('reject')
             ->assertHasErrors('reason')
@@ -389,7 +411,7 @@ class StructureDecreeScreensTest extends TestCase
         $employee = Employee::factory()->create(['unit_kerja' => 'Bagian Tanaman', 'jabatan' => 'Asisten Pemetaan']);
         $decree = $this->submitted([['Bagian Tanaman', 'Kepala Bagian', 'RM 1', 'TAN', 1]], '2026-09-01');
 
-        Livewire::actingAs($this->admin)->test(StructureDecreeDetail::class, ['decree' => $decree])
+        Livewire::actingAs($this->checker)->test(StructureDecreeDetail::class, ['decree' => $decree])
             ->call('approve')
             ->assertSee('Diterapkan')
             ->assertSee('Karyawan Perlu Penempatan Ulang')

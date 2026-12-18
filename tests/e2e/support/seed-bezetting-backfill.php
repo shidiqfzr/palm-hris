@@ -35,4 +35,4 @@ foreach ([1 => 'JANUARI', 2 => 'FEBRUARI'] as $month => $name) {
     $files[] = ['path' => $path, 'name' => 'Bez '.ucfirst(strtolower($name)).' 2025.xlsx'];
 }
 
-app(BezettingBackfillService::class)->stage($files, User::query()->where('role', 'admin')->orderBy('id')->firstOrFail());
+app(BezettingBackfillService::class)->stage($files, User::query()->where('username', '99000002')->firstOrFail());

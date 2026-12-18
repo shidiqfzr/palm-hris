@@ -4,12 +4,19 @@ namespace App\Http\Controllers\Admin\Master\Concerns;
 
 use App\Exceptions\FormasiRuleViolationException;
 use App\Models\Unit;
+use App\Support\HrisPermission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 trait RespondsToFormasiViolations
 {
+    protected function authorizeStructure(): void
+    {
+        abort_unless(Gate::any([HrisPermission::STRUKTUR_PREPARE, HrisPermission::STRUKTUR_APPROVE]), 403, 'Unauthorized.');
+    }
+
     /**
      * Pelanggaran aturan master formasi: pesan aman dikembalikan ke admin (JSON 422 atau redirect dengan error).
      */

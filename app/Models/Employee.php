@@ -54,8 +54,6 @@ class Employee extends Model
             'Distrik Petani Mitra',
             'Kebun Kemitraan Area Kalbar',
             'Kebun Kemitraan Area Kaltim-Sel',
-            'PMO Investasi Tanaman Wilayah Kalbar',
-            'PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng',
             'PMO Batu Bara & Bisnis Lainnya',
             'Tim Penguatan ERP SAP',
         ],
@@ -74,6 +72,7 @@ class Employee extends Model
             'PKS Parindu',
             'Kebun Kembayan',
             'PKS Kembayan',
+            'PMO Investasi Tanaman Wilayah Kalbar',
         ],
         'Wilayah Kalimantan Selatan/Tengah' => [
             'Unit Group Kalimantan Selatan/Tengah',
@@ -96,6 +95,7 @@ class Employee extends Model
             'PKS Longpinang',
             'PKS Samuntai',
             'Kebun-PKS Longkali',
+            'PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng',
         ],
     ];
 
@@ -164,6 +164,20 @@ class Employee extends Model
 
     /** Pilihan pada dropdown template impor: Advisor/Diperbantukan adalah jabatan penampungan, dipilih pada kolom Jabatan. */
     public const ASSIGNMENT_STATUSES_TEMPLATE = [self::STATUS_DEFINITIF, self::STATUS_PJS, self::STATUS_TUGAS_BELAJAR];
+
+    /** Compact badge label for assignment status (e.g. "Pejabat Sementara (Pjs)" -> "Pjs") so badges stay uniform. */
+    public static function assignmentStatusBadge(?string $status): string
+    {
+        $value = trim((string) $status);
+        if ($value === '') {
+            return self::STATUS_DEFINITIF;
+        }
+
+        return match ($value) {
+            self::STATUS_PJS => 'Pjs',
+            default => $value,
+        };
+    }
 
     public const LEVELS = [
         self::LEVEL_KARPIM => 'Karyawan Pimpinan (Karpim)',
@@ -238,7 +252,6 @@ class Employee extends Model
         'job_grade',
         'person_grade',
         'jalur_masuk',
-        'tanggal_mbt',
         'tanggal_pensiun',
         'tanggal_berhenti',
         'alasan_berhenti',
@@ -247,6 +260,7 @@ class Employee extends Model
         'agama',
         'pendidikan_terakhir',
         'sekolah',
+        'jurusan',
         'foto',
     ];
 
@@ -258,6 +272,7 @@ class Employee extends Model
         'tanggal_diangkat_staf' => 'date',
         'tanggal_mbt' => 'date',
         'tanggal_pensiun' => 'date',
+        'tanggal_berakhir_kontrak' => 'date',
         'tanggal_berhenti' => 'date',
         'tanggal_sk_berhenti' => 'date',
         'tanggal_berakhir_sanksi' => 'date',
@@ -290,26 +305,43 @@ class Employee extends Model
         return $query->whereNotNull($this->qualifyColumn('tanggal_berhenti'));
     }
 
-    /** Karyawan aktif yang sedang menjalani Masa Bebas Tugas: tanggal MBT sudah tiba, tetapi belum diberhentikan. */
-    public function scopeMbt($query)
+    /**
+     * Ringkasan jumlah karyawan aktif lintas organisasi (total, Karpim, Karpel) dalam satu kueri agregat.
+     *
+     * @return array{total: int, karpim: int, karpel: int}
+     */
+    public static function activeHeadcountBreakdown(): array
     {
-        return $query->aktif()
-            ->whereNotNull($this->qualifyColumn('tanggal_mbt'))
-            ->whereDate($this->qualifyColumn('tanggal_mbt'), '<=', today());
+        $row = self::aktif()
+            ->toBase()
+            ->selectRaw('count(*) as total')
+            ->selectRaw('sum(case when level = ? then 1 else 0 end) as karpim', [self::LEVEL_KARPIM])
+            ->selectRaw('sum(case when level = ? then 1 else 0 end) as karpel', [self::LEVEL_KARPEL])
+            ->first();
+
+        return [
+            'total' => (int) ($row->total ?? 0),
+            'karpim' => (int) ($row->karpim ?? 0),
+            'karpel' => (int) ($row->karpel ?? 0),
+        ];
     }
 
-    /** Karyawan aktif yang akan memasuki MBT dalam MBT_PERINGATAN_BULAN bulan ke depan (selaras dengan isApproachingMbt()). */
-    public function scopeMenjelangMbt($query)
+    /** Karyawan aktif yang akan memasuki Batas Usia Pensiun dalam PENSIUN_PERINGATAN_BULAN bulan ke depan (selaras dengan isApproachingPension()). */
+    public function scopeMenjelangPensiun($query)
     {
+        $today = today();
+        $deadline = $today->copy()->addMonthsNoOverflow(KepegawaianPolicy::PENSIUN_PERINGATAN_BULAN);
+
+        // Rentang [besok, deadline + 1 hari) agar SARGable memakai indeks sekaligus akurat untuk kolom DATE maupun TEXT SQLite.
         return $query->aktif()
-            ->whereNotNull($this->qualifyColumn('tanggal_mbt'))
-            ->whereDate($this->qualifyColumn('tanggal_mbt'), '>', today())
-            ->whereDate($this->qualifyColumn('tanggal_mbt'), '<=', today()->addMonthsNoOverflow(KepegawaianPolicy::MBT_PERINGATAN_BULAN));
+            ->whereNotNull($this->qualifyColumn('tanggal_pensiun'))
+            ->where($this->qualifyColumn('tanggal_pensiun'), '>=', $today->copy()->addDay()->toDateString())
+            ->where($this->qualifyColumn('tanggal_pensiun'), '<', $deadline->copy()->addDay()->toDateString());
     }
 
     /** Pilihan filter Status Kepegawaian pada daftar karyawan dan ekspornya; bawaan (tanpa pilihan) = karyawan aktif. */
     public const STATUS_KEPEGAWAIAN_FILTERS = [
-        'mbt' => 'MBT',
+        'menjelang_pensiun' => 'Menjelang Pensiun',
         'pensiun' => 'Pensiun',
     ];
 
@@ -318,10 +350,7 @@ class Employee extends Model
     {
         return match ($status) {
             'pensiun' => $query->berhenti(),
-            // MBT = sedang menjalani MBT: tanggal MBT sudah tiba dan tanggal pensiun belum. Menjelang MBT dan yang sudah lewat BUP bukan MBT (DOMAIN.md §5.1).
-            'mbt' => $query->mbt()->where(fn ($q) => $q
-                ->whereNull($this->qualifyColumn('tanggal_pensiun'))
-                ->orWhereDate($this->qualifyColumn('tanggal_pensiun'), '>', today())),
+            'menjelang_pensiun' => $query->menjelangPensiun(),
             default => $query->aktif(),
         };
     }
@@ -335,19 +364,57 @@ class Employee extends Model
     public function trainings()
     {
         return $this->belongsToMany(Training::class, 'employee_training', 'employee_nik', 'training_id')
-            ->withPivot(['sertifikat'])
+            ->withPivot([
+                'sertifikat',
+                'jabatan',
+                'unit_kerja',
+                'rm_level',
+                'biaya_tiket',
+                'biaya_pelatihan',
+                'jumlah_hari',
+                'jam_belajar_per_hari',
+                'nomor_sertifikat',
+                'tanggal_sertifikat',
+                'berlaku_hingga',
+            ])
             ->withTimestamps();
     }
 
     public function evaluations()
     {
-        return $this->hasMany(Evaluation::class, 'employee_nik', 'nik');
+        return $this->hasMany(Evaluation::class, 'employee_nik', 'nik')
+            ->orderByDesc('tahun')
+            ->orderByDesc('id');
+    }
+
+    public function latestEvaluation()
+    {
+        return $this->hasOne(Evaluation::class, 'employee_nik', 'nik')
+            ->ofMany(['tahun' => 'max', 'id' => 'max']);
+    }
+
+    public function assessments()
+    {
+        return $this->hasMany(EmployeeAssessment::class, 'employee_nik', 'nik')
+            ->orderByDesc('tanggal_pelaksanaan')
+            ->orderByDesc('id');
+    }
+
+    public function latestAssessment()
+    {
+        return $this->hasOne(EmployeeAssessment::class, 'employee_nik', 'nik')
+            ->ofMany(['tanggal_pelaksanaan' => 'max', 'id' => 'max']);
     }
 
     public function jobHistories()
     {
         return $this->hasMany(JobHistory::class, 'employee_nik', 'nik')
             ->orderByDesc('tmt_awal');
+    }
+
+    public function educations()
+    {
+        return $this->hasMany(EmployeeEducation::class, 'employee_nik', 'nik');
     }
 
     public function currentJob()
@@ -437,22 +504,6 @@ class Employee extends Model
     }
 
     /**
-     * Ambil tanggal MBT efektif (H-6 bulan sebelum tanggal pensiun).
-     */
-    public function getEffectiveTanggalMbtAttribute(): ?Carbon
-    {
-        if ($this->tanggal_mbt) {
-            return Carbon::parse($this->tanggal_mbt);
-        }
-
-        if ($pensiun = $this->effective_tanggal_pensiun) {
-            return (clone $pensiun)->subMonthsNoOverflow(KepegawaianPolicy::MBT_BULAN_SEBELUM_PENSIUN);
-        }
-
-        return null;
-    }
-
-    /**
      * Cek apakah karyawan telah mencapai atau melewati Batas Usia Pensiun (BUP 56 thn).
      */
     public function isPensionReached(): bool
@@ -463,51 +514,34 @@ class Employee extends Model
     }
 
     /**
-     * Cek apakah karyawan sedang dalam Masa Bebas Tugas aktif (dari tanggal MBT hingga tanggal pensiun).
+     * Cek apakah karyawan menjelang pensiun (sisa waktu <= PENSIUN_PERINGATAN_BULAN menuju tanggal pensiun).
      */
-    public function isMbtActive(): bool
+    public function isApproachingPension(): bool
     {
-        $mbt = $this->effective_tanggal_mbt;
         $pensiun = $this->effective_tanggal_pensiun;
 
-        if (! $mbt) {
+        if (! $pensiun) {
             return false;
         }
 
         $today = Carbon::today();
 
-        return $today->gte($mbt) && (! $pensiun || $today->lt($pensiun));
+        return $today->lt($pensiun) && $today->gte($pensiun->copy()->subMonthsNoOverflow(KepegawaianPolicy::PENSIUN_PERINGATAN_BULAN));
     }
 
     /**
-     * Cek apakah karyawan menjelang MBT (sisa waktu <= MBT_PERINGATAN_BULAN menuju tanggal_mbt).
+     * Accessor untuk teks hitung mundur sisa bulan menuju tanggal pensiun.
      */
-    public function isApproachingMbt(): bool
+    public function getPensionCountdownAttribute(): ?string
     {
-        $mbt = $this->effective_tanggal_mbt;
+        $pensiun = $this->effective_tanggal_pensiun;
 
-        if (! $mbt) {
-            return false;
-        }
-
-        $today = Carbon::today();
-
-        return $today->lt($mbt) && $today->gte($mbt->copy()->subMonthsNoOverflow(KepegawaianPolicy::MBT_PERINGATAN_BULAN));
-    }
-
-    /**
-     * Accessor untuk teks hitung mundur sisa bulan menuju MBT.
-     */
-    public function getMbtCountdownAttribute(): ?string
-    {
-        $mbt = $this->effective_tanggal_mbt;
-
-        if (! $mbt) {
+        if (! $pensiun) {
             return null;
         }
 
         $today = Carbon::today();
-        $diffDays = $today->diffInDays($mbt);
+        $diffDays = $today->diffInDays($pensiun);
         $diffMonths = (int) ceil($diffDays / 30);
 
         if ($diffMonths <= 0) {
@@ -518,21 +552,64 @@ class Employee extends Model
     }
 
     /**
-     * Cek apakah jabatan definitif karyawan adalah formasi penampungan fungsional (Advisor/Overflow).
+     * Kategori kanonik Jabatan Penampungan karyawan ('advisor', 'diperbantukan', 'ckp'), atau null untuk formasi struktural.
      */
-    public function isOverflow(): bool
+    public function poolType(): ?string
     {
         if (empty($this->jabatan)) {
-            return false;
-        }
-
-        if (str_contains($this->jabatan, 'Advisor')) {
-            return true;
+            return null;
         }
 
         $position = Position::getAllCached()->get($this->jabatan);
+        if ($position) {
+            return $position->poolType();
+        }
 
-        return $position ? ($position->is_overflow && ! $position->is_diperban) : false;
+        if (stripos($this->jabatan, 'diperbantukan') !== false) {
+            return 'diperbantukan';
+        }
+
+        if (preg_match('/(^|\b)ckp(\b|$)/i', $this->jabatan) === 1) {
+            return 'ckp';
+        }
+
+        if (stripos($this->jabatan, 'advisor') !== false) {
+            return 'advisor';
+        }
+
+        return null;
+    }
+
+    /**
+     * Cek apakah jabatan definitif karyawan termasuk kategori Jabatan Penampungan mana pun.
+     */
+    public function isPoolPosition(): bool
+    {
+        return $this->poolType() !== null;
+    }
+
+    /**
+     * Cek apakah jabatan definitif karyawan adalah Jabatan Penampungan Fungsional (Senior Advisor / Advisor / Junior Advisor).
+     */
+    public function isOverflow(): bool
+    {
+        return $this->poolType() === 'advisor';
+    }
+
+    /**
+     * Cek apakah jabatan definitif karyawan adalah Jabatan Penampungan Diperbantukan.
+     */
+    public function isDiperbantukan(): bool
+    {
+        return $this->poolType() === 'diperbantukan';
+    }
+
+    /**
+     * Cek apakah jabatan definitif karyawan adalah Jabatan Penampungan CKP (Transisi).
+     */
+    public function isCkp(): bool
+    {
+        return $this->poolType() === 'ckp';
     }
 
     /**
@@ -562,7 +639,7 @@ class Employee extends Model
     }
 
     /**
-     * Scope query untuk karyawan pada posisi overflow fungsional (Advisor / Pool).
+     * Scope query untuk karyawan pada Jabatan Penampungan Fungsional (Advisor).
      */
     public function scopeOverflow($query)
     {
@@ -573,6 +650,38 @@ class Employee extends Model
                 $q->whereIn('jabatan', $overflowNames);
             }
             $q->orWhere('jabatan', 'like', '%Advisor%');
+        });
+    }
+
+    /**
+     * Scope query untuk karyawan pada Jabatan Penampungan Diperbantukan atau sedang dalam masa sanksi.
+     */
+    public function scopeDiperbantukan($query)
+    {
+        $diperbanNames = Position::getDiperbantukanPositionNames();
+
+        return $query->where(function ($q) use ($diperbanNames) {
+            $q->whereNotNull('tanggal_berakhir_sanksi');
+            if (! empty($diperbanNames)) {
+                $q->orWhereIn('jabatan', $diperbanNames);
+            }
+            $q->orWhere('jabatan', 'like', '%Diperbantukan%');
+        });
+    }
+
+    /**
+     * Scope query untuk karyawan pada Jabatan Penampungan CKP (Transisi).
+     */
+    public function scopeCkp($query)
+    {
+        $ckpNames = Position::getCkpPositionNames();
+
+        return $query->where(function ($q) use ($ckpNames) {
+            if (! empty($ckpNames)) {
+                $q->whereIn('jabatan', $ckpNames);
+            }
+            $q->orWhere('jabatan', 'like', 'CKP %')
+                ->orWhere('jabatan', 'like', '%(CKP)%');
         });
     }
 
@@ -640,6 +749,38 @@ class Employee extends Model
         }
 
         return TalentProfileBuilder::formatMonths((int) Carbon::parse($this->tmt_bekerja)->diffInMonths(now()));
+    }
+
+    /**
+     * Masa dinas pada unit kerja aktif sejak TMT unit kerja, format "N th M bln"; null bila TMT unit kerja kosong.
+     */
+    public function getMasaDinasUnitAttribute(): ?string
+    {
+        if (! $this->tmt_unit_kerja) {
+            return null;
+        }
+
+        return TalentProfileBuilder::formatMonths((int) Carbon::parse($this->tmt_unit_kerja)->diffInMonths(now()));
+    }
+
+    /**
+     * Warna teks tanggal pensiun berbasis pengecualian (netral bila masih jauh atau karyawan sudah berhenti).
+     */
+    public function getPensionDateTextClassAttribute(): string
+    {
+        if ($this->isSeparated()) {
+            return 'text-surface-900';
+        }
+
+        if ($this->isPensionReached()) {
+            return 'text-danger-700';
+        }
+
+        if ($this->isApproachingPension()) {
+            return 'text-warning-700';
+        }
+
+        return 'text-surface-900';
     }
 
     /**

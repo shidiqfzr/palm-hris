@@ -46,7 +46,7 @@ class WithDataTableTest extends TestCase
             ]);
         }
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
     }
 
     public function test_defaults_applied_on_mount(): void
@@ -130,13 +130,13 @@ class WithDataTableTest extends TestCase
             ->assertSet('sortDirection', 'asc');
     }
 
-    public function test_search_is_trimmed_capped_and_resets_page(): void
+    public function test_search_is_capped_preserves_spaces_and_resets_page(): void
     {
         $component = Livewire::test(FixtureTable::class)
             ->call('gotoPage', 2)
             ->set('selected', ['1'])
             ->set('selectAllMatching', true)
-            ->set('search', '   '.str_repeat('a', 120).'   ')
+            ->set('search', str_repeat('a', 120))
             ->assertSet('paginators.page', 1)
             ->assertSet('selected', [])
             ->assertSet('selectAllMatching', false);
@@ -144,9 +144,18 @@ class WithDataTableTest extends TestCase
         $this->assertSame(str_repeat('a', 100), $component->get('search'));
 
         $component->set('search', '  Karyawan 07  ')
-            ->assertSet('search', 'Karyawan 07')
+            ->assertSet('search', '  Karyawan 07  ')
             ->assertSee('Karyawan 07')
             ->assertDontSee('Karyawan 08');
+
+        $component->set('search', 'Karyawan ')
+            ->assertSet('search', 'Karyawan ')
+            ->assertSee('Karyawan 01')
+            ->assertSeeHtml('Pencarian: "<strong>Karyawan</strong>"');
+
+        $component->set('search', '   ')
+            ->assertSet('search', '   ');
+        $this->assertFalse($component->instance()->hasActiveFilters());
     }
 
     public function test_invalid_filter_value_is_cleared(): void
@@ -238,7 +247,7 @@ class WithDataTableTest extends TestCase
 
     private function defineManageFixture(): void
     {
-        Gate::define('manage-fixture', fn (User $u) => $u->role === 'admin');
+        Gate::define('manage-fixture', fn (User $u) => $u->role === 'kasubbag_sdm');
     }
 
     private function idOf(string $nama): string
@@ -501,7 +510,7 @@ class WithDataTableTest extends TestCase
             ->call('export')
             ->assertSet('tableNotice', ['type' => 'error', 'message' => 'Anda tidak memiliki akses untuk tindakan ini.']);
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'kasubbag_sdm']));
         Livewire::test(FixtureTableCustomExportSmallLimit::class)
             ->call('export')
             ->assertSet('tableNotice', ['type' => 'warning', 'message' => 'Data terlalu besar untuk diekspor. Persempit filter terlebih dahulu.']);

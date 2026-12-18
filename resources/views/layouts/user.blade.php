@@ -4,7 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ config('app.name', 'Laravel App') }}</title>
+    @hasSection('title')
+        <title>@yield('title') — {{ config('app.name', 'PALM') }} | PTPN IV Regional V</title>
+    @else
+        <title>{{ config('app.name', 'PALM') }} — PTPN IV Regional V</title>
+    @endif
+    @include('partials.favicons')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
 </head>
@@ -16,8 +21,12 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center py-4">
                 <!-- Brand -->
-                <div class="text-2xl font-bold text-info-700 tracking-wide">
-                    Perkebunan Nusantara
+                <div class="flex items-center gap-3">
+                    <img src="{{ asset('images/logo-PTPN4.png') }}" alt="" class="h-8 w-8 object-contain shrink-0">
+                    <div class="leading-tight">
+                        <p class="text-sm font-bold text-surface-900">PALM</p>
+                        <p class="text-xs text-surface-500">PTPN IV Regional V</p>
+                    </div>
                 </div>
 
                 <!-- Hamburger (mobile) -->
@@ -32,28 +41,6 @@
                 <nav aria-label="Navigasi utama" class="hidden sm:flex items-center space-x-6 font-medium text-sm sm:text-base">
                     <a href="{{ route('user.employees.index') }}" class="text-surface-700 hover:text-info transition" @if (request()->routeIs('user.employees.*')) aria-current="page" @endif>Karyawan</a>
                     <a href="{{ route('user.trainings.index') }}" class="text-surface-700 hover:text-info transition" @if (request()->routeIs('user.trainings.*')) aria-current="page" @endif>Pelatihan</a>
-
-                    <!-- Dropdown -->
-                    <div class="relative">
-                        <button id="dataDropdownBtn" type="button" class="flex items-center text-surface-700 hover:text-info transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                            aria-haspopup="true" aria-controls="dataDropdown" aria-expanded="false">
-                            Data
-                            <svg class="ml-1 w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-
-                        <!-- Dropdown Menu -->
-                        <div id="dataDropdown" class="absolute right-0 hidden bg-white shadow-lg rounded-lg mt-2 w-48 z-50 border border-surface-200 transition-all duration-200 ease-in-out">
-                            <div class="py-2">
-                                <a href="{{ route('data.rkp') }}" class="block px-4 py-2 text-surface-700 hover:bg-info-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" @if (request()->routeIs('data.rkp')) aria-current="page" @endif>Data RKP</a>
-                                <a href="{{ route('data.bzting') }}" class="block px-4 py-2 text-surface-700 hover:bg-info-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" @if (request()->routeIs('data.bzting')) aria-current="page" @endif>Data Bzting</a>
-                                <a href="{{ route('data.pelatihan') }}" class="block px-4 py-2 text-surface-700 hover:bg-info-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" @if (request()->routeIs('data.pelatihan')) aria-current="page" @endif>Data Pelatihan</a>
-                                <a href="{{ route('data.ckp') }}" class="block px-4 py-2 text-surface-700 hover:bg-info-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" @if (request()->routeIs('data.ckp')) aria-current="page" @endif>Data CKP</a>
-                                <a href="{{ route('data.manajemen-talenta') }}" class="block px-4 py-2 text-surface-700 hover:bg-info-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" @if (request()->routeIs('data.manajemen-talenta')) aria-current="page" @endif>Data Manajemen Talenta</a>
-                            </div>
-                        </div>
-                    </div>
                 </nav>
             </div>
 
@@ -61,16 +48,6 @@
             <nav id="mobileMenu" aria-label="Navigasi seluler" class="sm:hidden hidden pb-4 space-y-2 text-sm font-medium border-t pt-4">
                 <a href="{{ route('user.employees.index') }}" class="block text-surface-700 hover:text-info transition px-2" @if (request()->routeIs('user.employees.*')) aria-current="page" @endif>Karyawan</a>
                 <a href="{{ route('user.trainings.index') }}" class="block text-surface-700 hover:text-info transition px-2" @if (request()->routeIs('user.trainings.*')) aria-current="page" @endif>Pelatihan</a>
-                <details class="px-2">
-                    <summary class="cursor-pointer text-surface-700 hover:text-info">Data</summary>
-                    <div class="mt-2 space-y-1 pl-4">
-                        <a href="{{ route('data.rkp') }}" class="block hover:bg-surface-100 px-2 py-1 rounded text-surface-700" @if (request()->routeIs('data.rkp')) aria-current="page" @endif>Data RKP</a>
-                        <a href="{{ route('data.bzting') }}" class="block hover:bg-surface-100 px-2 py-1 rounded text-surface-700" @if (request()->routeIs('data.bzting')) aria-current="page" @endif>Data Bzting</a>
-                        <a href="{{ route('data.pelatihan') }}" class="block hover:bg-surface-100 px-2 py-1 rounded text-surface-700" @if (request()->routeIs('data.pelatihan')) aria-current="page" @endif>Data Pelatihan</a>
-                        <a href="{{ route('data.ckp') }}" class="block hover:bg-surface-100 px-2 py-1 rounded text-surface-700" @if (request()->routeIs('data.ckp')) aria-current="page" @endif>Data CKP</a>
-                        <a href="{{ route('data.manajemen-talenta') }}" class="block hover:bg-surface-100 px-2 py-1 rounded text-surface-700" @if (request()->routeIs('data.manajemen-talenta')) aria-current="page" @endif>Data Manajemen Talenta</a>
-                    </div>
-                </details>
             </nav>
         </div>
     </header>
@@ -84,33 +61,8 @@
 
     <!-- Footer -->
     <footer class="bg-white border-t py-4 text-center text-sm text-surface-500">
-        &copy; {{ date('Y') }} {{ config('app.name', 'Laravel App') }}. All rights reserved.
+        &copy; {{ date('Y') }} PTPN IV Regional V. Hak cipta dilindungi.
     </footer>
-
-    <!-- Dropdown Script -->
-    <script>
-        const dropdownBtn = document.getElementById('dataDropdownBtn');
-        const dropdown = document.getElementById('dataDropdown');
-    
-        const setDropdown = (open) => {
-            dropdown.classList.toggle('hidden', !open);
-            dropdownBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        };
-
-        dropdownBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            setDropdown(dropdown.classList.contains('hidden'));
-        });
-
-        // Hide dropdown if clicking outside or pressing Escape
-        window.addEventListener('click', () => setDropdown(false));
-        window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !dropdown.classList.contains('hidden')) {
-                setDropdown(false);
-                dropdownBtn.focus();
-            }
-        });
-    </script>
 
     <!-- Mobile Toggle Script -->
     <script>

@@ -9,6 +9,7 @@ use App\Models\EmployeeImportLog;
 use App\Models\JobHistory;
 use App\Models\User;
 use App\Services\Import\ImportSessionStore;
+use App\Support\ImportBatchHelper;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -33,7 +34,7 @@ class EmployeeImportGovernanceService
     private const REVIEW_CACHE_MINUTES = 10;
 
     /** Kata yang harus diketik untuk membatalkan impor besar. */
-    public const CONFIRMATION_WORD = 'BATALKAN';
+    public const CONFIRMATION_WORD = ImportBatchHelper::CONFIRMATION_WORD;
 
     public function __construct(private EmployeeImportService $imports) {}
 
@@ -65,7 +66,7 @@ class EmployeeImportGovernanceService
 
         $target = self::APPROVAL_DIR.'/'.$token.'.xlsx';
         if (! $disk->copy($source, $target)) {
-            throw new ImportAbortedException('Pengajuan gagal disimpan. Silakan coba lagi atau hubungi administrator sistem.');
+            throw new ImportAbortedException('Pengajuan gagal disimpan. Silakan coba lagi atau hubungi Bagian SDM.');
         }
 
         $summary = $cached['summary'] ?? [];
@@ -158,7 +159,7 @@ class EmployeeImportGovernanceService
             $this->assertStatus($locked, [EmployeeImportLog::STATUS_PENDING]);
 
             if ($locked->user_id === $checker->id) {
-                throw new ImportAbortedException('Pengajuan impor tidak dapat disetujui oleh pengajunya sendiri. Persetujuan harus dilakukan admin lain (prinsip empat mata).');
+                throw new ImportAbortedException('Pengajuan impor tidak dapat disetujui oleh pengajunya sendiri. Persetujuan harus dilakukan Kepala Bagian SDM lain (prinsip empat mata).');
             }
 
             $locked->update([
@@ -190,7 +191,7 @@ class EmployeeImportGovernanceService
 
             Log::error('Persetujuan impor karyawan gagal dieksekusi: '.$e->getMessage(), ['batch_id' => $log->id, 'exception' => $e::class]);
 
-            throw new ImportAbortedException('Persetujuan gagal diproses karena kendala sistem. Tidak ada data yang tersimpan, silakan coba lagi atau hubungi administrator sistem.', 0, $e);
+            throw new ImportAbortedException('Persetujuan gagal diproses karena kendala sistem. Tidak ada data yang tersimpan, silakan coba lagi atau hubungi Bagian SDM.', 0, $e);
         }
     }
 
@@ -310,7 +311,7 @@ class EmployeeImportGovernanceService
         } catch (\Throwable $e) {
             Log::error('Pembatalan impor karyawan gagal dan di-rollback: '.$e->getMessage(), ['batch_id' => $log->id, 'exception' => $e::class]);
 
-            throw new ImportAbortedException('Pembatalan gagal diproses karena kendala sistem. Tidak ada data yang diubah, silakan coba lagi atau hubungi administrator sistem.', 0, $e);
+            throw new ImportAbortedException('Pembatalan gagal diproses karena kendala sistem. Tidak ada data yang diubah, silakan coba lagi atau hubungi Bagian SDM.', 0, $e);
         }
 
         Log::info('HRIS Impor data karyawan dibatalkan', ['batch_id' => $log->id, 'actor_id' => $actor->id, 'ip_address' => $ip] + $result);
@@ -336,9 +337,7 @@ class EmployeeImportGovernanceService
      */
     public function requiresTypedConfirmation(EmployeeImportLog $log): bool
     {
-        $threshold = (int) config('hris.import.typed_confirmation_threshold', 50);
-
-        return $threshold > 0 && ($log->created_count + $log->updated_count) >= $threshold;
+        return ImportBatchHelper::requiresTypedConfirmation($log->created_count + $log->updated_count);
     }
 
     /**
@@ -350,21 +349,7 @@ class EmployeeImportGovernanceService
      */
     public static function groupSkippedRows(array $errors): array
     {
-        $groups = [];
-
-        foreach ($errors as $error) {
-            $message = (string) ($error['errors'][0] ?? 'Alasan tidak tercatat.');
-            $generic = preg_replace(["/'[^']*'/u", '/\d+/'], ["'…'", '…'], $message) ?? $message;
-            $reason = trim(strtok($generic, '.') ?: $generic);
-
-            $groups[$reason] ??= ['reason' => $reason, 'count' => 0, 'rows' => [], 'sample' => $message];
-            $groups[$reason]['count']++;
-            $groups[$reason]['rows'][] = $error['row'] ?? '-';
-        }
-
-        usort($groups, fn (array $a, array $b) => $b['count'] <=> $a['count']);
-
-        return array_values($groups);
+        return ImportBatchHelper::groupSkippedRows($errors);
     }
 
     /* ------------------------------------------------------------------ pembersihan */

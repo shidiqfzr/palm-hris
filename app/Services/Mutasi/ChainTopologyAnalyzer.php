@@ -202,7 +202,8 @@ class ChainTopologyAnalyzer
             }
 
             // Analyze target vacancy and occupancy. Bookings of the participants themselves do not count against the seats.
-            $analysis = $this->formations->analyzeTarget($targetJabatan, $targetUnitKerja, $niks);
+            $isDefinitifNode = ($node['status_jabatan'] ?? Employee::STATUS_DEFINITIF) === Employee::STATUS_DEFINITIF;
+            $analysis = $this->formations->analyzeTarget($targetJabatan, $targetUnitKerja, $niks, $isDefinitifNode);
 
             // Duplicate target guard (unless pool): a formasi takes as many participants as it has open seats (free seats not
             // already booked by someone outside the chain), at least one
@@ -225,6 +226,12 @@ class ChainTopologyAnalyzer
                 $resTmt = $analysis['reserved_job']->tmt_awal ? Carbon::parse($analysis['reserved_job']->tmt_awal)->translatedFormat('d M Y') : 'mendatang';
                 $linkType = 'conflict';
                 $errors[] = "Formasi target {$targetJabatan} di {$targetUnitKerja} telah dipesan (Reserved) oleh mutasi terjadwal atas nama {$resName} (TMT aktif: {$resTmt}).";
+            } elseif ($analysis['type'] === 'occupied' && $occupant === null) {
+                $linkType = 'conflict';
+                $kuota = (int) ($analysis['kuota'] ?? 1);
+                $errors[] = $kuota < 1
+                    ? "Formasi {$targetJabatan} di {$targetUnitKerja} berkuota 0 pada Master Formasi dan tidak memiliki kursi kosong."
+                    : "Penugasan sementara (Pj/Plt) hanya dapat ditempatkan pada formasi kosong. Formasi {$targetJabatan} di {$targetUnitKerja} sudah ditempati pemegang saat ini.";
             } elseif ($occupant === null) {
                 $linkType = 'vacant';
                 $closedVacancies[] = [

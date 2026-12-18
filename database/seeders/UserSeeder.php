@@ -3,8 +3,10 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Support\HrisPermission;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 
 class UserSeeder extends Seeder
@@ -14,7 +16,7 @@ class UserSeeder extends Seeder
      *
      * @var list<string>
      */
-    private const FORBIDDEN_PASSWORDS = ['ptpn4reg5', 'password', 'admin', 'admin123', 'ptpn4reg5!'];
+    public const FORBIDDEN_PASSWORDS = ['ptpn4reg5', 'password', 'admin', 'admin123', 'ptpn4reg5!'];
 
     /**
      * Local, testing and E2E environments get fixed demo accounts. Production gets exactly one administrator whose
@@ -32,11 +34,11 @@ class UserSeeder extends Seeder
     }
 
     /**
-     * Idempotent: does nothing once any administrator exists, and never overwrites an existing password.
+     * Idempotent: does nothing once any HR portal administrator exists, and never overwrites an existing password.
      */
     private function seedProductionAdmin(): void
     {
-        if (User::where('role', 'admin')->exists()) {
+        if (User::whereIn('role', HrisPermission::hrPortalRoles())->exists()) {
             $this->command?->info('An administrator already exists; nothing to seed.');
 
             return;
@@ -47,7 +49,9 @@ class UserSeeder extends Seeder
         $validator = Validator::make($config, [
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255', 'unique:users,username'],
+            'nik' => ['nullable', 'string', 'regex:/^\d{8}$/', 'unique:users,employee_nik'],
             'email' => ['required', 'email:rfc', 'max:255', 'unique:users,email', 'not_regex:/@example\.(com|org|net)$/i'],
+            'role' => ['nullable', 'string', Rule::in(HrisPermission::hrPortalRoles())],
             'password' => [
                 'required', 'string', 'min:'.(int) config('hris.bootstrap_admin.min_password_length', 12),
                 'regex:/[A-Za-z]/', 'regex:/\d/',
@@ -65,30 +69,46 @@ class UserSeeder extends Seeder
             );
         }
 
-        $this->createUser($config['name'], $config['username'], $config['email'], $config['password'], 'admin');
+        $role = ! empty($config['role']) ? (string) $config['role'] : HrisPermission::ROLE_KABAG_SDM;
+        $nik = ! empty($config['nik']) ? (string) $config['nik'] : null;
+
+        $this->createUser($config['name'], $config['username'], $config['email'], $config['password'], $role, $nik);
 
         $this->command?->info('Production administrator created. Remove HRIS_ADMIN_PASSWORD from .env now.');
     }
 
     /**
      * Fixed demo accounts for development, automated tests and E2E. Not credentials of any real environment.
-     * Two administrators, so four-eyes approvals (SK, import, mutation chain) can be exercised locally.
+     * Uses 8-digit NIK usernames covering Bagian SDM leadership (Kabag SDM + all 3 Kasubbag) plus Karyawan.
      */
     private function seedDemoAccounts(): void
     {
-        $this->createUser('Admin User', 'admin', 'admin@example.com', 'ptpn4reg5', 'admin');
-        $this->createUser('Admin Pemeriksa', 'admin2', 'admin2@example.com', 'ptpn4reg5', 'admin');
-        $this->createUser('Regular User', 'user', 'user@example.com', 'password', 'user');
+        $this->createUser('Budi Santoso', '99000001', 'budi.santoso@example.com', 'ptpn4reg5', HrisPermission::ROLE_KABAG_SDM, '99000001');
+        $this->createUser('Rina Wijaya', '99000002', 'rina.wijaya@example.com', 'ptpn4reg5', HrisPermission::ROLE_KASUBBAG_SDM, '99000002');
+        $this->createUser('Hendra Pratama', '99000003', 'hendra.pratama@example.com', 'ptpn4reg5', HrisPermission::ROLE_KASUBBAG_SDM, '99000003');
+        $this->createUser('Dewi Kartika', '99000004', 'dewi.kartika@example.com', 'ptpn4reg5', HrisPermission::ROLE_KASUBBAG_SDM, '99000004');
+        $this->createUser('Andi Saputra', '99000005', 'andi.saputra@example.com', 'password', HrisPermission::ROLE_USER, '99000005');
     }
 
-    private function createUser(string $name, string $username, string $email, string $password, string $role): void
+    private function createUser(string $name, string $username, string $email, string $password, string $role, ?string $employeeNik = null): void
     {
-        if (User::where('username', $username)->orWhere('email', $email)->exists()) {
+        $exists = User::where('username', $username)
+            ->orWhere('email', $email)
+            ->when($employeeNik !== null, fn ($q) => $q->orWhere('employee_nik', $employeeNik))
+            ->exists();
+
+        if ($exists) {
             return;
         }
 
         // `role` is deliberately not mass assignable (SECURITY.md §4.5), so it is set explicitly here.
-        $user = new User(['name' => $name, 'username' => $username, 'email' => $email, 'password' => $password]);
+        $user = new User([
+            'name' => $name,
+            'username' => $username,
+            'employee_nik' => $employeeNik,
+            'email' => $email,
+            'password' => $password,
+        ]);
         $user->role = $role;
         $user->save();
     }

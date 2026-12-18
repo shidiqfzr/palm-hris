@@ -4,9 +4,12 @@ namespace App\Livewire\Admin;
 
 use App\Exceptions\MutasiIntegrityException;
 use App\Exceptions\MutasiRuleViolationException;
+use App\Models\Employee;
+use App\Models\JobHistory;
 use App\Models\MutasiChainProposal;
 use App\Services\Mutasi\ChainProposalService;
 use App\Services\Mutasi\DispensasiBasis;
+use App\Services\Mutasi\MutasiGovernanceGuard;
 use App\Services\Mutasi\MutasiPolicy;
 use App\Services\MutasiService;
 use App\Support\HrisPermission;
@@ -77,12 +80,19 @@ class MutasiChainProcess extends Component
         );
     }
 
-    public function mount(MutasiService $service, ?int $usulan = null): void
+    /** Can start/edit a chain proposal directly (makers always; approvers when four-eyes approval is off). */
+    private function canCompose(): bool
+    {
+        return Gate::allows(HrisPermission::MUTASI_PREPARE)
+            || (! ChainProposalService::requiresApproval() && Gate::allows(HrisPermission::MUTASI_APPROVE));
+    }
+
+    public function mount(MutasiService $service, ?int $usulan = null, ?array $prefill = null): void
     {
         $this->unitsList = $service->getKnownUnits()->toArray();
 
         if ($usulan) {
-            $proposal = MutasiChainProposal::find($usulan);
+            $proposal = MutasiChainProposal::where('type', MutasiChainProposal::TYPE_CHAIN)->find($usulan);
             abort_unless($proposal && $this->canView($proposal), 404);
             $this->proposalId = $proposal->id;
             $this->loadProposalState($proposal);
@@ -90,11 +100,33 @@ class MutasiChainProcess extends Component
             return;
         }
 
-        abort_unless(Gate::allows(HrisPermission::MUTASI_PREPARE), 403, 'Unauthorized.');
+        abort_unless($this->canCompose(), 403, 'Unauthorized.');
 
         $this->tanggalSk = Carbon::today()->toDateString();
         // Default TMT: first day of next month
         $this->tmtAwal = Carbon::now()->addMonth()->startOfMonth()->toDateString();
+
+        if (! empty($prefill['nik'])) {
+            $jenis = in_array($prefill['jenis'] ?? '', JobHistory::MUTASI_TYPES, true)
+                ? (string) $prefill['jenis']
+                : 'MUTASI_UNIT';
+
+            $this->addNode(
+                (string) $prefill['nik'],
+                ! empty($prefill['target_jabatan']) ? (string) $prefill['target_jabatan'] : null,
+                ! empty($prefill['target_unit']) ? (string) $prefill['target_unit'] : null,
+                $jenis
+            );
+
+            $incumbentNik = (string) ($prefill['incumbent_nik'] ?? '');
+            if ($incumbentNik !== '' && $incumbentNik !== (string) $prefill['nik']) {
+                $this->addNode($incumbentNik);
+            } else {
+                $this->addNode();
+            }
+
+            return;
+        }
 
         // Initialize with 2 empty node rows
         $this->addNode();
@@ -104,6 +136,20 @@ class MutasiChainProcess extends Component
     // -------------------------------------------------------------------------
     // Usulan: access, locking and state restore
     // -------------------------------------------------------------------------
+
+    /** True when any participant slot in the chain targets the logged-in HR operator (conflict of interest). */
+    #[Computed]
+    public function hasSelfMutation(): bool
+    {
+        $user = auth()->user();
+        foreach ($this->nodes as $node) {
+            if (! empty($node['employee_nik']) && MutasiGovernanceGuard::isSelfMutation($node['employee_nik'], $user)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /** The loaded proposal, fresh from the database (never from client state). */
     #[Computed]
@@ -128,7 +174,7 @@ class MutasiChainProcess extends Component
     #[Computed]
     public function isLocked(): bool
     {
-        if (! Gate::allows(HrisPermission::MUTASI_PREPARE)) {
+        if (! $this->canCompose()) {
             return true;
         }
 
@@ -152,7 +198,7 @@ class MutasiChainProcess extends Component
         if ($this->isLocked) {
             return 'none';
         }
-        if (ChainProposalService::requiresApproval()) {
+        if (ChainProposalService::requiresApproval() || ! Gate::allows(HrisPermission::MUTASI_APPROVE)) {
             return 'submit';
         }
 
@@ -263,6 +309,8 @@ class MutasiChainProcess extends Component
             // Dynamic inspection
             'occupant_nik' => null,
             'occupant_nama' => null,
+            'acting_holders' => [],
+            'conflict_reason' => null,
             'link_type' => null,
             'tenure_compliant' => true,
             'tenure_msg' => '',
@@ -558,6 +606,8 @@ class MutasiChainProcess extends Component
         if (! $nik || ! $targetJabatan || ! $targetUnit) {
             $node['occupant_nik'] = null;
             $node['occupant_nama'] = null;
+            $node['acting_holders'] = [];
+            $node['conflict_reason'] = null;
             $node['link_type'] = null;
             $node['tenure_compliant'] = true;
             $node['tenure_msg'] = '';
@@ -576,7 +626,11 @@ class MutasiChainProcess extends Component
         // 1. Analyze occupant
         // Bookings of the chain's own participants do not count against the target's seats.
         $participantNiks = array_values(array_filter(array_column($this->nodes, 'employee_nik')));
-        $targetAnalysis = $service->analyzeTarget($targetJabatan, $targetUnit, $participantNiks);
+        $isDefinitifNode = ($node['status_jabatan'] ?? Employee::STATUS_DEFINITIF) === Employee::STATUS_DEFINITIF;
+        $targetAnalysis = $service->analyzeTarget($targetJabatan, $targetUnit, $participantNiks, $isDefinitifNode);
+        $node['acting_holders'] = $targetAnalysis['acting_holders'] ?? [];
+        $node['conflict_reason'] = null;
+
         if ($targetAnalysis['type'] === 'pool') {
             $node['occupant_nik'] = null;
             $node['occupant_nama'] = null;
@@ -585,11 +639,23 @@ class MutasiChainProcess extends Component
             $node['occupant_nik'] = null;
             $node['occupant_nama'] = null;
             $node['link_type'] = 'vacant';
-        } elseif (($targetAnalysis['occupant'] ?? null) === null) {
-            // Reserved by a scheduled mutation (or without any seat): nobody to connect to, resolve that first.
+        } elseif ($targetAnalysis['type'] === 'occupied' && ($targetAnalysis['occupant'] ?? null) === null) {
             $node['occupant_nik'] = null;
             $node['occupant_nama'] = null;
             $node['link_type'] = 'conflict';
+            $kuota = (int) ($targetAnalysis['kuota'] ?? 1);
+            $node['conflict_reason'] = $kuota < 1
+                ? 'Formasi target memiliki kuota 0 pada Master Formasi sehingga tidak memiliki kursi kosong.'
+                : 'Formasi target sudah ditempati penugasan sementara (Pj/Plt). Penempatan sementara baru tidak dapat menumpuk pada kursi yang sama; pilih status Definitif atau kosongkan penugasan sementara lebih dulu.';
+        } elseif (($targetAnalysis['occupant'] ?? null) === null) {
+            // Reserved by a scheduled mutation: nobody to connect to, resolve that first.
+            $node['occupant_nik'] = null;
+            $node['occupant_nama'] = null;
+            $node['link_type'] = 'conflict';
+            $resName = $targetAnalysis['reserved_occupant']->nama ?? ($targetAnalysis['reserved_job']?->employee_nik ?? '');
+            $node['conflict_reason'] = $resName !== ''
+                ? "Formasi target telah dipesan (Reserved) oleh mutasi terjadwal atas nama {$resName}."
+                : 'Formasi target telah dipesan oleh mutasi terjadwal.';
         } else {
             $occupant = $targetAnalysis['occupant'];
             $node['occupant_nik'] = $occupant->nik;
@@ -937,6 +1003,14 @@ class MutasiChainProcess extends Component
             $this->syncDispensasi($idx);
         }
 
+        foreach ($this->nodes as $node) {
+            if (! empty($node['employee_nik']) && MutasiGovernanceGuard::isSelfMutation($node['employee_nik'], auth()->user())) {
+                $this->addError('chain_topology', MutasiGovernanceGuard::SELF_MUTATION_MESSAGE);
+
+                return false;
+            }
+        }
+
         // 2. Validate Topology
         $this->runTopologyAnalysis();
 
@@ -1020,7 +1094,7 @@ class MutasiChainProcess extends Component
         if ($this->reviewMode !== 'execute') {
             $this->showReviewModal = false;
             $this->addError('chain_topology', ChainProposalService::requiresApproval()
-                ? 'Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui admin lain.'
+                ? 'Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui Kepala Bagian SDM.'
                 : 'Akun Anda tidak berwenang menerbitkan SK mutasi.');
 
             return;
@@ -1088,7 +1162,7 @@ class MutasiChainProcess extends Component
             return;
         }
 
-        session()->flash('mutasi_success', "Usulan mutasi berantai {$proposal->participant_count} karyawan telah diajukan dan menunggu persetujuan admin lain.");
+        session()->flash('mutasi_success', "Usulan mutasi berantai {$proposal->participant_count} karyawan telah diajukan dan menunggu persetujuan Kepala Bagian SDM.");
         $this->redirect(route('admin.mutasi.chain', ['usulan' => $proposal->id]), navigate: false);
     }
 
@@ -1122,7 +1196,7 @@ class MutasiChainProcess extends Component
 
         if ($this->reviewMode !== 'approve') {
             $this->showReviewModal = false;
-            $this->addError('chain_topology', 'Usulan ini tidak dapat Anda setujui. Usulan harus diputuskan oleh admin lain yang berwenang.');
+            $this->addError('chain_topology', 'Usulan ini tidak dapat Anda setujui. Usulan harus diputuskan oleh Kepala Bagian SDM lain yang berwenang.');
 
             return;
         }

@@ -7,8 +7,10 @@ use App\Models\MasterAuditLog;
 use App\Models\MppSupplyPlan;
 use App\Models\User;
 use App\Services\ManPowerPlanningService;
+use App\Support\HrisPermission;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Satu-satunya jalur baca dan ubah rencana pasokan talenta MPP (DOMAIN.md §8).
@@ -83,8 +85,11 @@ class MppSupplyPlanService
      */
     public function save(int $year, array $cells, array $expected, ?string $reason, User $user): int
     {
-        if ($year < ManPowerPlanningService::PLANNING_YEAR_MIN || $year > ManPowerPlanningService::PLANNING_YEAR_MAX) {
-            throw new MppPlanRuleViolationException('Tahun perencanaan harus antara '.ManPowerPlanningService::PLANNING_YEAR_MIN.' dan '.ManPowerPlanningService::PLANNING_YEAR_MAX.'.');
+        Gate::forUser($user)->authorize(HrisPermission::MPP_MANAGE);
+
+        $maxYear = ManPowerPlanningService::maxPlanningYear();
+        if ($year < ManPowerPlanningService::PLANNING_YEAR_MIN || $year > $maxYear) {
+            throw new MppPlanRuleViolationException('Tahun perencanaan harus antara '.ManPowerPlanningService::PLANNING_YEAR_MIN.' dan '.$maxYear.'.');
         }
 
         $cells = $this->validateCells($cells);

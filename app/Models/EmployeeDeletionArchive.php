@@ -16,7 +16,21 @@ class EmployeeDeletionArchive extends Model
 
     protected $table = 'employee_deletion_archives';
 
-    protected $guarded = [];
+    protected $fillable = [
+        'batch_id',
+        'employee_nik',
+        'employee_nama',
+        'jabatan',
+        'unit_kerja',
+        'employee_data',
+        'job_histories',
+        'evaluations_count',
+        'trainings_count',
+        'deleted_by',
+        'deleted_by_name',
+        'reason',
+        'created_at',
+    ];
 
     protected $casts = [
         'employee_data' => 'array',

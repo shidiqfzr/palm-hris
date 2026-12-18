@@ -13,6 +13,7 @@ use App\Services\Mpp\MppPeriodService;
 use App\Services\Mpp\MppSupplyPlanService;
 use Carbon\Carbon;
 use Database\Seeders\PositionUnitSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\CreatesMppEmployees;
@@ -25,13 +26,16 @@ class MppPeriodServiceTest extends TestCase
 
     private User $admin;
 
+    private User $maker;
+
     private MppPeriodService $service;
 
     protected function setUp(): void
     {
         parent::setUp();
         Carbon::setTestNow('2026-11-05 09:00:00');
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kabag_sdm']);
+        $this->maker = User::factory()->create(['role' => 'kasubbag_sdm']);
         $this->service = app(MppPeriodService::class);
         $this->seed(PositionUnitSeeder::class);
     }
@@ -73,7 +77,7 @@ class MppPeriodServiceTest extends TestCase
 
     public function test_freeze_before_leaves_a_closed_period_untouched(): void
     {
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
         $this->service->close(2026, 10, null, $this->admin);
         $this->bumpFormasi();
 
@@ -83,7 +87,7 @@ class MppPeriodServiceTest extends TestCase
 
     public function test_freeze_before_keeps_a_draft_captured_today_and_refreshes_an_older_draft(): void
     {
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
         $this->bumpFormasi();
 
         $this->assertSame(458, $this->service->freezeBefore(Carbon::parse('2026-11-01'), null)->snapshot['stats']['total_formasi']);
@@ -103,11 +107,11 @@ class MppPeriodServiceTest extends TestCase
         $emp = $this->makeAsistenKeuangan('90000001');
         $matrix = app(ManPowerPlanningService::class)->getMppMatrix(2026, 10);
 
-        $period = $this->service->capture(2026, 10, $this->admin);
+        $period = $this->service->capture(2026, 10, $this->maker);
 
         $this->assertSame('draft', $period->status);
         $this->assertSame(1, $period->revision);
-        $this->assertSame($this->admin->id, $period->captured_by);
+        $this->assertSame($this->maker->id, $period->captured_by);
         $this->assertEquals($matrix, $period->snapshot);
         $this->assertSame(
             count(app(ManPowerPlanningService::class)->getPositionMembers(2026, 10)),
@@ -121,7 +125,7 @@ class MppPeriodServiceTest extends TestCase
         $expected = $plan->matrixFor(2026);
         $cells = $expected;
         $cells['rbb']['RM-3']['TAN'] = 9;
-        $plan->save(2026, $cells, $expected, 'Penyesuaian hasil rapat SDM', $this->admin);
+        $plan->save(2026, $cells, $expected, 'Penyesuaian hasil rapat SDM', $this->maker);
 
         $this->assertEquals($matrix, $this->service->find(2026, 10)->snapshot);
     }
@@ -129,10 +133,10 @@ class MppPeriodServiceTest extends TestCase
     public function test_recapture_replaces_members(): void
     {
         $this->makeAsistenKeuangan('90000001');
-        $first = $this->service->capture(2026, 10, $this->admin);
+        $first = $this->service->capture(2026, 10, $this->maker);
         $this->makeAsistenKeuangan('90000002');
 
-        $again = $this->service->capture(2026, 10, $this->admin);
+        $again = $this->service->capture(2026, 10, $this->maker);
 
         $this->assertSame($first->id, $again->id);
         $this->assertSame(1, $again->revision);
@@ -159,17 +163,17 @@ class MppPeriodServiceTest extends TestCase
 
     public function test_capture_is_refused_for_closed_current_and_future_months(): void
     {
-        $this->assertRefused('Periode berjalan atau mendatang belum dapat direkam atau ditutup.', fn () => $this->service->capture(2026, 11, $this->admin));
-        $this->assertRefused('Periode berjalan atau mendatang belum dapat direkam atau ditutup.', fn () => $this->service->capture(2026, 12, $this->admin));
+        $this->assertRefused('Periode berjalan atau mendatang belum dapat direkam atau ditutup.', fn () => $this->service->capture(2026, 11, $this->maker));
+        $this->assertRefused('Periode berjalan atau mendatang belum dapat direkam atau ditutup.', fn () => $this->service->capture(2026, 12, $this->maker));
         $this->assertRefused('Periode berjalan atau mendatang belum dapat direkam atau ditutup.', fn () => $this->service->close(2026, 11, null, $this->admin));
         $this->assertSame(0, MppPeriod::count());
 
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
         $this->service->close(2026, 10, null, $this->admin);
         $snapshot = $this->service->find(2026, 10)->snapshot;
 
         $this->makeAsistenKeuangan('90000003');
-        $this->assertRefused('Periode Okt 2026 sudah ditutup. Buka kembali terlebih dulu.', fn () => $this->service->capture(2026, 10, $this->admin));
+        $this->assertRefused('Periode Okt 2026 sudah ditutup. Buka kembali terlebih dulu.', fn () => $this->service->capture(2026, 10, $this->maker));
         $this->assertEquals($snapshot, $this->service->find(2026, 10)->snapshot);
     }
 
@@ -190,7 +194,7 @@ class MppPeriodServiceTest extends TestCase
         $this->assertSame('live', $this->service->stateFor(2026, 11));
         $this->assertSame('live', $this->service->stateFor(2027, 3));
 
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
         $this->assertSame('draft', $this->service->stateFor(2026, 10));
 
         $this->service->close(2026, 10, null, $this->admin);
@@ -203,14 +207,14 @@ class MppPeriodServiceTest extends TestCase
     public function test_year_must_be_within_planning_range(): void
     {
         $this->assertRefused(
-            'Tahun perencanaan harus antara '.ManPowerPlanningService::PLANNING_YEAR_MIN.' dan '.ManPowerPlanningService::PLANNING_YEAR_MAX.'.',
-            fn () => $this->service->capture(ManPowerPlanningService::PLANNING_YEAR_MIN - 1, 1, $this->admin)
+            'Tahun perencanaan harus antara '.ManPowerPlanningService::PLANNING_YEAR_MIN.' dan '.ManPowerPlanningService::maxPlanningYear().'.',
+            fn () => $this->service->capture(ManPowerPlanningService::PLANNING_YEAR_MIN - 1, 1, $this->maker)
         );
     }
 
     public function test_close_and_reopen_lifecycle(): void
     {
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
 
         $closed = $this->service->close(2026, 10, 'Disetujui rapat SDM', $this->admin);
         $this->assertSame('closed', $closed->status);
@@ -237,18 +241,18 @@ class MppPeriodServiceTest extends TestCase
     {
         $this->assertRefused('Periode Okt 2026 belum memiliki draf.', fn () => $this->service->close(2026, 10, null, $this->admin));
 
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
         $this->service->close(2026, 10, null, $this->admin);
         $this->assertRefused('Periode Okt 2026 sudah ditutup. Buka kembali terlebih dulu.', fn () => $this->service->close(2026, 10, null, $this->admin));
     }
 
     public function test_close_refuses_a_draft_recaptured_after_it_was_reviewed(): void
     {
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
         $reviewed = $this->service->find(2026, 10)->captured_at->format('Y-m-d H:i:s');
 
         Carbon::setTestNow('2026-11-05 09:30:00');
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
 
         $this->assertRefused(
             'Draf periode Okt 2026 telah diperbarui setelah Anda membukanya. Tinjau ulang lalu tutup kembali.',
@@ -263,7 +267,7 @@ class MppPeriodServiceTest extends TestCase
 
     public function test_close_without_a_review_token_keeps_working(): void
     {
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
 
         $this->assertSame('closed', $this->service->close(2026, 10, null, $this->admin, null)->status);
     }
@@ -272,13 +276,13 @@ class MppPeriodServiceTest extends TestCase
     {
         $this->assertRefused('Periode Okt 2026 belum ditutup.', fn () => $this->service->reopen(2026, 10, 'Koreksi data mutasi', $this->admin));
 
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
         $this->assertRefused('Periode Okt 2026 belum ditutup.', fn () => $this->service->reopen(2026, 10, 'Koreksi data mutasi', $this->admin));
     }
 
     public function test_reopen_requires_a_reason(): void
     {
-        $this->service->capture(2026, 10, $this->admin);
+        $this->service->capture(2026, 10, $this->maker);
         $this->service->close(2026, 10, null, $this->admin);
 
         foreach ([null, '', 'singkat', '   singkat   '] as $reason) {
@@ -289,13 +293,42 @@ class MppPeriodServiceTest extends TestCase
         $this->assertSame(0, MasterAuditLog::where('action', 'mpp_period.reopened')->count());
     }
 
+    public function test_maker_checker_separation_between_capture_and_close_reopen(): void
+    {
+        try {
+            $this->service->capture(2026, 10, $this->admin);
+            $this->fail('Approver must not capture drafts.');
+        } catch (AuthorizationException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->service->capture(2026, 10, $this->maker);
+
+        try {
+            $this->service->close(2026, 10, null, $this->maker);
+            $this->fail('Maker must not close periods.');
+        } catch (AuthorizationException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->service->close(2026, 10, null, $this->admin);
+
+        try {
+            $this->service->reopen(2026, 10, 'Alasan cukup panjang untuk dibuka', $this->maker);
+            $this->fail('Maker must not reopen periods.');
+        } catch (AuthorizationException) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
     public function test_members_for_reads_snapshot_and_master(): void
     {
         $emp = $this->makeAsistenKeuangan('90000001');
-        $period = $this->service->capture(2026, 10, $this->admin);
+        $period = $this->service->capture(2026, 10, $this->maker);
+        $frozenPensiun = app(ManPowerPlanningService::class)->dateLabel($emp->effective_tanggal_pensiun);
 
         $frozenGolongan = $emp->golongan;
-        $emp->update(['jabatan' => 'Jabatan Lain', 'golongan' => 'IVA/00']);
+        $emp->update(['jabatan' => 'Jabatan Lain', 'golongan' => 'IVA/00', 'tanggal_pensiun' => '2055-01-01']);
         $rows = $this->service->membersFor($period, 'realisasi', 'RM-3', 'KEU');
         $row = collect($rows)->firstWhere('nik', '90000001');
 
@@ -304,11 +337,13 @@ class MppPeriodServiceTest extends TestCase
         $this->assertSame('Bagian Keuangan Uji', $row['unit_kerja']);
         $this->assertSame('Asisten 90000001', $row['nama']);
         $this->assertSame($frozenGolongan, $row['golongan']);
+        $this->assertSame($frozenPensiun, $row['tanggal_pensiun']);
         $this->assertSame($emp->id, $row['id']);
         $this->assertSame(
-            ['id', 'terdaftar', 'nik', 'nama', 'jabatan', 'unit_kerja', 'golongan', 'tanggal_penempatan', 'tanggal_mbt', 'tanggal_pensiun', 'status_karyawan'],
+            ['id', 'terdaftar', 'nik', 'nama', 'jabatan', 'unit_kerja', 'golongan', 'tanggal_penempatan', 'tanggal_pensiun', 'status_karyawan'],
             array_keys($row)
         );
+        $this->assertArrayNotHasKey('tanggal_mbt', $row);
 
         $emp->delete();
         $gone = collect($this->service->membersFor($period, 'realisasi', 'RM-3', 'KEU'))->firstWhere('nik', '90000001');
@@ -316,19 +351,22 @@ class MppPeriodServiceTest extends TestCase
         $this->assertFalse($gone['terdaftar']);
         $this->assertSame('tidak lagi terdaftar', $gone['nama']);
         $this->assertSame($frozenGolongan, $gone['golongan']);
+        $this->assertSame($frozenPensiun, $gone['tanggal_pensiun']);
         $this->assertSame('Asisten Keuangan Uji', $gone['jabatan']);
     }
 
     public function test_capture_freezes_golongan_and_jalur_masuk_without_personal_data(): void
     {
         $emp = $this->makeAsistenKeuangan('90000001', ['jalur_masuk' => 'CKP']);
-        $period = $this->service->capture(2026, 10, $this->admin);
+        $period = $this->service->capture(2026, 10, $this->maker);
 
         $emp->update(['jalur_masuk' => 'RBB', 'golongan' => 'IVA/00']);
         $member = $period->members()->where('employee_nik', '90000001')->firstOrFail();
 
         $this->assertSame('CKP', $member->jalur_masuk);
         $this->assertNotSame('IVA/00', $member->golongan);
+        $this->assertNotNull($member->tanggal_pensiun);
+        $this->assertNull($member->tanggal_mbt);
         $this->assertArrayNotHasKey('nama', $member->getAttributes());
         $this->assertArrayNotHasKey('tanggal_lahir', $member->getAttributes());
     }
@@ -336,12 +374,13 @@ class MppPeriodServiceTest extends TestCase
     public function test_members_for_falls_back_to_current_golongan_for_legacy_rows(): void
     {
         $emp = $this->makeAsistenKeuangan('90000001');
-        $period = $this->service->capture(2026, 10, $this->admin);
-        $period->members()->update(['golongan' => null]);
+        $period = $this->service->capture(2026, 10, $this->maker);
+        $period->members()->update(['golongan' => null, 'tanggal_pensiun' => null]);
 
         $emp->update(['golongan' => 'IVA/00']);
         $row = collect($this->service->membersFor($period, 'realisasi', 'RM-3', 'KEU'))->firstWhere('nik', '90000001');
 
         $this->assertSame('IVA/00', $row['golongan']);
+        $this->assertSame(app(ManPowerPlanningService::class)->dateLabel($emp->effective_tanggal_pensiun), $row['tanggal_pensiun']);
     }
 }

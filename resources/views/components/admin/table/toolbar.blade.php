@@ -74,6 +74,7 @@
         ];
     }
     $searchId = $tableId.'-search';
+    $trimmedSearch = trim((string) $search);
     // Both toolbar buttons share one width and height so the row reads as a single control group.
     $toolbarButton = 'inline-flex items-center justify-center gap-1.5 h-10 px-2.5 sm:w-40 rounded-xl border border-surface-200 bg-white text-xs font-semibold shadow-2xs shrink-0 cursor-pointer whitespace-nowrap transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500';
 @endphp
@@ -109,6 +110,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 @foreach ($selectFilters as $filter)
                     <x-admin.filter-select
+                        wire:key="{{ $tableId }}-select-{{ $filter->property }}"
                         :id="$tableId.'-filter-'.$filter->property"
                         :model="$filter->property"
                         :label="$filter->label"
@@ -154,22 +156,22 @@
         </div>
     @endif
 
-    @if ($hasActiveFilters && ($search !== '' || $activeChips !== []))
+    @if ($hasActiveFilters && ($trimmedSearch !== '' || $activeChips !== []))
         <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-surface-200">
             <span class="text-xs font-medium text-surface-500">Filter Aktif:</span>
-            @if ($search !== '')
+            @if ($trimmedSearch !== '')
                 <button type="button" wire:key="{{ $tableId }}-active-search" wire:click="$set('{{ $searchModel }}', '')" aria-label="Hapus filter Pencarian"
                     class="{{ $chipBase }} bg-primary-50 text-primary-800 border-primary-200 hover:bg-primary-100">
-                    <span>Pencarian: "<strong>{{ $search }}</strong>"</span><i class="fas fa-times text-[10px]" aria-hidden="true"></i>
+                    <span>Pencarian: "<strong>{{ $trimmedSearch }}</strong>"</span><svg class="w-3 h-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 4l6 6M9 4l-6 6" /></svg>
                 </button>
             @endif
             @foreach ($activeChips as $chip)
                 <button type="button" wire:key="{{ $tableId }}-active-{{ $chip['property'] }}" wire:click="$set('{{ $chip['property'] }}', '')" aria-label="Hapus filter {{ $chip['label'] }}"
                     class="{{ $chipClass }}">
                     @if ($chip['value'] === null)
-                        <span>{{ $chip['label'] }}</span><i class="fas fa-times text-[10px]" aria-hidden="true"></i>
+                        <span>{{ $chip['label'] }}</span><svg class="w-3 h-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 4l6 6M9 4l-6 6" /></svg>
                     @else
-                        <span>{{ $chip['label'] }}: <strong>{{ $chip['value'] }}</strong></span><i class="fas fa-times text-[10px]" aria-hidden="true"></i>
+                        <span>{{ $chip['label'] }}: <strong>{{ $chip['value'] }}</strong></span><svg class="w-3 h-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 4l6 6M9 4l-6 6" /></svg>
                     @endif
                 </button>
             @endforeach

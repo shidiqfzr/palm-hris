@@ -13,12 +13,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
-    <title>@yield('title') ({{ trim($__env->yieldContent('code')) }}) - Talenta Hub PTPN IV</title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <title>@yield('title') ({{ trim($__env->yieldContent('code')) }}) — PALM | PTPN IV Regional V</title>
+    @include('partials.favicons')
 
     {{-- Halaman galat tidak boleh ikut gagal bila aset belum dibangun. --}}
     @if (file_exists(public_path('hot')) || file_exists(public_path('build/manifest.json')))
@@ -31,7 +27,7 @@
     <header class="px-4 sm:px-6 py-4 flex items-center gap-3">
         <img src="{{ asset('images/logo-PTPN4.png') }}" alt="" class="h-8 w-auto object-contain shrink-0">
         <div class="leading-tight">
-            <p class="text-sm font-bold text-surface-900">Talenta Hub</p>
+            <p class="text-sm font-bold text-surface-900">PALM</p>
             <p class="text-xs text-surface-500">PTPN IV Regional V</p>
         </div>
     </header>
@@ -59,7 +55,7 @@
     </main>
 
     <footer class="px-4 py-4 text-center text-xs text-surface-500">
-        Bila masalah berlanjut, hubungi Admin SDM unit Anda dan sebutkan kode {{ trim($__env->yieldContent('code')) }} serta waktu kejadian: {{ now()->format('d/m/Y H:i') }}.
+        Bila masalah berlanjut, hubungi Bagian SDM dan sebutkan kode {{ trim($__env->yieldContent('code')) }} serta waktu kejadian: {{ now()->format('d/m/Y H:i') }}.
     </footer>
 </body>
 

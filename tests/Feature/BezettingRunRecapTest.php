@@ -29,8 +29,8 @@ class BezettingRunRecapTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->maker = User::factory()->create(['role' => 'admin']);
-        $this->checker = User::factory()->create(['role' => 'admin']);
+        $this->maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $this->checker = User::factory()->create(['role' => 'kabag_sdm']);
         $this->bezettingScenario();
         // In the application since 2024 and moving in March: a movement not recorded in the application.
         Employee::factory()->create(['tmt_bekerja' => '2000-01-01', 'nik' => '99000002', 'nama' => 'Karyawan Tindak Lanjut', 'jabatan' => 'Manajer Kebun', 'unit_kerja' => 'Kebun Parindu',

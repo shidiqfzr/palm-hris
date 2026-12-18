@@ -50,8 +50,8 @@ class EmployeeImportColumnsTest extends TestCase
 
     public function test_date_columns_and_letters_follow_the_layout(): void
     {
-        $this->assertSame(['E', 'N', 'O', 'P', 'Q', 'W', 'X'], array_map(Columns::letter(...), Columns::fieldsOfType(Columns::TYPE_DATE)));
-        $this->assertSame(['E', 'P', 'Q', 'R', 'S', 'Y', 'Z'], array_map(fn (string $field) => Columns::letter($field, Columns::LAYOUT_TABULAR), Columns::fieldsOfType(Columns::TYPE_DATE, Columns::LAYOUT_TABULAR)));
+        $this->assertSame(['E', 'N', 'O', 'P', 'Q', 'X'], array_map(Columns::letter(...), Columns::fieldsOfType(Columns::TYPE_DATE)));
+        $this->assertSame(['E', 'P', 'Q', 'R', 'S', 'Z'], array_map(fn (string $field) => Columns::letter($field, Columns::LAYOUT_TABULAR), Columns::fieldsOfType(Columns::TYPE_DATE, Columns::LAYOUT_TABULAR)));
         $this->assertSame('M', Columns::letter('tugas_rangkap_penugasan_sementara'));
         $this->assertSame('O', Columns::letter('tugas_rangkap_penugasan_sementara', Columns::LAYOUT_TABULAR));
     }

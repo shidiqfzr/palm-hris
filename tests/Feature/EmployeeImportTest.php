@@ -48,6 +48,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Sheet;
 use PhpOffice\PhpSpreadsheet\Calculation\Calculation;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\RichText\RichText;
@@ -71,7 +72,7 @@ class EmployeeImportTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->create(['role' => 'kasubbag_sdm']);
 
         // Persiapkan master unit & formasi resmi
         $this->validUnit = Unit::firstOrCreate(
@@ -105,7 +106,7 @@ class EmployeeImportTest extends TestCase
 
         if ($customHeaders !== null) {
             $headers = $customHeaders;
-        } elseif (! empty($rows) && count($rows[0]) === 26) {
+        } elseif (! empty($rows) && count($rows[0]) === 25) {
             $headers = [
                 'NIK*', 'NAMA*', 'JENIS KELAMIN', 'TEMPAT LAHIR', 'TANGGAL LAHIR',
                 'AGAMA', 'SUSUNAN KELUARGA', 'STATUS KARYAWAN*', 'JABATAN*', 'LEVEL*',
@@ -113,7 +114,7 @@ class EmployeeImportTest extends TestCase
                 'TUGAS RANGKAP / PENUGASAN SEMENTARA',
                 'TMT BEKERJA', 'TANGGAL DIANGKAT STAF', 'TANGGAL DALAM JABATAN',
                 'TMT UNIT KERJA', 'JALUR MASUK', 'JOB GRADE', 'PERSON GRADE',
-                'PENDIDIKAN TERAKHIR', 'SEKOLAH', 'TANGGAL MBT', 'TANGGAL PENSIUN',
+                'PENDIDIKAN TERAKHIR', 'SEKOLAH', 'TANGGAL PENSIUN',
             ];
         } else {
             $headers = [
@@ -122,7 +123,7 @@ class EmployeeImportTest extends TestCase
                 'UNIT KERJA*', 'GOLONGAN', 'RM LEVEL', 'STATUS JABATAN UTAMA',
                 'TMT BEKERJA', 'TANGGAL DIANGKAT STAF', 'TANGGAL DALAM JABATAN',
                 'TMT UNIT KERJA', 'JALUR MASUK', 'JOB GRADE', 'PERSON GRADE',
-                'PENDIDIKAN TERAKHIR', 'SEKOLAH', 'TANGGAL MBT', 'TANGGAL PENSIUN',
+                'PENDIDIKAN TERAKHIR', 'SEKOLAH', 'TANGGAL PENSIUN',
             ];
         }
 
@@ -212,7 +213,6 @@ class EmployeeImportTest extends TestCase
                 11,
                 'D4 / S1',
                 'INSTIPER',
-                '', // Tanggal MBT dikosongkan agar auto-calculate
                 '', // Tanggal Pensiun dikosongkan agar auto-calculate
             ],
         ];
@@ -241,11 +241,10 @@ class EmployeeImportTest extends TestCase
         $emp = Employee::where('nik', '09911223')->first();
         $this->assertNotNull($emp);
 
-        // Verifikasi kalkulasi pensiun (56 tahun) & MBT (6 bulan sebelum pensiun)
+        // Verifikasi kalkulasi pensiun (56 tahun)
         $expectedPensiun = Carbon::parse('1990-05-15')->addYears(56)->startOfMonth()->toDateString();
-        $expectedMbt = Carbon::parse($expectedPensiun)->subMonths(6)->toDateString();
         $this->assertEquals($expectedPensiun, $emp->tanggal_pensiun->toDateString());
-        $this->assertEquals($expectedMbt, $emp->tanggal_mbt->toDateString());
+        $this->assertNull($emp->tanggal_mbt);
 
         // Verifikasi audit trail initial JobHistory dibuat otomatis via Observer
         $this->assertDatabaseHas('job_histories', [
@@ -297,7 +296,6 @@ class EmployeeImportTest extends TestCase
                 12,
                 'D4 / S1',
                 'UGM',
-                '',
                 '',
             ],
         ];
@@ -542,7 +540,7 @@ class EmployeeImportTest extends TestCase
             ->get(route('admin.employees.index'));
 
         $response->assertOk();
-        $response->assertSee('Import Selesai dengan Beberapa Catatan');
+        $response->assertSee('Impor Selesai dengan Beberapa Catatan');
         $response->assertSee('13009988');
         $response->assertSee('Format NIK harus berupa 8 digit angka numerik.');
     }
@@ -598,14 +596,23 @@ class EmployeeImportTest extends TestCase
 
     public function test_template_data_sheet_styling_uniform_corporate_green_and_red_asterisk(): void
     {
-        $export = new EmployeeTemplateExport;
+        $export = new EmployeeTemplateExport($this->admin);
+        $props = $export->properties();
+        $this->assertSame('PT Perkebunan Nusantara IV (Persero) Regional V', $props['company']);
+        $this->assertSame('HRIS Import Template', $props['category']);
+        $this->assertSame('Template Impor Data Karyawan', $props['title']);
+        $this->assertStringContainsString((string) $this->admin->name, $props['creator']);
+
         $dataSheet = $export->sheets()[0];
 
         $spreadsheet = new Spreadsheet;
         $activeSheet = $spreadsheet->getActiveSheet();
 
-        // Populate headings
+        // Populate headings and verify NIK custom string binding
         $activeSheet->fromArray($dataSheet->headings(), null, 'A1');
+        $dataSheet->bindValue($activeSheet->getCell('A2'), '00123456');
+        $this->assertSame(DataType::TYPE_STRING, $activeSheet->getCell('A2')->getDataType());
+        $this->assertSame('00123456', $activeSheet->getCell('A2')->getValue());
 
         // Execute AfterSheet event closure
         $events = $dataSheet->registerEvents();
@@ -618,18 +625,18 @@ class EmployeeImportTest extends TestCase
 
         $afterSheetCallback($eventMock);
 
-        // 1. Verifikasi Freeze Pane A2 dan AutoFilter A1:Z1
+        // 1. Verifikasi Freeze Pane A2 dan AutoFilter A1:X1
         $this->assertSame('A2', $activeSheet->getFreezePane());
         $this->assertSame('A1:X1', $activeSheet->getAutoFilter()->getRange());
 
-        // 2. Verifikasi Styling Background Header: Seragam Hijau Korporat PTPN IV (#1B5330)
+        // 2. Verifikasi Styling Background Header: Seragam Hijau Korporat PTPN IV (#2F8250)
         $a1Fill = $activeSheet->getStyle('A1')->getFill()->getStartColor()->getRGB();
         $o1Fill = $activeSheet->getStyle('M1')->getFill()->getStartColor()->getRGB();
-        $z1Fill = $activeSheet->getStyle('X1')->getFill()->getStartColor()->getRGB();
+        $x1Fill = $activeSheet->getStyle('X1')->getFill()->getStartColor()->getRGB();
 
-        $this->assertSame('1B5330', strtoupper($a1Fill), 'Header A1 harus berwarna Hijau Korporat PTPN IV (1B5330)');
-        $this->assertSame('1B5330', strtoupper($o1Fill), 'Header M1 harus berwarna Hijau Korporat PTPN IV (1B5330)');
-        $this->assertSame('1B5330', strtoupper($z1Fill), 'Header X1 harus berwarna Hijau Korporat PTPN IV (1B5330)');
+        $this->assertSame('2F8250', strtoupper($a1Fill), 'Header A1 harus berwarna Hijau Korporat PTPN IV (2F8250)');
+        $this->assertSame('2F8250', strtoupper($o1Fill), 'Header M1 harus berwarna Hijau Korporat PTPN IV (2F8250)');
+        $this->assertSame('2F8250', strtoupper($x1Fill), 'Header X1 harus berwarna Hijau Korporat PTPN IV (2F8250)');
 
         // 3. Verifikasi Tanda Bintang (*) Berwarna Merah (#EF4444) pada kolom wajib
         // Level dan RM Level diturunkan dari Formasi Jabatan, sehingga bukan kolom template.
@@ -710,7 +717,7 @@ class EmployeeImportTest extends TestCase
                 'Kebun Inti Gunung Meliau', 'IIA/00', 'RM-4', 'Definitif',
                 '', // Kolom O (Tugas Rangkap)
                 '2018-01-01', '', '2020-01-01', '2020-01-01', 'Reguler',
-                5, 5, 'SMA / SMK', 'SMA 1', '', '',
+                5, 5, 'SMA / SMK', 'SMA 1', '',
             ],
         ];
 
@@ -760,7 +767,7 @@ class EmployeeImportTest extends TestCase
             ->post(route('admin.employees.import.preview'), ['import_file' => $this->createExcelUploadFile([$this->karpimImportRow('88006001', 'Asisten Afdeling', 'Kebun Inti Gunung Meliau')])])
             ->json('token');
 
-        $other = User::factory()->create(['role' => 'admin']);
+        $other = User::factory()->create(['role' => 'kabag_sdm']);
 
         $this->actingAs($other)->postJson(route('admin.employees.import.commit'), ['token' => $token])->assertForbidden();
         $this->actingAs($other)->getJson(route('admin.employees.import.status', $token))->assertForbidden();
@@ -856,12 +863,32 @@ class EmployeeImportTest extends TestCase
 
     public function test_import_summary_report_neutralises_formula_injection(): void
     {
-        $export = new ImportSummaryExport(['rows' => [['action' => 'CREATE', 'nik' => '88009002', 'nama' => '=HYPERLINK("http://x")', 'jabatan' => '+cmd']]]);
+        $export = new ImportSummaryExport([
+            'file_name' => '=SUM(1,2).xlsx',
+            'user_name' => '+EvilUser',
+            'rows' => [['action' => 'CREATE', 'nik' => '00889002', 'nama' => '=HYPERLINK("http://x")', 'jabatan' => '+cmd']],
+        ], $this->admin);
 
-        $cells = collect($export->sheets())->flatMap(fn ($sheet) => $sheet->array())->flatten()->all();
+        $props = $export->properties();
+        $this->assertSame('PT Perkebunan Nusantara IV (Persero) Regional V', $props['company']);
+        $this->assertSame('HR Confidential Document', $props['category']);
 
-        $this->assertContains("'=HYPERLINK(\"http://x\")", $cells);
-        $this->assertContains("'+cmd", $cells);
+        $sheets = $export->sheets();
+        $summaryCells = $sheets[0]->array();
+        $flat = collect($sheets)->flatMap(fn ($sheet) => $sheet->array())->flatten()->all();
+
+        $this->assertContains("'=SUM(1,2).xlsx", $flat);
+        $this->assertContains("'+EvilUser", $flat);
+        $this->assertContains("'=HYPERLINK(\"http://x\")", $flat);
+        $this->assertContains("'+cmd", $flat);
+        $this->assertSame('00889002', $sheets[1]->array()[0][2]);
+        $this->assertStringNotContainsString('DB::transaction', collect($summaryCells)->flatten()->implode(' '));
+
+        $ss = new Spreadsheet;
+        $detailSheet = $ss->getActiveSheet();
+        $sheets[1]->bindValue($detailSheet->getCell('C2'), '00889002');
+        $this->assertSame(DataType::TYPE_STRING, $detailSheet->getCell('C2')->getDataType());
+        $this->assertSame('00889002', $detailSheet->getCell('C2')->getValue());
     }
 
     public function test_export_output_file_can_be_roundtrip_imported_cleanly(): void
@@ -927,7 +954,7 @@ class EmployeeImportTest extends TestCase
                 '',
                 '2018-01-01', '2020-06-01', '2022-01-01',
                 '2022-01-05', 'Reguler', 11, 11,
-                'D4 / S1', 'INSTIPER Yogyakarta', '', '',
+                'D4 / S1', 'INSTIPER Yogyakarta', '',
             ],
             [
                 '99999999', 'INVALID EMPLOYEE', 'L', 'Pontianak', '1990-05-15',
@@ -936,7 +963,7 @@ class EmployeeImportTest extends TestCase
                 '',
                 '2018-01-01', '2020-06-01', '2022-01-01',
                 '2022-01-05', 'Reguler', 11, 11,
-                'D4 / S1', 'INSTIPER Yogyakarta', '', '',
+                'D4 / S1', 'INSTIPER Yogyakarta', '',
             ],
         ];
 
@@ -991,7 +1018,7 @@ class EmployeeImportTest extends TestCase
                 '',
                 '2018-01-01', '2020-06-01', '2022-01-01',
                 '2022-01-05', 'Reguler', 11, 11,
-                'D4 / S1', 'INSTIPER Yogyakarta', '', '',
+                'D4 / S1', 'INSTIPER Yogyakarta', '',
             ],
         ];
 
@@ -1055,7 +1082,7 @@ class EmployeeImportTest extends TestCase
                 '',
                 '2018-01-01', '2020-06-01', '2022-01-01',
                 '2022-01-05', 'Reguler', 11, 11,
-                'D4 / S1', 'INSTIPER Yogyakarta', '', '',
+                'D4 / S1', 'INSTIPER Yogyakarta', '',
             ],
         ];
 
@@ -1132,7 +1159,7 @@ class EmployeeImportTest extends TestCase
                 'UNIT KERJA*', 'GOLONGAN', 'RM LEVEL', 'STATUS JABATAN UTAMA', 'TUGAS RANGKAP',
                 'TMT BEKERJA', 'TANGGAL DIANGKAT STAF', 'TANGGAL DALAM JABATAN', 'TMT UNIT KERJA',
                 'JALUR MASUK', 'JOB GRADE', 'PERSON GRADE', 'PENDIDIKAN TERAKHIR', 'SEKOLAH',
-                'TANGGAL MBT', 'TANGGAL PENSIUN',
+                'TANGGAL PENSIUN',
             ],
             [
                 '13008899', 'SITI RAHMAWATI', 'P', 'Pontianak', '1992-04-10',
@@ -1140,7 +1167,7 @@ class EmployeeImportTest extends TestCase
                 'Kebun Inti Gunung Meliau', 'IIIA/00', 'RM-3', 'Definitif', '',
                 '2018-01-01', '2020-01-01', '2022-01-01', '2022-01-01',
                 'Reguler', 11, 11, 'S1', 'Universitas Tanjungpura',
-                '2047-04-01', '2048-04-01',
+                '2048-04-01',
             ],
         ]);
 
@@ -1198,7 +1225,7 @@ class EmployeeImportTest extends TestCase
                 'Kebun Inti Gunung Meliau', 'IIIA/00', 'RM-3', 'Definitif', '',
                 '2018-01-01', '2020-01-01', '2022-01-01', '2022-01-01',
                 'Reguler', 11, 11, 'S1', 'Universitas Gadjah Mada',
-                '2045-08-01', '2046-08-01',
+                '2046-08-01',
             ],
         ];
 
@@ -1264,7 +1291,7 @@ class EmployeeImportTest extends TestCase
                 'Plt. Manajer PKS PKS Gunung Meliau TMT 15 Juli 2026',
                 '2015-01-01', '2017-01-01', '2020-01-01', '2020-01-01',
                 'Reguler', 11, 11, 'S1', 'Universitas Tanjungpura',
-                '2043-05-01', '2044-05-01',
+                '2044-05-01',
             ],
         ];
 
@@ -1322,7 +1349,7 @@ class EmployeeImportTest extends TestCase
             $rangkap,
             '2015-01-01', '2017-01-01', '2020-01-01', '2020-01-01',
             'Reguler', 11, 11, 'S1', 'Universitas Tanjungpura',
-            '2043-05-01', '2044-05-01',
+            '2044-05-01',
         ];
     }
 
@@ -1409,7 +1436,7 @@ class EmployeeImportTest extends TestCase
             'TUGAS RANGKAP / PENUGASAN SEMENTARA',
             'TMT BEKERJA', 'TANGGAL DIANGKAT STAF', 'TANGGAL DALAM JABATAN',
             'TMT UNIT KERJA', 'JALUR MASUK', 'JOB GRADE', 'PERSON GRADE',
-            'PENDIDIKAN TERAKHIR', 'SEKOLAH', 'TANGGAL MBT', 'TANGGAL PENSIUN',
+            'PENDIDIKAN TERAKHIR', 'SEKOLAH', 'TANGGAL PENSIUN',
         ];
         $legacy = $this->rangkapImportRow('13009921', '');
         $legacy[13] = 'Pejabat Sementara (Pjs)';
@@ -1429,7 +1456,7 @@ class EmployeeImportTest extends TestCase
 
     public function test_import_requires_the_import_permission_not_just_the_admin_role(): void
     {
-        config(['hris.permissions' => ['mutasi.prepare' => ['admin']]]);
+        config(['hris.permissions' => ['mutasi.prepare' => ['kasubbag_sdm']]]);
 
         $this->actingAs($this->admin)->get(route('admin.employees.import.page'))->assertForbidden();
         $this->actingAs($this->admin)->get(route('admin.employees.downloadTemplate'))->assertForbidden();
@@ -1755,7 +1782,7 @@ class EmployeeImportTest extends TestCase
     }
 
     /**
-     * Baris import Karpim lengkap (25 kolom) untuk skenario validasi unit kerja.
+     * Baris import Karpim lengkap (24 kolom) untuk skenario validasi unit kerja.
      */
     private function karpimImportRow(string $nik, string $jabatan, string $unit): array
     {
@@ -1765,7 +1792,7 @@ class EmployeeImportTest extends TestCase
             'IIID/05', 'RM-1', 'Definitif',
             '2008-03-01', '2010-01-01', '2022-01-01', '2022-01-01',
             'Reguler', 13, 13, 'S1', 'Universitas',
-            '', '',
+            '',
         ];
     }
 
@@ -2000,7 +2027,7 @@ class EmployeeImportTest extends TestCase
                 'IVB/05', 'RM-1', 'Definitif',
                 '1997-03-21', '1999-09-01', '2026-04-01', '2026-04-01',
                 'Reguler', 15, 15, 'S1', 'Universitas',
-                '2026-01-01', '2027-01-01',
+                '2027-01-01',
             ],
         ];
 
@@ -2058,7 +2085,6 @@ class EmployeeImportTest extends TestCase
             'pendidikan_terakhir' => 'S1',
             'sekolah' => 'Universitas Tanjungpura',
             'tanggal_pensiun' => '2041-05-01',
-            'tanggal_mbt' => '2040-05-01',
         ]);
 
         $initialUpdatedAt = $employee->updated_at->toIso8601String();
@@ -2071,7 +2097,7 @@ class EmployeeImportTest extends TestCase
                 'Kebun Inti Gunung Meliau', 'IIIA/00', 'RM-3', 'Definitif',
                 '2010-01-01', '2012-01-01', '2020-01-01', '2020-01-01',
                 'Reguler', 11, 11, 'S1', 'Universitas Tanjungpura',
-                '2040-05-01', '2041-05-01',
+                '2041-05-01',
             ],
         ];
 
@@ -2133,13 +2159,22 @@ class EmployeeImportTest extends TestCase
             ],
         ];
 
-        $export = new FailedEmployeesExport($failedRows);
+        $export = new FailedEmployeesExport($failedRows, $this->admin);
         $data = $export->array();
 
         $this->assertCount(1, $data);
         $this->assertEquals("'=HYPERLINK(\"http://evil.com\")", $data[0][1]); // reasons
         $this->assertEquals("'=13009988", $data[0][2]); // NIK
         $this->assertEquals("'+DROP TABLE", $data[0][3]); // Nama
+
+        $ss = new Spreadsheet;
+        $active = $ss->getActiveSheet();
+        $export->bindValue($active->getCell('C2'), '00123456');
+        $this->assertSame(DataType::TYPE_STRING, $active->getCell('C2')->getDataType());
+        $this->assertSame('00123456', $active->getCell('C2')->getValue());
+
+        $workbook = new FailedEmployeesWorkbook($failedRows, $this->admin->name, now()->toDateTimeString(), $this->admin);
+        $this->assertSame('PT Perkebunan Nusantara IV (Persero) Regional V', $workbook->properties()['company']);
     }
 
     /**
@@ -2174,7 +2209,6 @@ class EmployeeImportTest extends TestCase
                 'D4 / S1',
                 'INSTIPER',
                 '',
-                '',
             ],
             [
                 '13007766',
@@ -2200,7 +2234,6 @@ class EmployeeImportTest extends TestCase
                 5,
                 'D4 / S1',
                 'INSTIPER',
-                '',
                 '',
             ],
         ];
@@ -2264,7 +2297,6 @@ class EmployeeImportTest extends TestCase
                 12,
                 'D4 / S1',
                 'INSTIPER',
-                '',
                 '',
             ],
         ];
@@ -2349,7 +2381,6 @@ class EmployeeImportTest extends TestCase
                 11,
                 'D4 / S1',
                 'INSTIPER',
-                '',
                 '',
             ],
         ];
@@ -2440,7 +2471,6 @@ class EmployeeImportTest extends TestCase
                 'D4 / S1',
                 'Universitas Tanjungpura',
                 '',
-                '',
             ],
         ];
 
@@ -2501,7 +2531,6 @@ class EmployeeImportTest extends TestCase
                 '5',
                 'SMA/SMK',
                 'SMK Negeri 1',
-                '',
                 '',
             ],
         ];
@@ -2576,7 +2605,7 @@ class EmployeeImportTest extends TestCase
                 'Kebun Inti Gunung Meliau', 'IIIB/00', 'RM-3', 'Definitif', '',
                 '2015-01-01', '2018-01-01', '2020-01-01', '2020-01-01',
                 'Reguler', 12, 12, 'S1', 'Universitas Tanjungpura',
-                '2047-05-01', '2048-05-01',
+                '2048-05-01',
             ],
             // Baris 3: NIK 13008899 kedua (duplikat dalam berkas yang sama)
             [
@@ -2585,7 +2614,7 @@ class EmployeeImportTest extends TestCase
                 'Kebun Inti Gunung Meliau', 'IIIB/00', 'RM-3', 'Definitif', '',
                 '2015-01-01', '2018-01-01', '2020-01-01', '2020-01-01',
                 'Reguler', 12, 12, 'S1', 'Universitas Tanjungpura',
-                '2047-05-01', '2048-05-01',
+                '2048-05-01',
             ],
         ];
 
@@ -3147,14 +3176,14 @@ class EmployeeImportTest extends TestCase
         $titles = [
             'UNIT KERJA*' => 'Unit Kerja', 'JABATAN*' => 'Jabatan', 'GOLONGAN' => 'Golongan', 'STATUS JABATAN UTAMA' => 'Status Jabatan Utama',
             'TUGAS RANGKAP / PENUGASAN SEMENTARA' => 'Tugas Rangkap', 'TMT BEKERJA' => 'TMT Bekerja', 'TANGGAL DIANGKAT STAF' => 'Tgl Diangkat Staf',
-            'JOB GRADE' => 'Job Grade', 'PERSON GRADE' => 'Person Grade', 'TANGGAL MBT' => 'Tanggal MBT', 'TANGGAL PENSIUN' => 'Tanggal Pensiun',
+            'JOB GRADE' => 'Job Grade', 'PERSON GRADE' => 'Person Grade', 'TANGGAL PENSIUN' => 'Tanggal Pensiun',
         ];
         foreach ($titles as $heading => $needle) {
             $this->assertStringContainsString($needle, $data->getCell($column($heading).'1')->getDataValidation()->getPromptTitle(), "Panduan header {$heading}");
         }
 
         // Format tanggal terpasang pada kolom tanggal, bukan pada kolom lain yang bergeser.
-        foreach (['TANGGAL LAHIR', 'TMT BEKERJA', 'TANGGAL DIANGKAT STAF', 'TANGGAL DALAM JABATAN', 'TMT UNIT KERJA', 'TANGGAL MBT', 'TANGGAL PENSIUN'] as $heading) {
+        foreach (['TANGGAL LAHIR', 'TMT BEKERJA', 'TANGGAL DIANGKAT STAF', 'TANGGAL DALAM JABATAN', 'TMT UNIT KERJA', 'TANGGAL PENSIUN'] as $heading) {
             $this->assertArrayHasKey($column($heading), $sheet->columnFormats(), "Format tanggal untuk {$heading}");
         }
     }
@@ -3206,7 +3235,7 @@ class EmployeeImportTest extends TestCase
 
     private function otherAdmin(): User
     {
-        return User::factory()->create(['role' => 'admin']);
+        return User::factory()->create(['role' => 'kabag_sdm']);
     }
 
     private function reviewDigest(EmployeeImportLog $log, User $checker): string
@@ -3412,7 +3441,7 @@ class EmployeeImportTest extends TestCase
             app(EmployeeImportService::class)->executeCommit(app(ImportSessionStore::class)->preview($token), $token, $this->admin);
             $this->fail('Penyimpanan tanpa persetujuan seharusnya ditolak.');
         } catch (ImportAbortedException $e) {
-            $this->assertStringContainsString('persetujuan admin lain', $e->getMessage());
+            $this->assertStringContainsString('persetujuan Kepala Bagian SDM', $e->getMessage());
         }
 
         $this->assertDatabaseMissing('employees', ['nik' => '88020001']);
@@ -3591,7 +3620,7 @@ class EmployeeImportTest extends TestCase
             'Plt. Manajer PKS PKS Gunung Meliau TMT 15 Juli 2026',
             '2015-01-01', '2017-01-01', '2020-01-01', '2020-01-01',
             'Reguler', 11, 11, 'S1', 'Universitas Tanjungpura',
-            '2043-05-01', '2044-05-01',
+            '2044-05-01',
         ];
         $this->commitRows([$row])->assertOk();
         $employee = Employee::findOrFail('13009901');
@@ -3733,7 +3762,7 @@ class EmployeeImportTest extends TestCase
         $checker = $this->otherAdmin();
 
         $this->actingAs($checker)->get(route('admin.employees.import.batches.show', $log))
-            ->assertOk()->assertSee('Diajukan')->assertSee('Menunggu persetujuan admin lain')->assertDontSee('Disetujui');
+            ->assertOk()->assertSee('Diajukan')->assertSee('Menunggu persetujuan Kepala Bagian SDM')->assertDontSee('Disetujui');
 
         $digest = $this->reviewDigest($log, $checker);
         $this->actingAs($checker)->post(route('admin.employees.import.batches.approve', $log), ['reviewed_digest' => $digest])->assertRedirect();
@@ -3743,7 +3772,7 @@ class EmployeeImportTest extends TestCase
         foreach (['Diajukan', 'Disetujui', 'Disimpan', 'Dibatalkan', $this->admin->name, $checker->name, 'Dibatalkan karena SK belum terbit'] as $text) {
             $page->assertSee($text);
         }
-        $page->assertDontSee('Menunggu persetujuan admin lain')->assertDontSee('Tindakan Berisiko');
+        $page->assertDontSee('Menunggu persetujuan Kepala Bagian SDM')->assertDontSee('Tindakan Berisiko');
     }
 
     /** Baris impor karyawan yang tanggal lahirnya membuat Batas Usia Pensiun sudah lewat (lahir 1960 => pensiun 2016). */
@@ -3836,5 +3865,141 @@ class EmployeeImportTest extends TestCase
         $this->assertFalse(Employee::find('88030009')->isSeparated(), 'Impor hanya memproses karyawan yang diubahnya.');
         $this->artisan('hr:process-retirements')->assertSuccessful();
         $this->assertTrue(Employee::find('88030009')->isSeparated());
+    }
+
+    public function test_import_ignores_legacy_tanggal_mbt_column_gracefully(): void
+    {
+        $this->formasiUnit('Kebun Legacy MBT', 'Manajer Legacy MBT', 'RM-1', 2);
+        $legacyHeaders = [
+            'NIK*', 'NAMA*', 'JENIS KELAMIN', 'TEMPAT LAHIR', 'TANGGAL LAHIR',
+            'AGAMA', 'SUSUNAN KELUARGA', 'STATUS KARYAWAN*', 'JABATAN*', 'LEVEL*',
+            'UNIT KERJA*', 'GOLONGAN', 'RM LEVEL', 'STATUS JABATAN UTAMA',
+            'TMT BEKERJA', 'TANGGAL DIANGKAT STAF', 'TANGGAL DALAM JABATAN',
+            'TMT UNIT KERJA', 'JALUR MASUK', 'JOB GRADE', 'PERSON GRADE',
+            'PENDIDIKAN TERAKHIR', 'SEKOLAH', 'TANGGAL MBT', 'TANGGAL PENSIUN',
+        ];
+        $row = [
+            '88030020', 'KARYAWAN LEGACY MBT', 'L', 'Pontianak', '1985-03-10',
+            'Islam', 'K/1', 'Tetap (PKWTT)', 'Manajer Legacy MBT', 'Karpim', 'Kebun Legacy MBT',
+            'IIID/05', 'RM-1', 'Definitif',
+            '2008-03-01', '2010-01-01', '2022-01-01', '2022-01-01',
+            'Reguler', 13, 13, 'S1', 'Universitas',
+            '2040-09-01', '2041-03-01',
+        ];
+
+        $token = $this->actingAs($this->admin)->postJson(route('admin.employees.import.preview'), [
+            'import_file' => $this->createExcelUploadFile([$row], 'legacy_mbt.xlsx', $legacyHeaders),
+        ])->assertOk()->assertJsonPath('summary.failed_count', 0)->json('token');
+
+        $this->actingAs($this->admin)->postJson(route('admin.employees.import.commit'), ['token' => $token])->assertOk();
+
+        $emp = Employee::findOrFail('88030020');
+        $this->assertNull($emp->tanggal_mbt);
+        $this->assertSame('2041-03-01', $emp->tanggal_pensiun?->toDateString());
+    }
+
+    public function test_correction_download_button_respects_session_ownership_and_expired_window(): void
+    {
+        $token = (string) Str::uuid();
+        $log = EmployeeImportLog::create([
+            'user_id' => $this->admin->id,
+            'user_name' => $this->admin->name,
+            'file_name' => 'kepemilikan.xlsx',
+            'file_size' => 2048,
+            'file_sha256' => hash('sha256', 'kepemilikan'),
+            'total_rows' => 2,
+            'created_count' => 1,
+            'skipped_count' => 1,
+            'has_errors' => true,
+            'status' => EmployeeImportLog::STATUS_COMPLETED,
+            'committed_at' => now(),
+            'token' => $token,
+            'metadata' => ['summary' => ['errors' => [
+                ['row' => 16, 'errors' => ['Jabatan karyawan wajib diisi']],
+            ]]],
+        ]);
+
+        $sessions = app(ImportSessionStore::class);
+        $sessions->claim($token, $this->admin);
+        $sessions->putFailedRows($token, [['row' => 16, 'errors' => ['Jabatan karyawan wajib diisi']]]);
+
+        // Uploader sees both buttons within 2 hours
+        $this->actingAs($this->admin)
+            ->get(route('admin.employees.import.batches.show', $log))
+            ->assertOk()
+            ->assertSee('Unduh Berkas Koreksi')
+            ->assertSee('Unduh Daftar Kendala');
+
+        // Another HR admin does NOT see the uploader-only correction button, avoiding a 403 trap
+        $this->actingAs($this->otherAdmin())
+            ->get(route('admin.employees.import.batches.show', $log))
+            ->assertOk()
+            ->assertDontSee('Unduh Berkas Koreksi')
+            ->assertSee('hanya dapat diunduh oleh pengaju impor')
+            ->assertSee('Unduh Daftar Kendala');
+
+        // After 2 hours (session purged), expiry timestamp + permanent export remain visible
+        $log->forceFill(['committed_at' => now()->subHours(3)])->save();
+        Cache::forget("import_failed_rows_{$token}");
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.employees.import.batches.show', $log))
+            ->assertOk()
+            ->assertDontSee('Unduh Berkas Koreksi')
+            ->assertSee($log->committed_at->copy()->addHours(2)->format('d/m/Y H:i'))
+            ->assertSee('Unduh Daftar Kendala');
+    }
+
+    public function test_permanent_skipped_rows_export_is_zero_pii_formula_safe_audited_and_authorized(): void
+    {
+        $log = EmployeeImportLog::create([
+            'user_id' => $this->admin->id,
+            'user_name' => $this->admin->name,
+            'file_name' => 'kendala_september.xlsx',
+            'file_size' => 4096,
+            'file_sha256' => hash('sha256', 'kendala'),
+            'total_rows' => 5,
+            'created_count' => 3,
+            'skipped_count' => 2,
+            'has_errors' => true,
+            'status' => EmployeeImportLog::STATUS_COMPLETED,
+            'committed_at' => now()->subDays(3),
+            'token' => (string) Str::uuid(),
+            'metadata' => ['summary' => ['errors' => [
+                ['row' => '=16', 'errors' => ["NIK '13004504' terdeteksi ganda (duplikat dari baris 262 pada berkas yang sama)"]],
+                ['row' => 74, 'errors' => ['+SUM(A1) Jabatan karyawan wajib diisi']],
+            ]]],
+        ]);
+
+        // Non-HR user is forbidden
+        $this->actingAs(User::factory()->create(['role' => 'user']))
+            ->get(route('admin.employees.import.batches.skipped-export', $log))
+            ->assertForbidden();
+
+        $response = $this->actingAs($this->admin)
+            ->get(route('admin.employees.import.batches.skipped-export', $log))
+            ->assertOk();
+
+        $tmp = tempnam(sys_get_temp_dir(), 'emp_skip_').'.xlsx';
+        file_put_contents($tmp, $response->streamedContent());
+        $book = IOFactory::load($tmp);
+        $sheet = $book->getActiveSheet();
+
+        $this->assertSame('PT Perkebunan Nusantara IV (Persero) Regional V', $book->getProperties()->getCompany());
+        $this->assertSame('Baris', $sheet->getCell('A1')->getValue());
+        $this->assertSame('Penyebab Kendala', $sheet->getCell('B1')->getValue());
+        $this->assertSame("'=16", $sheet->getCell('A2')->getValue());
+        $this->assertSame("NIK '13****04' terdeteksi ganda (duplikat dari baris 262 pada berkas yang sama)", $sheet->getCell('B2')->getValue());
+        $this->assertStringNotContainsString('13004504', (string) $sheet->getCell('B2')->getValue());
+        $this->assertSame("'+SUM(A1) Jabatan karyawan wajib diisi", $sheet->getCell('B3')->getValue());
+        $this->assertStringContainsString('UU PDP No. 27/2022', $sheet->getHeaderFooter()->getOddFooter());
+
+        @unlink($tmp);
+
+        $audit = MasterAuditLog::query()->where('action', 'employee.import_skipped_exported')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame($log->id, $audit->entity_id);
+        $this->assertSame(2, $audit->new_values['skipped_count']);
+        $this->assertStringNotContainsString('13004504', json_encode($audit->toArray()));
     }
 }

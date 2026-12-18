@@ -2,25 +2,43 @@
 
 namespace App\Exports\Sheets;
 
+use App\Exports\Concerns\BuildsImportTemplate;
 use App\Models\Employee;
 use App\Models\Unit;
 use App\Services\Import\EmployeeImportColumns;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
-use PhpOffice\PhpSpreadsheet\RichText\RichText;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Color;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class EmployeeTemplateDataSheet implements FromArray, WithColumnFormatting, WithEvents, WithHeadings, WithTitle
+class EmployeeTemplateDataSheet extends DefaultValueBinder implements FromArray, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
 {
+    use BuildsImportTemplate;
+
+    public function bindValue(Cell $cell, $value): bool
+    {
+        if (
+            $cell->getColumn() === EmployeeImportColumns::letter('nik')
+            && $cell->getRow() >= 2
+            && $value !== null
+            && $value !== ''
+        ) {
+            $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
+
     public function title(): string
     {
         return 'Data Karyawan';
@@ -68,7 +86,7 @@ class EmployeeTemplateDataSheet implements FromArray, WithColumnFormatting, With
                 // Lain-lain / Pendidikan & Pensiun (Kolom U - X)
                 'D4 / S1',
                 'INSTIPER Yogyakarta',
-                '', // Kosongkan agar dihitung otomatis oleh sistem
+                'Agronomi',
                 '', // Kosongkan agar dihitung otomatis oleh sistem
             ],
         ];
@@ -93,53 +111,12 @@ class EmployeeTemplateDataSheet implements FromArray, WithColumnFormatting, With
                 $letter = EmployeeImportColumns::letter(...);
                 $lastColumn = EmployeeImportColumns::lastLetter();
 
-                // 1. Freeze baris pertama agar header selalu terlihat saat scrolling
-                $sheet->freezePane('A2');
-
-                // 2. Tinggi baris header
-                $sheet->getRowDimension(1)->setRowHeight(28);
-
-                // 3. Styling Header Seragam: Hijau Korporat PTPN IV (Primary 800 - #1B5330) untuk seluruh 24 Kolom
-                $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
-                    'font' => [
-                        'bold' => true,
-                        'color' => ['rgb' => 'FFFFFF'],
-                        'size' => 10,
-                    ],
-                    'fill' => [
-                        'fillType' => Fill::FILL_SOLID,
-                        'startColor' => ['rgb' => '1B5330'],
-                    ],
-                    'alignment' => [
-                        'horizontal' => Alignment::HORIZONTAL_CENTER,
-                        'vertical' => Alignment::VERTICAL_CENTER,
-                        'wrapText' => true,
-                    ],
-                    'borders' => [
-                        'allBorders' => [
-                            'borderStyle' => Border::BORDER_THIN,
-                            'color' => ['rgb' => 'CBD5E1'],
-                        ],
-                    ],
-                ]);
+                // 1-3. Freeze Pane (A2), tinggi baris header (28), AutoFilter (A1:X1), dan Styling Seragam (#2F8250)
+                $this->styleTemplateHeaderRow($sheet, $lastColumn);
 
                 // 4. Beri warna merah (#EF4444) khusus untuk karakter tanda bintang (*) pada kolom wajib
                 $mandatoryCells = array_map(fn (string $field): string => $letter($field).'1', EmployeeImportColumns::requiredFields());
-                foreach ($mandatoryCells as $cellId) {
-                    $cell = $sheet->getCell($cellId);
-                    $val = (string) $cell->getValue();
-                    $label = trim(str_replace('*', '', $val));
-
-                    $richText = new RichText;
-
-                    $titleRun = $richText->createTextRun($label.' ');
-                    $titleRun->getFont()->setBold(true)->setColor(new Color('FFFFFF'))->setSize(10);
-
-                    $starRun = $richText->createTextRun('*');
-                    $starRun->getFont()->setBold(true)->setColor(new Color('EF4444'))->setSize(10);
-
-                    $cell->setValue($richText);
-                }
+                $this->markRequiredHeaders($sheet, $mandatoryCells);
 
                 // 5. Panduan Input Message pada Header (Bersih, Melayang saat Sel Diklik, 100% Bebas Garis Tembus)
                 $inputGuides = [
@@ -157,7 +134,7 @@ class EmployeeTemplateDataSheet implements FromArray, WithColumnFormatting, With
                     ],
                     'tanggal_lahir' => [
                         'title' => 'Panduan Tanggal Lahir',
-                        'prompt' => 'Format tanggal: YYYY-MM-DD atau DD/MM/YYYY. Dasar perhitungan Pensiun & MBT.',
+                        'prompt' => 'Format tanggal: YYYY-MM-DD atau DD/MM/YYYY. Dasar perhitungan Tanggal Pensiun (BUP 56 tahun).',
                     ],
                     'agama' => [
                         'title' => 'Panduan Agama',
@@ -177,7 +154,7 @@ class EmployeeTemplateDataSheet implements FromArray, WithColumnFormatting, With
                     ],
                     'jabatan' => [
                         'title' => 'Panduan Jabatan (Wajib)',
-                        'prompt' => 'Pilih setelah Unit Kerja; hanya Formasi Jabatan pada unit itu yang tersedia (RM Band, bidang, kuota: sheet Formasi per Unit). Advisor/Diperbantukan: pilih jabatan penampungannya, mis. Advisor RM-3, bila sudah dibuka pada unit.',
+                        'prompt' => 'Pilih setelah Unit Kerja; hanya Formasi Jabatan pada unit itu yang tersedia (RM Band, bidang, kuota: sheet Formasi per Unit). Advisor/Diperbantukan: pilih jabatan penampungannya, mis. Junior Advisor, bila sudah dibuka pada unit.',
                     ],
                     'golongan' => [
                         'title' => 'Panduan Golongan',
@@ -207,36 +184,24 @@ class EmployeeTemplateDataSheet implements FromArray, WithColumnFormatting, With
                         'title' => 'Panduan Person Grade',
                         'prompt' => 'Rentang person grade: Karpel (1-10), Karpim (11-16).',
                     ],
-                    'tanggal_mbt' => [
-                        'title' => 'Panduan Tanggal MBT',
-                        'prompt' => 'Boleh dikosongkan! Sistem akan otomatis menghitung Masa Bebas Tugas (6 bulan sebelum pensiun).',
-                    ],
                     'tanggal_pensiun' => [
                         'title' => 'Panduan Tanggal Pensiun',
                         'prompt' => 'Boleh dikosongkan! Sistem akan otomatis menghitung Batas Usia Pensiun (56 tahun).',
                     ],
                 ];
 
+                $prompts = [];
                 foreach ($inputGuides as $field => $guide) {
-                    $cell = $letter($field).'1';
-                    $validation = new DataValidation;
-                    $validation->setType(DataValidation::TYPE_NONE);
-                    $validation->setShowInputMessage(true);
-                    $validation->setShowErrorMessage(false);
-                    $validation->setPromptTitle($guide['title']);
-                    $validation->setPrompt($guide['prompt']);
-                    $sheet->getCell($cell)->setDataValidation($validation);
+                    $prompts[$letter($field).'1'] = $guide;
                 }
+                $this->applyHeaderInputPrompts($sheet, $prompts);
 
-                // 6. Auto-sizing untuk seluruh kolom A s.d. X
+                // 6. Auto-sizing untuk seluruh kolom template (AutoFilter telah diaktifkan oleh styleTemplateHeaderRow)
                 foreach (EmployeeImportColumns::letters() as $col) {
                     $sheet->getColumnDimension($col)->setAutoSize(true);
                 }
 
-                // 7. Aktifkan fitur AutoFilter bawaan Excel pada baris header (A1:X1)
-                $sheet->setAutoFilter("A1:{$lastColumn}1");
-
-                // 8. Wrap text aktif untuk kolom M (Tugas Rangkap)
+                // 7. Wrap text aktif untuk kolom M (Tugas Rangkap)
                 $sheet->getStyle($letter('tugas_rangkap_penugasan_sementara'))->getAlignment()->setWrapText(true);
 
                 // 9. Pasang In-Cell Data Validation (Dropdowns) untuk baris 2 sampai 250
@@ -255,9 +220,10 @@ class EmployeeTemplateDataSheet implements FromArray, WithColumnFormatting, With
                     return $validation;
                 };
 
-                // Dropdown literal sederhana
+                // Dropdown formula merujuk ke Sheet 'Referensi Master Data'
                 $genderVal = $createValidation('"'.implode(', ', array_values(Employee::GENDERS)).'"');
-                $channelVal = $createValidation('"CKP, Talent Scouting, RBB, Reguler"');
+                $channelLast = max(2, count(Employee::ENTRY_CHANNELS) + 1);
+                $channelVal = $createValidation("'Referensi Master Data'!\$F\$2:\$F\${$channelLast}");
 
                 // Dropdown formula merujuk ke Sheet 'Referensi Master Data'
                 $unitLast = max(2, Unit::active()->count() + 1);

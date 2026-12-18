@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Employee;
 use App\Models\JobHistory;
+use App\Services\Auth\HrAccountLifecycleService;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -58,6 +59,15 @@ class PenugasanSementaraService
             $jobHistory->update([
                 'tmt_akhir' => $tanggalAkhir,
             ]);
+
+            $employee = Employee::find($jobHistory->employee_nik);
+            if ($employee !== null) {
+                app(HrAccountLifecycleService::class)->syncOnConcurrentEnded(
+                    $employee,
+                    $jobHistory->unit_kerja,
+                    auth()->user(),
+                );
+            }
 
             return $jobHistory;
         });

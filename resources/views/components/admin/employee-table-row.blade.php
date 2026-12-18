@@ -6,6 +6,11 @@
 --}}
 @props(['employee', 'term' => null, 'selected' => false, 'selectionActive' => false])
 
+@php
+    $hasTerm = filled($term);
+    $bidang = $employee->bidang;
+@endphp
+
 <tr {{ $attributes->only('wire:key') }}
     @class(['cursor-pointer hover:bg-surface-50/80 transition duration-150 group select-none', 'border-l-4', 'bg-surface-50/70 border-l-primary-600' => $selected, 'border-l-transparent' => ! $selected])
     @click="if ($event.ctrlKey || $event.metaKey || $event.shiftKey || {{ $selectionActive ? 'true' : 'false' }}) { $event.preventDefault(); $el.querySelector('input[type=checkbox]').click(); } else { window.location.href = '{{ route('admin.employees.show', $employee->nik) }}'; }">
@@ -14,7 +19,7 @@
     <x-admin.table.select-cell :key="(string) $employee->nik" :label="$employee->nama" :employee="$employee" />
 
     <!-- Karyawan (Nama, Foto Profil jika ada, NIK) -->
-    <td class="py-3.5 pl-2 pr-3 whitespace-nowrap">
+    <td class="py-3 pl-2 pr-3 whitespace-nowrap">
         <div class="flex items-center gap-3">
             {{-- Foto/inisial kini ada di kolom pilihan di kiri (avatar yang berubah menjadi kotak centang). --}}
             <!-- Name and NIK -->
@@ -22,11 +27,11 @@
                 <a href="{{ route('admin.employees.show', $employee->nik) }}"
                     class="font-semibold text-surface-900 group-hover:text-primary-700 transition block truncate max-w-[200px] xl:max-w-[240px]"
                     title="{{ $employee->nama }}">
-                    <x-highlight :term="$term" :text="$employee->nama" />
+                    @if ($hasTerm)<x-highlight :term="$term" :text="$employee->nama" />@else{{ $employee->nama }}@endif
                 </a>
                 <div class="flex items-center gap-1.5 mt-0.5">
-                    <span class="font-mono text-xs text-surface-500 tabular-nums">
-                        <x-highlight :term="$term" :text="$employee->nik" />
+                    <span class="font-mono text-[11px] text-surface-500 tabular-nums">
+                        @if ($hasTerm)<x-highlight :term="$term" :text="$employee->nik" />@else{{ $employee->nik }}@endif
                     </span>
                     <button type="button" @click.stop="copyNik('{{ $employee->nik }}')"
                         class="text-surface-500 hover:text-surface-700 text-[11px] transition cursor-pointer"
@@ -48,12 +53,12 @@
                             <span aria-hidden="true">BUP</span>
                             <span class="sr-only">Masa Pensiun (BUP)</span>
                         </span>
-                    @elseif($employee->isMbtActive())
-                        <span class="inline-flex shrink-0 items-center gap-1 rounded border border-warning-200 bg-warning-100 px-1.5 py-0.5 text-[10px] font-bold text-warning-800"
-                            title="Karyawan dalam Masa Bebas Tugas (MBT, {{ \App\Services\KepegawaianPolicy::MBT_BULAN_SEBELUM_PENSIUN }} bulan sebelum pensiun) sejak {{ $employee->effective_tanggal_mbt?->format('d M Y') }} s/d {{ $employee->effective_tanggal_pensiun?->format('d M Y') }}">
+                    @elseif($employee->isApproachingPension())
+                        <span class="inline-flex shrink-0 items-center gap-1 rounded border border-warning-200 bg-warning-50 px-1.5 py-0.5 text-[10px] font-bold text-warning-800"
+                            title="Karyawan menjelang Batas Usia Pensiun (BUP {{ \App\Services\KepegawaianPolicy::BATAS_USIA_PENSIUN }} Tahun) pada {{ $employee->effective_tanggal_pensiun?->format('d M Y') }} ({{ $employee->pension_countdown }})">
                             <i class="fas fa-hourglass-half text-[10px]" aria-hidden="true"></i>
-                            <span aria-hidden="true">MBT</span>
-                            <span class="sr-only">Masa Bebas Tugas (MBT)</span>
+                            <span aria-hidden="true">Menjelang Pensiun</span>
+                            <span class="sr-only">Menjelang Pensiun ({{ $employee->pension_countdown }})</span>
                         </span>
                     @endif
                 </div>
@@ -81,22 +86,34 @@
     </td>
 
     <!-- Jabatan & Unit Kerja -->
-    <td class="py-3.5 px-4">
-        <div class="font-medium text-surface-900 text-sm flex items-center gap-2 flex-wrap">
-            <span title="{{ $employee->jabatan }}"><x-highlight :term="$term" :text="$employee->jabatan" /></span>
+    <td class="py-3 px-4">
+        <div class="font-medium text-surface-900 text-xs flex items-center gap-2 flex-wrap">
+            <span title="{{ $employee->jabatan }}">@if ($hasTerm)<x-highlight :term="$term" :text="$employee->jabatan" />@else{{ $employee->jabatan }}@endif</span>
 
-            {{-- Badge Kasus Spesial 2: Jabatan Overflow / Pool Penampungan (Advisor) --}}
-            @if($employee->isOverflow())
+            {{-- Badge Jabatan Penampungan sesuai kategori kanonik (Jabatan Fungsional, Diperbantukan, CKP Transisi) --}}
+            @php $poolType = $employee->poolType(); @endphp
+            @if($poolType === 'advisor')
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-surface-100 text-surface-700 border border-surface-200 shadow-2xs"
-                    title="Formasi penampungan fungsional non-struktural (Advisor/Overflow Pool)">
+                    title="Jabatan Penampungan Fungsional (Senior Advisor RM-1, Advisor RM-2, Junior Advisor RM-3)">
                     <i class="fas fa-layer-group text-[10px] text-surface-500" aria-hidden="true"></i>
-                    Fungsional Pool
+                    Jabatan Fungsional
+                </span>
+            @elseif($poolType === 'diperbantukan')
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-danger-50 text-danger-700 border border-danger-200 shadow-2xs"
+                    title="Jabatan Penampungan Diperbantukan (Non-Formasi)">
+                    <i class="fas fa-user-shield text-[10px] text-danger-600" aria-hidden="true"></i>
+                    Diperbantukan
+                </span>
+            @elseif($poolType === 'ckp')
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-warning-50 text-warning-800 border border-warning-200 shadow-2xs"
+                    title="Jabatan Penampungan CKP Transisi menuju penempatan definitif RM-3">
+                    <i class="fas fa-seedling text-[10px] text-warning-700" aria-hidden="true"></i>
+                    CKP (Transisi)
                 </span>
             @endif
         </div>
-        <div class="text-xs text-surface-500 flex items-center gap-1.5 mt-0.5 flex-wrap" title="{{ $employee->unit_kerja }}">
-            <i class="fas fa-building text-[10px] text-surface-400 shrink-0" aria-hidden="true"></i>
-            <span class="min-w-0 break-words"><x-highlight :term="$term" :text="$employee->unit_kerja" /></span>
+        <div class="text-[11px] text-surface-500 mt-0.5 break-words" title="{{ $employee->unit_kerja }}">
+            @if ($hasTerm)<x-highlight :term="$term" :text="$employee->unit_kerja" />@else{{ $employee->unit_kerja }}@endif
         </div>
         @if($employee->concurrentJobs->isNotEmpty())
             <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -108,7 +125,7 @@
                     <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold border shadow-2xs {{ $badgeStyle }}"
                         title="Tugas Tambahan Aktif: {{ $cj->jabatan }} di {{ $cj->unit_kerja }} (sejak {{ $cj->tmt_awal?->format('d M Y') }})">
                         <i class="fas fa-briefcase text-[10px] opacity-75 shrink-0" aria-hidden="true"></i>
-                        <span>{{ $cj->status_penugasan }}: {{ $cj->jabatan }} <span class="font-normal opacity-85">— {{ $cj->unit_kerja }}</span></span>
+                        <span>{{ \App\Models\Employee::assignmentStatusBadge($cj->status_penugasan) }}: {{ $cj->jabatan }} <span class="font-normal opacity-85">— {{ $cj->unit_kerja }}</span></span>
                     </span>
                 @endforeach
             </div>
@@ -116,15 +133,15 @@
     </td>
 
     <!-- Bidang Fungsional (KEU/TAN/TEK/UMU) via accessor Employee::bidang -> ManPowerPlanningService; teks polos (metadata Tier 4), bukan chip -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         <span class="text-xs font-medium text-surface-700"
-            title="Bidang Fungsional: {{ \App\Models\Position::BIDANG_LIST[$employee->bidang] ?? $employee->bidang }}">
-            {{ $employee->bidang }}
+            title="Bidang Fungsional: {{ \App\Models\Position::BIDANG_LIST[$bidang] ?? $bidang }}">
+            {{ $bidang }}
         </span>
     </td>
 
     <!-- Strata (Level) - Clean Enterprise Typography -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         @if($employee->level)
             @php
                 $levelTitle = match($employee->level) {
@@ -143,7 +160,7 @@
     </td>
 
     <!-- Eselon (RM Band) - Semantic Chip -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         @if($employee->rm_level)
             <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border shadow-2xs {{ $employee->rm_theme }}"
                 title="{{ \App\Models\Position::RM_LEVEL_LIST[$employee->rm_level] ?? $employee->rm_level }}">
@@ -155,7 +172,7 @@
     </td>
 
     <!-- Golongan - Clean Tabular Monospaced Text -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         @if($employee->golongan)
             <span class="font-mono text-xs font-semibold text-surface-800 tabular-nums"
                 title="Tingkat Golongan: {{ $employee->golongan }}">
@@ -167,7 +184,7 @@
     </td>
 
     <!-- Masa Kerja - lama bekerja sejak TMT bekerja (accessor Employee::masa_kerja) -->
-    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+    <td class="py-3 px-4 whitespace-nowrap text-center">
         @if($employee->masa_kerja)
             <span class="font-mono text-xs font-medium text-surface-800 tabular-nums"
                 title="Bekerja sejak {{ $employee->tmt_bekerja->format('d M Y') }}">
@@ -179,11 +196,13 @@
     </td>
 
     {{-- Aksi: memakai x-admin.row-menu agar tampilan, hover, dan navigasi keyboard sama dengan seluruh tabel admin (DESIGN.md §7.5, §14) --}}
-    <td class="py-3.5 px-4 whitespace-nowrap text-right" @click.stop>
+    <td class="py-3 px-4 whitespace-nowrap text-right" @click.stop>
         <x-admin.row-menu :label="$employee->nama">
             <x-admin.master.menu-item icon="fas fa-id-card" :href="route('admin.employees.show', $employee->nik)">Profil Lengkap</x-admin.master.menu-item>
             <x-admin.master.menu-item icon="fas fa-pencil-alt" :href="route('admin.employees.edit', $employee->nik)">Ubah Data Karyawan</x-admin.master.menu-item>
-            <x-admin.master.menu-item icon="fas fa-exchange-alt" :href="route('admin.mutasi.create', ['nik' => $employee->nik])">Ajukan Mutasi</x-admin.master.menu-item>
+            @if (\App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
+                <x-admin.master.menu-item icon="fas fa-exchange-alt" :href="route('admin.mutasi.create', ['nik' => $employee->nik])">Ajukan Mutasi</x-admin.master.menu-item>
+            @endif
             <x-admin.master.menu-item icon="fas fa-trash-alt" tone="danger" separated
                 @click="confirmDelete('{{ $employee->nik }}', '{{ addslashes($employee->nama) }}', '{{ route('admin.employees.destroy', $employee->nik) }}')">Hapus Karyawan</x-admin.master.menu-item>
         </x-admin.row-menu>

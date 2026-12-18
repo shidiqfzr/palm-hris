@@ -8,8 +8,10 @@ use App\Services\Mutasi\FormationService;
 use App\Services\Structure\PlacementStructureService;
 use App\Support\DataTable\Column;
 use App\Support\DataTable\QueryPipeline;
+use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -23,6 +25,12 @@ class JobHistoryTable extends Component
     /** NIK of the profiled employee; locked so the client cannot repoint the table to another employee. */
     #[Locked]
     public string $employeeId;
+
+    /** Livewire updates bypass route middleware, so enforce Gate permission on every request. */
+    public function boot(): void
+    {
+        abort_unless(Gate::allows(HrisPermission::KARYAWAN_MANAGE), 403, 'Unauthorized.');
+    }
 
     public function mount(string $employeeId): void
     {
@@ -41,14 +49,14 @@ class JobHistoryTable extends Component
     protected function columns(): array
     {
         return [
-            Column::make('tmt_awal', 'Periode')->sortable()->width('w-[19%]'),
-            Column::make('jabatan', 'Jabatan & Unit')->sortable()
+            Column::make('tmt_awal', 'Periode')->sortable()->width('w-[15%]'),
+            Column::make('jabatan', 'Jabatan & Unit')->sortable()->width('w-[32%]')
                 ->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja', 'teks_sumber'], $term)),
             Column::make('golongan', 'RM Band / Golongan')->width('w-[13%]'),
             Column::make('jenis_mutasi', 'Mutasi & SK')
-                ->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jenis_mutasi', 'nomor_sk'], $term))->width('w-[19%]'),
-            Column::make('structure', 'Struktur yang Berlaku'),
-            Column::make('aksi', 'Aksi')->align('center')->width('w-16'),
+                ->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jenis_mutasi', 'nomor_sk'], $term))->width('w-[18%]'),
+            Column::make('structure', 'Struktur yang Berlaku')->width('w-[16%]'),
+            Column::make('aksi', 'Aksi')->align('center')->width('w-14'),
         ];
     }
 

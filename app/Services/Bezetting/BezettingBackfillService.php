@@ -13,6 +13,7 @@ use App\Models\Position;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\EmployeeDeletionService;
+use App\Services\EvaluationSnapshotSyncService;
 use App\Support\HrisPermission;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +62,13 @@ class BezettingBackfillService
 
     private const ALLOWED_EXTENSIONS = ['xls', 'xlsx'];
 
-    public function __construct(private BezettingWorkbookReader $reader, private BackfillPlanner $planner) {}
+    public function __construct(
+        private BezettingWorkbookReader $reader,
+        private BackfillPlanner $planner,
+        private ?EvaluationSnapshotSyncService $snapshotSync = null,
+    ) {
+        $this->snapshotSync ??= app(EvaluationSnapshotSyncService::class);
+    }
 
     /**
      * Reads the uploaded workbooks, keeps only the minimized rows (encrypted on the run) and deletes each file.
@@ -212,7 +219,7 @@ class BezettingBackfillService
             $locked = BezettingBackfillRun::lockForUpdate()->findOrFail($run->id);
             $this->assertStatus($locked, [BezettingBackfillRun::STATUS_PENDING]);
             if ($locked->maker_id === $checker->id) {
-                throw new ImportAbortedException('Persetujuan harus dilakukan admin lain, bukan pengaju.');
+                throw new ImportAbortedException('Persetujuan harus dilakukan Kepala Bagian SDM lain, bukan pengaju.');
             }
             if ($locked->submitted_at->lt(now()->subDays((int) config('hris.import.approval_ttl_days', 7)))) {
                 throw new ImportAbortedException('Pengajuan ini sudah kedaluwarsa. Ajukan ulang.');
@@ -228,6 +235,10 @@ class BezettingBackfillService
             foreach (array_chunk($plan['rows'], 200) as $chunk) {
                 JobHistory::query()->insert(array_map(fn (array $row) => array_merge($row, $base), $chunk));
             }
+
+            $affectedNiks = array_values(array_unique(array_filter(array_column($plan['rows'], 'employee_nik'))));
+            $this->reconcileBezettingTransitions($affectedNiks);
+            $this->snapshotSync->sync(onlyMissing: true, dryRun: false, actor: $checker, nikScope: $affectedNiks);
 
             // Persist conflict-free hashed legacy PTPN XIII → 8-digit NIK links from dual-ID rows for older runs (2012–Sep 2022).
             $legacyPairs = $this->planner->identitySafeLegacyPairs($locked->payload['snapshots'] ?? [], $plan['excluded']);
@@ -282,7 +293,7 @@ class BezettingBackfillService
             $locked = BezettingBackfillRun::lockForUpdate()->findOrFail($run->id);
             $this->assertStatus($locked, [BezettingBackfillRun::STATUS_PENDING]);
             if ($locked->maker_id === $checker->id) {
-                throw new ImportAbortedException('Pengembalian harus dilakukan admin lain, bukan pengaju.');
+                throw new ImportAbortedException('Pengembalian harus dilakukan Kepala Bagian SDM lain, bukan pengaju.');
             }
 
             $locked->update([
@@ -365,6 +376,8 @@ class BezettingBackfillService
                 throw new ImportAbortedException('Sebagian riwayat dari proses ini sudah berubah sesudah disimpan, sehingga tidak dapat dibatalkan.');
             }
 
+            $affectedNiks = (clone $rows)->distinct()->pluck('employee_nik')->map(fn ($nik): string => (string) $nik)->all();
+
             $count = (clone $rows)->update([
                 'cancelled_by' => $actor->id,
                 'alasan_pembatalan' => mb_substr('Pembatalan rekonstruksi Bezetting: '.$reason, 0, 255),
@@ -372,6 +385,8 @@ class BezettingBackfillService
             ]);
 
             BezettingLegacyNikMap::query()->where('source_run_id', $locked->id)->delete();
+            $this->reconcileBezettingTransitions($affectedNiks, restoreEarliest: true);
+            $this->snapshotSync->sync(onlyMissing: false, dryRun: false, actor: $actor, nikScope: $affectedNiks);
 
             $locked->update([
                 'status' => BezettingBackfillRun::STATUS_ROLLED_BACK,
@@ -593,6 +608,79 @@ class BezettingBackfillService
         }
 
         return $target;
+    }
+
+    /**
+     * Reconcile PENEMPATAN_AWAL ("Awal Data Bezetting") across multi-year Bezetting backfill runs so only
+     * each employee's earliest Bezetting row keeps PENEMPATAN_AWAL, while boundary rows connecting to an
+     * earlier run are reclassified to the actual detected transition without altering updated_at.
+     *
+     * @param  list<string>|null  $niks
+     */
+    public function reconcileBezettingTransitions(?array $niks = null, bool $restoreEarliest = false): int
+    {
+        if ($niks === []) {
+            return 0;
+        }
+
+        if ($niks === null) {
+            $niks = JobHistory::query()
+                ->applied()
+                ->where('sumber', JobHistory::SUMBER_BEZETTING)
+                ->where('jenis_perubahan_terdeteksi', 'PENEMPATAN_AWAL')
+                ->groupBy('employee_nik')
+                ->havingRaw('COUNT(*) > 1')
+                ->pluck('employee_nik')
+                ->map(fn ($nik): string => (string) $nik)
+                ->all();
+
+            if ($niks === []) {
+                return 0;
+            }
+        }
+
+        $grouped = JobHistory::query()
+            ->applied()
+            ->where('sumber', JobHistory::SUMBER_BEZETTING)
+            ->whereIn('employee_nik', $niks)
+            ->orderBy('employee_nik')
+            ->orderBy('tmt_awal')
+            ->orderBy('id')
+            ->get(['id', 'employee_nik', 'jabatan', 'unit_kerja', 'status_penugasan', 'golongan', 'jenis_perubahan_terdeteksi'])
+            ->groupBy('employee_nik');
+
+        $norm = static fn (?string $v): string => mb_strtolower(trim((string) preg_replace('/\s+/', ' ', (string) $v)));
+        $updated = 0;
+
+        foreach ($grouped as $rows) {
+            $prev = null;
+            foreach ($rows as $row) {
+                if ($prev === null) {
+                    if ($restoreEarliest && $row->jenis_perubahan_terdeteksi !== 'PENEMPATAN_AWAL') {
+                        JobHistory::query()->whereKey($row->id)->update(['jenis_perubahan_terdeteksi' => 'PENEMPATAN_AWAL']);
+                        $updated++;
+                    }
+                    $prev = $row;
+
+                    continue;
+                }
+
+                if ($row->jenis_perubahan_terdeteksi === 'PENEMPATAN_AWAL') {
+                    $code = match (true) {
+                        $norm($prev->unit_kerja) !== $norm($row->unit_kerja) => 'PERUBAHAN_UNIT',
+                        $norm($prev->jabatan) !== $norm($row->jabatan) => 'PERUBAHAN_JABATAN',
+                        $norm($prev->status_penugasan) !== $norm($row->status_penugasan) => 'PERUBAHAN_STATUS',
+                        default => 'PERUBAHAN_GOLONGAN',
+                    };
+                    JobHistory::query()->whereKey($row->id)->update(['jenis_perubahan_terdeteksi' => $code]);
+                    $updated++;
+                }
+
+                $prev = $row;
+            }
+        }
+
+        return $updated;
     }
 
     private function assertStatus(BezettingBackfillRun $run, array $allowed): void

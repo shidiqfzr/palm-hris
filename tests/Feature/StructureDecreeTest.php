@@ -49,15 +49,21 @@ class StructureDecreeTest extends TestCase
         $this->assertNull(MasterAuditLog::record(null, 'unit.updated', 'unit', 1, 'Unit A')->decree_id);
     }
 
-    public function test_struktur_permissions_belong_to_admin_only(): void
+    public function test_struktur_permissions_enforce_maker_checker_separation_for_sdm_roles_only(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $kasubbag = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $kabag = User::factory()->create(['role' => 'kabag_sdm']);
         $user = User::factory()->create(['role' => 'user']);
+        $legacyAdmin = User::factory()->create(['role' => 'admin']);
 
-        $this->assertTrue(Gate::forUser($admin)->allows('struktur.prepare'));
-        $this->assertTrue(Gate::forUser($admin)->allows('struktur.approve'));
+        $this->assertTrue(Gate::forUser($kasubbag)->allows('struktur.prepare'));
+        $this->assertFalse(Gate::forUser($kasubbag)->allows('struktur.approve'));
+        $this->assertFalse(Gate::forUser($kabag)->allows('struktur.prepare'));
+        $this->assertTrue(Gate::forUser($kabag)->allows('struktur.approve'));
         $this->assertFalse(Gate::forUser($user)->allows('struktur.prepare'));
         $this->assertFalse(Gate::forUser($user)->allows('struktur.approve'));
+        $this->assertFalse(Gate::forUser($legacyAdmin)->allows('struktur.prepare'));
+        $this->assertFalse(Gate::forUser($legacyAdmin)->allows('struktur.approve'));
     }
 
     public function test_open_statuses_keep_the_slot_until_the_decree_is_applied_rejected_or_cancelled(): void
