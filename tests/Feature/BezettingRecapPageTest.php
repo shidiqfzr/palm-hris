@@ -376,4 +376,27 @@ class BezettingRecapPageTest extends TestCase
         $this->assertStringContainsString('Subtotal Wilayah Kalimantan Timur', (string) $multiSheet->getCell('B9')->getValue());
         $this->assertSame('TOTAL REGIONAL V', $multiSheet->getCell('B10')->getValue());
     }
+
+    public function test_ckp_employee_displays_ckp_badge_in_karpim_bezetting_page(): void
+    {
+        Employee::factory()->create([
+            'nik' => '70000099',
+            'nama' => 'ANDI TRANSISI CKP',
+            'jabatan' => 'Calon Karyawan Pimpinan (CKP)',
+            'unit_kerja' => 'Kebun Tajati',
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-3',
+            'jalur_masuk' => 'CKP',
+            'tmt_bekerja' => '2024-01-01',
+            'tanggal_dalam_jabatan' => '2026-06-01',
+        ]);
+
+        $this->actingAs($this->admin);
+
+        Livewire::test(BezettingRecap::class, ['year' => 2026, 'month' => 12])
+            ->set('level', Employee::LEVEL_KARPIM)
+            ->assertSee('ANDI TRANSISI CKP')
+            ->assertSee('CKP (Transisi)')
+            ->assertDontSee('Overflow');
+    }
 }

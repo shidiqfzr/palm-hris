@@ -381,6 +381,45 @@ class Evaluation extends Model
         };
     }
 
+    /**
+     * Menyelaraskan tema 3 kartu KPI profil penilaian agar maksimal hanya satu kartu berstatus `danger` (DESIGN.md §5.3).
+     * Prioritas kartu `danger`: asesmen kedaluwarsa > 9-Box Unfit > kinerja Poor/rendah.
+     *
+     * @return array{performance: string, box: string, assessment: string}
+     */
+    public static function resolveProfileKpiThemes(
+        ?string $performanceTheme,
+        ?string $boxTheme,
+        ?string $assessmentTheme,
+    ): array {
+        $themes = [
+            'performance' => $performanceTheme ?? 'neutral',
+            'box' => $boxTheme ?? 'neutral',
+            'assessment' => $assessmentTheme ?? 'neutral',
+        ];
+
+        $dangerKeys = array_keys(array_filter($themes, fn (string $theme): bool => $theme === 'danger'));
+        if (count($dangerKeys) <= 1) {
+            return $themes;
+        }
+
+        $primaryDangerKey = null;
+        foreach (['assessment', 'box', 'performance'] as $priorityKey) {
+            if ($themes[$priorityKey] === 'danger') {
+                $primaryDangerKey = $priorityKey;
+                break;
+            }
+        }
+
+        foreach ($dangerKeys as $key) {
+            if ($key !== $primaryDangerKey) {
+                $themes[$key] = 'warning';
+            }
+        }
+
+        return $themes;
+    }
+
     private static function cleanToken(?string $raw): ?string
     {
         if ($raw === null) {

@@ -192,6 +192,7 @@ class JobVacancyService
     {
         return DB::table('job_histories as jh')
             ->join('employees as emp', 'emp.nik', '=', 'jh.employee_nik')
+            ->whereNull('emp.tanggal_berhenti')
             ->whereNull('jh.deleted_at')
             ->where('jh.is_applied', true)
             ->whereNull('jh.tmt_akhir')

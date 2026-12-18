@@ -114,10 +114,14 @@ class MasterFormasiService
     // ───────────────── Jabatan penampungan (Advisor, Diperbantukan) ─────────────────
 
     /**
-     * Jenis jabatan penampungan => [is_overflow, is_diperban], sama dengan data seeder. Jabatan penampungan opsional pada
+     * Jenis jabatan penampungan => [is_overflow, is_diperban, is_ckp], sama dengan data seeder. Jabatan penampungan opsional pada
      * sebuah unit, bukan bagian Master Formasi: tanpa kuota, tidak mengisi atau mengosongkan formasi mana pun (DOMAIN.md §3.6).
      */
-    public const POOL_TYPES = ['advisor' => [true, false], 'diperbantukan' => [true, true]];
+    public const POOL_TYPES = [
+        'advisor' => [true, false, false],
+        'diperbantukan' => [true, true, false],
+        'ckp' => [true, false, true],
+    ];
 
     /** RM Band jabatan penampungan yang tersedia. */
     public const POOL_RM_LEVELS = ['RM-1', 'RM-2', 'RM-3', 'RM-4'];
@@ -126,7 +130,7 @@ class MasterFormasiService
     private const POOL_BIDANG = 'UMU';
 
     /**
-     * Membuat jabatan penampungan baru (level Karpim, tanpa kuota dan tanpa unit). Untuk dipakai pada sebuah unit,
+     * Membuat jabatan penampungan baru (strata diturunkan dari RM Band, tanpa kuota dan tanpa unit). Untuk dipakai pada sebuah unit,
      * jabatan ini harus dibuka lebih dulu lewat openPoolPosition().
      *
      * @param  array{nama?: ?string, jenis?: ?string, rm_level?: ?string}  $data
@@ -142,7 +146,7 @@ class MasterFormasiService
 
             $jenis = $data['jenis'] ?? null;
             if (! is_string($jenis) || ! isset(self::POOL_TYPES[$jenis])) {
-                throw new FormasiRuleViolationException('Jenis jabatan penampungan harus Advisor atau Diperbantukan.');
+                throw new FormasiRuleViolationException('Jenis jabatan penampungan harus Advisor, Diperbantukan, atau CKP (Transisi).');
             }
 
             $rm = $data['rm_level'] ?? null;
@@ -150,17 +154,24 @@ class MasterFormasiService
                 throw new FormasiRuleViolationException('RM Band jabatan penampungan harus RM-1 sampai RM-4.');
             }
 
+            if ($jenis === 'ckp' && $rm !== 'RM-3') {
+                throw new FormasiRuleViolationException('RM Band jabatan penampungan CKP (Transisi) wajib RM-3.');
+            }
+
             $this->assertPositionNameFree($nama);
 
-            [$overflow, $diperban] = self::POOL_TYPES[$jenis];
+            [$overflow, $diperban, $ckp] = self::POOL_TYPES[$jenis];
+            $level = in_array($rm, Position::KARPEL_RM_LEVELS, true) ? Employee::LEVEL_KARPEL : Employee::LEVEL_KARPIM;
+
             $position = Position::create([
                 'nama' => $nama,
                 'bidang' => self::POOL_BIDANG,
-                'level' => 'Karpim',
+                'level' => $level,
                 'rm_level' => $rm,
                 'is_active' => true,
                 'is_overflow' => $overflow,
                 'is_diperban' => $diperban,
+                'is_ckp' => $ckp,
             ]);
 
             MasterAuditLog::record(
@@ -203,7 +214,7 @@ class MasterFormasiService
 
             MasterAuditLog::record(
                 $user, 'pool.opened', 'pool_seat', $id, $this->seatLabel($unit->nama, $position->nama),
-                null, ['jenis' => $position->is_diperban ? 'diperbantukan' : 'advisor']
+                null, ['jenis' => $position->poolType() ?? 'advisor']
             );
 
             return $id;
@@ -249,7 +260,7 @@ class MasterFormasiService
 
             MasterAuditLog::record(
                 $user, 'pool.closed', 'pool_seat', $link->id, $this->seatLabel($unit->nama, $position->nama),
-                ['jenis' => $position->is_diperban ? 'diperbantukan' : 'advisor'], null, $reason
+                ['jenis' => $position->poolType() ?? 'advisor'], null, $reason
             );
         });
     }
@@ -296,7 +307,7 @@ class MasterFormasiService
 
     private function assertIsPool(Position $position): void
     {
-        if (! ($position->is_overflow || $position->is_diperban)) {
+        if (! $position->isPool()) {
             throw new FormasiRuleViolationException("'{$position->nama}' bukan jabatan penampungan. Formasi jabatan biasa dikelola melalui Formasi.");
         }
     }
@@ -608,11 +619,15 @@ class MasterFormasiService
         $unit = Unit::findOrFail($unitId);
         // Hanya karyawan aktif yang menahan unit; arsip karyawan berhenti tidak dapat dipindahkan lewat Mutasi.
         $employees = Employee::aktif()->where('unit_kerja', $unit->nama)->count();
+        $acting = $this->actingHolders($unit->nama);
         $pending = $this->pendingMutations($unit->nama);
         $blockers = [];
 
         if ($employees > 0) {
             $blockers[] = "{$employees} karyawan masih tercatat di unit ini. Pindahkan karyawan tersebut melalui Mutasi terlebih dahulu.";
+        }
+        if ($acting > 0) {
+            $blockers[] = "{$acting} penugasan sementara (Pj/Plt) masih aktif di unit ini. Akhiri penugasan tersebut melalui modul Mutasi terlebih dahulu.";
         }
         if ($pending > 0) {
             $blockers[] = "{$pending} mutasi terjadwal belum berlaku menuju unit ini. Batalkan atau terapkan terlebih dahulu pada modul Mutasi.";
@@ -620,7 +635,7 @@ class MasterFormasiService
 
         return $blockers === []
             ? ImpactResult::ok()
-            : ImpactResult::blocked(["Unit '{$unit->nama}' tidak dapat dinonaktifkan: ".implode(' ', $blockers)], $employees);
+            : ImpactResult::blocked(["Unit '{$unit->nama}' tidak dapat dinonaktifkan: ".implode(' ', $blockers)], $employees + $acting);
     }
 
     private function previewUnitOperationalStatus(int $unitId, string $status): ImpactResult
@@ -641,6 +656,7 @@ class MasterFormasiService
             ->where('position_unit.unit_id', $unit->id)
             ->where('positions.is_overflow', false)
             ->where('positions.is_diperban', false)
+            ->where('positions.is_ckp', false)
             ->sum('position_unit.kuota');
 
         $warnings = [];
@@ -662,8 +678,8 @@ class MasterFormasiService
         $links = DB::table('position_unit')
             ->join('positions', 'positions.id', '=', 'position_unit.position_id')
             ->where('position_unit.unit_id', $unit->id)
-            ->get(['positions.is_overflow', 'positions.is_diperban']);
-        $poolLinks = $links->filter(fn ($link) => $link->is_overflow || $link->is_diperban)->count();
+            ->get(['positions.is_overflow', 'positions.is_diperban', 'positions.is_ckp']);
+        $poolLinks = $links->filter(fn ($link) => $link->is_overflow || $link->is_diperban || $link->is_ckp)->count();
         $seats = $links->count() - $poolLinks;
         $history = JobHistory::where('unit_kerja', $unit->nama)->count();
         $blockers = [];
@@ -717,11 +733,15 @@ class MasterFormasiService
     {
         $position = Position::findOrFail($positionId);
         $employees = Employee::aktif()->where('jabatan', $position->nama)->count();
+        $acting = $this->actingHolders(null, $position->nama);
         $pending = $this->pendingMutations(null, $position->nama);
         $blockers = [];
 
         if ($employees > 0) {
             $blockers[] = "{$employees} karyawan masih memegang jabatan ini. Pindahkan karyawan tersebut melalui Mutasi terlebih dahulu.";
+        }
+        if ($acting > 0) {
+            $blockers[] = "{$acting} penugasan sementara (Pj/Plt) masih aktif pada jabatan ini. Akhiri penugasan tersebut melalui modul Mutasi terlebih dahulu.";
         }
         if ($pending > 0) {
             $blockers[] = "{$pending} mutasi terjadwal belum berlaku menuju jabatan ini. Batalkan atau terapkan terlebih dahulu pada modul Mutasi.";
@@ -729,7 +749,7 @@ class MasterFormasiService
 
         return $blockers === []
             ? ImpactResult::ok()
-            : ImpactResult::blocked(["Jabatan '{$position->nama}' tidak dapat dinonaktifkan: ".implode(' ', $blockers)], $employees);
+            : ImpactResult::blocked(["Jabatan '{$position->nama}' tidak dapat dinonaktifkan: ".implode(' ', $blockers)], $employees + $acting);
     }
 
     private function previewPositionDelete(int $positionId): ImpactResult
@@ -744,7 +764,7 @@ class MasterFormasiService
             $blockers[] = "{$employees} karyawan masih memegang jabatan ini.";
         }
         if ($seats > 0) {
-            $blockers[] = $position->is_overflow || $position->is_diperban
+            $blockers[] = $position->isPool()
                 ? "Jabatan ini masih dibuka pada {$seats} unit; tutup melalui tab Jabatan Penampungan terlebih dahulu."
                 : "Jabatan ini masih menjadi {$seats} formasi jabatan.";
         }
@@ -833,11 +853,15 @@ class MasterFormasiService
     {
         $seat = $this->findSeat($seatId);
         $filled = $this->filled($seat->unit_nama, $seat->jabatan);
+        $acting = $this->actingHolders($seat->unit_nama, $seat->jabatan);
         $pending = $this->pendingMutations($seat->unit_nama, $seat->jabatan);
         $blockers = [];
 
         if ($filled > 0) {
             $blockers[] = "{$filled} karyawan masih menempati jabatan '{$seat->jabatan}' di '{$seat->unit_nama}'. Pindahkan karyawan tersebut melalui Mutasi terlebih dahulu.";
+        }
+        if ($acting > 0) {
+            $blockers[] = "{$acting} penugasan sementara (Pj/Plt) masih aktif pada jabatan '{$seat->jabatan}' di '{$seat->unit_nama}'. Akhiri penugasan tersebut melalui modul Mutasi terlebih dahulu.";
         }
         if ($pending > 0) {
             $blockers[] = "{$pending} mutasi terjadwal belum berlaku menuju formasi ini. Batalkan atau terapkan terlebih dahulu pada modul Mutasi.";
@@ -845,7 +869,7 @@ class MasterFormasiService
 
         return $blockers === []
             ? ImpactResult::ok()
-            : ImpactResult::blocked(['Formasi jabatan tidak dapat dihapus: '.implode(' ', $blockers)], $filled);
+            : ImpactResult::blocked(['Formasi jabatan tidak dapat dihapus: '.implode(' ', $blockers)], $filled + $acting);
     }
 
     // ─────────────────────────────── Pembantu ───────────────────────────────
@@ -1031,6 +1055,11 @@ class MasterFormasiService
     private function filled(string $unitNama, string $jabatan): int
     {
         return Employee::aktif()->where('unit_kerja', $unitNama)->where('jabatan', $jabatan)->count();
+    }
+
+    private function actingHolders(?string $unitNama, ?string $jabatan = null): int
+    {
+        return (int) app(JobVacancyService::class)->temporaryHolderCounts($jabatan, $unitNama)->sum();
     }
 
     private function seatLabel(string $unitNama, string $jabatan): string

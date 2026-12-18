@@ -118,6 +118,15 @@ class ScheduledMutationService
             // 3. Mark job history as applied
             $job->update(['is_applied' => true]);
 
+            if ($job->status_penugasan === Employee::STATUS_DEFINITIF && ! $this->formations->isPoolPosition($job->jabatan)) {
+                $this->placement->closeSupersededActingAssignments(
+                    $job->jabatan,
+                    $job->unit_kerja,
+                    $job->tmt_awal->toDateString(),
+                    (string) $job->employee_nik
+                );
+            }
+
             Log::info('Auto-Runner: Mutasi karyawan berhasil diaktifkan.', [
                 'nik_masked' => NikMasker::mask((string) $emp->nik),
                 'job_history_id' => $job->id,

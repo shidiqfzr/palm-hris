@@ -248,7 +248,7 @@
             <i class="fas {{ $blockedByFourEyes ? 'fa-user-lock' : 'fa-circle-info' }} shrink-0 text-surface-500" aria-hidden="true"></i>
             <p>
                 @if ($blockedByFourEyes)
-                    Anda adalah pengaju proses ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Pejabat Penyetuju SDM lain perlu meninjau dan menyetujui.
+                    Anda adalah pengaju proses ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Kepala Bagian SDM lain perlu meninjau dan menyetujui.
                 @elseif ($run->status === 'completed')
                     Riwayat tersimpan sebagai catatan data kepegawaian (bukan SK mutasi) dan tampil pada Riwayat Karir dengan lencana Bezetting Historis.
                 @else
@@ -289,7 +289,7 @@
                     @elseif ($canApprove)
                         menunggu persetujuan Anda, {{ $barRows }} baris riwayat untuk {{ $barPeople }} karyawan.
                     @elseif ($blockedByFourEyes)
-                        menunggu persetujuan Pejabat Penyetuju SDM.
+                        menunggu persetujuan Kepala Bagian SDM.
                     @elseif ($undecidedCount > 0)
                         {{ number_format($undecidedCount, 0, ',', '.') }} nama belum diputuskan.
                     @else
@@ -321,7 +321,7 @@
 
     {{-- Dialog konfirmasi (DESIGN.md §7.6) --}}
     @if ($canSubmit)
-        <x-admin.modal open="submitOpen" title="Ajukan rekonstruksi ini?" description="Setelah diajukan, keputusan nama dikunci dan Pejabat Penyetuju SDM perlu menyetujui sebelum riwayat tersimpan.">
+        <x-admin.modal open="submitOpen" title="Ajukan rekonstruksi ini?" description="Setelah diajukan, keputusan nama dikunci dan Kepala Bagian SDM perlu menyetujui sebelum riwayat tersimpan.">
             <x-slot:footer>
                 <x-admin.button icon="fas fa-paper-plane" wire:click="submit" target="submit">Ajukan</x-admin.button>
             </x-slot:footer>

@@ -906,7 +906,16 @@ class EmployeeCrudTest extends TestCase
             ->assertSee('Total Jam Pembelajaran (JPL)')
             ->assertSee('36') // 24 + 12 personal JPL (not 48 + 12 aggregate)
             ->assertSee('Sertifikat Terunggah')
-            ->assertSee('dari 2');
+            ->assertSee('50%')
+            ->assertSee('dari 2 pelatihan')
+            ->assertSee('Kelola Pelatihan');
+
+        $html = $response->getContent();
+        $pelatihanPanel = strstr($html, 'id="panel-pelatihan"');
+        $this->assertNotFalse($pelatihanPanel);
+        $this->assertStringNotContainsString('text-teal-700', $pelatihanPanel);
+        $this->assertStringNotContainsString('text-earth-700', $pelatihanPanel);
+        $this->assertStringNotContainsString('text-info-700', $pelatihanPanel);
     }
 
     public function test_penilaian_summary_falls_back_to_latest_calibrated_9box_and_surfaces_expired_assessment(): void
@@ -1047,13 +1056,33 @@ class EmployeeCrudTest extends TestCase
                 // Tab 2: monospaced grade/golongan & effective computed BUP date (1st of birth month + 56y) with neutral color when far in future.
                 ->assertSee('font-mono tabular-nums">IIIC/04', false)
                 ->assertSee('01 Mei 2041')
-                ->assertDontSee('text-warning-700 font-mono tabular-nums', false)
+                ->assertDontSee('text-warning-700 tabular-nums', false)
                 // Tab 2: Tenure badges (Masa Kerja & Masa Dinas Unit).
                 ->assertSee('14 th 6 bln')
                 ->assertSee('2 th 6 bln')
+                // Tab 3: Unified p-6 sm:p-8 section card shell & shared callout for Jabatan Definitif Saat Ini.
+                ->assertSee('Jabatan Definitif Saat Ini')
                 // Tab 5: No redundant fa-certificate pill header while summary strip remains intact.
                 ->assertDontSee('fa-certificate', false)
                 ->assertSee('Total Jam Pembelajaran (JPL)');
+
+            // Verify unified tab bar count pills (no info/surface-200 badge soup) and unified Tab 3 card padding.
+            $html = $response->getContent();
+            $tabListStart = strpos($html, 'role="tablist"');
+            $tabListEnd = strpos($html, '<!-- TAB 1: BIODATA PRIBADI -->');
+            $this->assertNotFalse($tabListStart);
+            $this->assertNotFalse($tabListEnd);
+            $tabListHtml = substr($html, $tabListStart, $tabListEnd - $tabListStart);
+            $this->assertStringNotContainsString('bg-info-100', $tabListHtml);
+            $this->assertStringNotContainsString('bg-surface-200', $tabListHtml);
+
+            $riwayatStart = strpos($html, 'id="panel-riwayat"');
+            $riwayatEnd = strpos($html, '<!-- TAB 4: PENILAIAN');
+            $this->assertNotFalse($riwayatStart);
+            $this->assertNotFalse($riwayatEnd);
+            $riwayatHtml = substr($html, $riwayatStart, $riwayatEnd - $riwayatStart);
+            $this->assertStringContainsString('p-6 sm:p-8 space-y-5', $riwayatHtml);
+            $this->assertStringContainsString('role="status"', $riwayatHtml);
 
             // Verify fallback computation when stored tanggal_pensiun is NULL in DB.
             Employee::where('nik', $activeEmployee->nik)->update(['tanggal_pensiun' => null]);
@@ -1076,11 +1105,11 @@ class EmployeeCrudTest extends TestCase
 
             $pensionWarningResponse = $this->actingAs($this->admin)->get(route('admin.employees.show', $separatedEmployee->nik));
             $pensionWarningResponse->assertOk()
-                ->assertSee('text-warning-700 font-mono tabular-nums', false)
+                ->assertSee('text-warning-700 tabular-nums', false)
                 ->assertSee('Menjelang Pensiun')
                 ->assertSee('Kontrak s.d. 31 Mar 2027')
                 ->assertSee('Masa Sanksi Indisipliner')
-                ->assertSee('Sanksi Aktif');
+                ->assertSee('Masa Sanksi');
 
             $separatedEmployee->update([
                 'tanggal_berhenti' => '2026-11-30',
@@ -1101,5 +1130,91 @@ class EmployeeCrudTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_pelatihan_tab_displays_karpim_pldp_compliance_status(): void
+    {
+        $karpim = Employee::factory()->create([
+            'jabatan' => 'Kepala Sub Bagian Pajak & Asuransi',
+            'unit_kerja' => 'Bagian Akuntansi & Keuangan',
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-2',
+        ]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $pendingResponse = $this->actingAs($maker)->get(route('admin.employees.show', $karpim->nik));
+        $pendingResponse->assertOk()
+            ->assertSee('Kepatuhan Kepemimpinan (PLDP II)')
+            ->assertSee('Belum tercatat PLDP II pada riwayat pelatihan untuk jenjang jabatan RM-2.');
+
+        $pldpTraining = Training::create([
+            'judul' => 'Plantation Leadership Development Program II',
+            'jenis' => 'Kepemimpinan',
+            'metode' => 'Klasikal (Tatap Muka)',
+            'klasifikasi_sertifikasi' => 'PLDP 2',
+            'tanggal_mulai' => '2025-07-01',
+            'tanggal_akhir' => '2025-07-05',
+            'biaya_tiket_peserta' => 0,
+            'biaya_pelatihan' => 0,
+            'penyelenggara' => 'LPP Agro Nusantara',
+            'nomor_surat' => 'ST/PLDP/2025',
+            'tanggal_surat' => '2025-06-20',
+            'keterangan' => '',
+            'bidang_pelatihan' => 'UMU',
+            'jam_belajar_per_hari' => 8,
+            'jumlah_man_hours' => 40,
+        ]);
+        $pldpTraining->employees()->attach($karpim->nik);
+
+        $compliantResponse = $this->actingAs($maker)->get(route('admin.employees.show', $karpim->nik));
+        $compliantResponse->assertOk()
+            ->assertSee('Kepatuhan Kepemimpinan (PLDP II)')
+            ->assertSee('Telah memenuhi PLDP II (2025) untuk jenjang jabatan RM-2.');
+    }
+
+    public function test_penilaian_tab_caps_danger_kpi_cards_to_at_most_one_per_row(): void
+    {
+        $karpim = Employee::factory()->create([
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-2',
+        ]);
+
+        Evaluation::create([
+            'employee_nik' => $karpim->nik,
+            'tahun' => 2025,
+            'sistem_kinerja' => 'APMS',
+            'skor_smkbk_9box' => 55.00,
+            'performance_rating' => 'Poor',
+            'skor_cli_9box' => 58.00,
+            'kategori_9box' => 'Unfit',
+            'bidang_tugas' => 'KEU',
+        ]);
+
+        EmployeeAssessment::create([
+            'employee_nik' => $karpim->nik,
+            'tanggal_pelaksanaan' => '2022-04-01',
+            'expired_at' => '2025-04-01',
+            'skor' => 2.10,
+            'kategori_hasil' => 'Belum Disarankan',
+        ]);
+
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+
+        $response = $this->actingAs($maker)->get(route('admin.employees.show', $karpim->nik));
+        $response->assertOk()
+            ->assertSee('Poor')
+            ->assertSee('Unfit')
+            ->assertSee('Kedaluwarsa');
+
+        $html = $response->getContent();
+        $start = strpos($html, 'aria-label="Ringkasan penilaian karyawan"');
+        $end = strpos($html, 'Evaluasi Kinerja &amp; 9-Box Tahunan');
+        $this->assertNotFalse($start);
+        $this->assertNotFalse($end);
+
+        $kpiGroupHtml = substr($html, $start, $end - $start);
+        $this->assertSame(1, substr_count($kpiGroupHtml, 'tracking-wide truncate leading-tight text-danger-700'));
+        $this->assertSame(2, substr_count($kpiGroupHtml, 'tracking-wide truncate leading-tight text-warning-700'));
     }
 }

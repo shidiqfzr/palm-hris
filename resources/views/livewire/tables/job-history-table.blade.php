@@ -61,14 +61,14 @@
                                     s.d. {{ $history->tmt_akhir?->copy()->locale('id')->translatedFormat('d M Y') ?? 'Sekarang' }}
                                 </span>
                             </td>
-                            <td class="px-4 py-3">
-                                <span class="block text-surface-900 font-semibold">{{ $history->jabatan }}</span>
-                                <span class="block text-surface-600">{{ $history->unit_kerja }}</span>
+                            <td class="px-3 py-3">
+                                <span class="block text-surface-900 font-semibold leading-snug">{{ $history->jabatan }}</span>
+                                <span class="block text-surface-600 leading-snug">{{ $history->unit_kerja }}</span>
                                 @if ($history->sumber === \App\Models\JobHistory::SUMBER_BEZETTING && $history->teks_sumber)
-                                    <span class="mt-0.5 block max-w-[22rem] truncate text-[11px] text-surface-500" title="Berkas {{ $history->berkas_bezetting_label }}: {{ $history->teks_sumber }}">{{ $history->berkas_bezetting_label ?? 'Bezetting' }}: {{ $history->teks_sumber_baris }}</span>
+                                    <span class="mt-0.5 block max-w-[16rem] truncate text-[11px] text-surface-500" title="Berkas {{ $history->berkas_bezetting_label }}: {{ $history->teks_sumber }}">{{ $history->berkas_bezetting_label ?? 'Bezetting' }}: {{ $history->teks_sumber_baris }}</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3">
+                            <td class="px-3 py-3">
                                 <div class="space-y-1">
                                     @php($rm = $rmBands[$history->jabatan] ?? null)
                                     @if ($rm)
@@ -80,7 +80,7 @@
                                     <span class="block font-mono tabular-nums text-xs font-medium text-surface-700 whitespace-nowrap">{{ $history->golongan ?? '–' }}</span>
                                 </div>
                             </td>
-                            <td class="px-4 py-3">
+                            <td class="px-3 py-3">
                                 @if ($history->jenis_mutasi)
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap {{ $history->jenis_mutasi_badge_class }}">
                                         {{ $history->jenis_mutasi_label }}
@@ -111,18 +111,18 @@
                                     <span class="text-surface-500">–</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-surface-700">
+                            <td class="px-3 py-3 text-surface-700">
                                 @php($placement = $structure[$history->id] ?? ['structure_sk' => null, 'in_structure' => null])
                                 @if ($placement['structure_sk'] === null)
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-surface-100 text-surface-700">Sebelum SK struktur pertama</span>
+                                    <span class="block text-[11px] text-surface-500 leading-snug">Sebelum SK struktur pertama</span>
                                 @else
                                     <span class="block font-mono tabular-nums text-xs text-surface-900">{{ $placement['structure_sk'] }}</span>
                                     @if ($placement['in_structure'] === false)
-                                        <span class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-warning-100 text-warning-800"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i> Tidak tercantum pada struktur SK</span>
+                                        <span class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-warning-100 text-warning-800"><i class="fas fa-triangle-exclamation text-[10px] shrink-0" aria-hidden="true"></i> Tidak tercantum pada struktur SK</span>
                                     @endif
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-center whitespace-nowrap">
+                            <td class="px-3 py-3 text-center whitespace-nowrap">
                                 @include('admin.employees.partials.job-history-actions', ['row' => $history])
                             </td>
                         </tr>

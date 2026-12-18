@@ -552,21 +552,64 @@ class Employee extends Model
     }
 
     /**
-     * Cek apakah jabatan definitif karyawan adalah formasi penampungan fungsional (Advisor/Overflow).
+     * Kategori kanonik Jabatan Penampungan karyawan ('advisor', 'diperbantukan', 'ckp'), atau null untuk formasi struktural.
      */
-    public function isOverflow(): bool
+    public function poolType(): ?string
     {
         if (empty($this->jabatan)) {
-            return false;
-        }
-
-        if (str_contains($this->jabatan, 'Advisor')) {
-            return true;
+            return null;
         }
 
         $position = Position::getAllCached()->get($this->jabatan);
+        if ($position) {
+            return $position->poolType();
+        }
 
-        return $position ? ($position->is_overflow && ! $position->is_diperban) : false;
+        if (stripos($this->jabatan, 'diperbantukan') !== false) {
+            return 'diperbantukan';
+        }
+
+        if (preg_match('/(^|\b)ckp(\b|$)/i', $this->jabatan) === 1) {
+            return 'ckp';
+        }
+
+        if (stripos($this->jabatan, 'advisor') !== false) {
+            return 'advisor';
+        }
+
+        return null;
+    }
+
+    /**
+     * Cek apakah jabatan definitif karyawan termasuk kategori Jabatan Penampungan mana pun.
+     */
+    public function isPoolPosition(): bool
+    {
+        return $this->poolType() !== null;
+    }
+
+    /**
+     * Cek apakah jabatan definitif karyawan adalah Jabatan Penampungan Fungsional (Senior Advisor / Advisor / Junior Advisor).
+     */
+    public function isOverflow(): bool
+    {
+        return $this->poolType() === 'advisor';
+    }
+
+    /**
+     * Cek apakah jabatan definitif karyawan adalah Jabatan Penampungan Diperbantukan.
+     */
+    public function isDiperbantukan(): bool
+    {
+        return $this->poolType() === 'diperbantukan';
+    }
+
+    /**
+     * Cek apakah jabatan definitif karyawan adalah Jabatan Penampungan CKP (Transisi).
+     */
+    public function isCkp(): bool
+    {
+        return $this->poolType() === 'ckp';
     }
 
     /**
@@ -596,7 +639,7 @@ class Employee extends Model
     }
 
     /**
-     * Scope query untuk karyawan pada posisi overflow fungsional (Advisor / Pool).
+     * Scope query untuk karyawan pada Jabatan Penampungan Fungsional (Advisor).
      */
     public function scopeOverflow($query)
     {
@@ -607,6 +650,38 @@ class Employee extends Model
                 $q->whereIn('jabatan', $overflowNames);
             }
             $q->orWhere('jabatan', 'like', '%Advisor%');
+        });
+    }
+
+    /**
+     * Scope query untuk karyawan pada Jabatan Penampungan Diperbantukan atau sedang dalam masa sanksi.
+     */
+    public function scopeDiperbantukan($query)
+    {
+        $diperbanNames = Position::getDiperbantukanPositionNames();
+
+        return $query->where(function ($q) use ($diperbanNames) {
+            $q->whereNotNull('tanggal_berakhir_sanksi');
+            if (! empty($diperbanNames)) {
+                $q->orWhereIn('jabatan', $diperbanNames);
+            }
+            $q->orWhere('jabatan', 'like', '%Diperbantukan%');
+        });
+    }
+
+    /**
+     * Scope query untuk karyawan pada Jabatan Penampungan CKP (Transisi).
+     */
+    public function scopeCkp($query)
+    {
+        $ckpNames = Position::getCkpPositionNames();
+
+        return $query->where(function ($q) use ($ckpNames) {
+            if (! empty($ckpNames)) {
+                $q->whereIn('jabatan', $ckpNames);
+            }
+            $q->orWhere('jabatan', 'like', 'CKP %')
+                ->orWhere('jabatan', 'like', '%(CKP)%');
         });
     }
 

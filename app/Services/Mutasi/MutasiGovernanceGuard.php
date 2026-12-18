@@ -5,6 +5,7 @@ namespace App\Services\Mutasi;
 use App\Exceptions\MutasiRuleViolationException;
 use App\Models\Employee;
 use App\Models\JobHistory;
+use App\Models\Position;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Data\MutasiRequest;
@@ -58,6 +59,24 @@ class MutasiGovernanceGuard
         }
 
         $tmtDate = $emp->tmt_unit_kerja ?? $emp->tanggal_dalam_jabatan;
+        $isCkp = (bool) Position::getAllCached()->get((string) $emp->jabatan)?->is_ckp;
+
+        if ($isCkp) {
+            $months = $tmtDate ? (int) Carbon::parse($tmtDate)->diffInMonths(now()) : 0;
+
+            return [
+                'is_applicable' => false,
+                'is_compliant' => true,
+                'months' => $months,
+                'years' => round($months / 12, 1),
+                'required_months' => 0,
+                'required_label' => 'Dikecualikan (Program CKP)',
+                'shortfall_months' => 0,
+                'tmt_unit_kerja' => $tmtDate ? Carbon::parse($tmtDate)->toDateString() : null,
+                'message' => 'Karyawan dalam program transisi CKP dikecualikan dari syarat masa dinas minimal 2 tahun di unit asal.',
+            ];
+        }
+
         if (! $tmtDate) {
             return [
                 'is_applicable' => true,

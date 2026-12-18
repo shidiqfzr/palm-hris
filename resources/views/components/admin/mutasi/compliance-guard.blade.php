@@ -50,11 +50,11 @@
     @php
         $exceptionCount = (int) $isTenureNonCompliant + (int) $isPromoNonCompliant;
         $headingId = 'dispensasi-heading-'.trim(preg_replace('/[^a-z0-9]+/i', '-', $referenceModel), '-');
-        // Status berwarna + ikon + teks (bukan warna saja): terkunci -> menunggu, bukti lengkap -> tercatat, selain itu perlu dispensasi
-        [$pillClass, $pillIcon, $pillText] = match (true) {
-            $locked => ['bg-surface-100 text-surface-700 border-surface-300', 'fa-lock', 'Belum Tersedia'],
-            $isApproved => ['bg-primary-50 text-primary-800 border-primary-200', 'fa-check', 'Dispensasi Tercatat'],
-            default => ['bg-warning-50 text-warning-800 border-warning-200', 'fa-triangle-exclamation', 'Perlu Dispensasi'],
+        // Status ditampilkan sebagai teks sebaris pada judul bila menyampaikan informasi baru: terkunci atau bukti lengkap.
+        [$statusClass, $statusText] = match (true) {
+            $locked => ['text-surface-500', 'Belum Tersedia'],
+            $isApproved => ['text-primary-700', 'Dispensasi Tercatat'],
+            default => [null, null],
         };
 
         // Satu pola baris untuk setiap syarat: [ikon] Syarat (batas) - status, lalu satu baris fakta.
@@ -98,14 +98,15 @@
                 {{-- Kotak ikon setinggi baris judul (h-5 = leading text-sm) agar ikon sejajar tengah dengan judul; teks judul, subjudul, dan baris syarat berawal di tepi kiri yang sama --}}
                 <span class="flex h-5 w-4 shrink-0 items-center justify-center"><i class="fas fa-shield-halved {{ $locked ? 'text-surface-500' : 'text-warning-700' }} text-sm translate-y-px" aria-hidden="true"></i></span>
                 <div class="min-w-0">
-                    <h4 id="{{ $headingId }}" class="text-sm font-bold {{ $locked ? 'text-surface-800' : 'text-warning-800' }}">Dispensasi Direksi</h4>
+                    <h4 id="{{ $headingId }}" class="text-sm font-bold {{ $locked ? 'text-surface-800' : 'text-warning-800' }}">
+                        Dispensasi Direksi
+                        @if ($statusText)
+                            <span class="font-medium {{ $statusClass }}">&middot; {{ $statusText }}</span>
+                        @endif
+                    </h4>
                     <p class="text-xs text-surface-600">{{ $exceptionCount }} pengecualian regulasi memerlukan persetujuan Direksi</p>
                 </div>
             </div>
-            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold border shrink-0 whitespace-nowrap {{ $pillClass }}">
-                <i class="fas {{ $pillIcon }}" aria-hidden="true"></i>
-                {{ $pillText }}
-            </span>
         </header>
 
         <div class="px-4 sm:px-5 py-4 space-y-4">

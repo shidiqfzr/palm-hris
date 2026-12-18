@@ -242,6 +242,36 @@ class ManPowerPlanning extends Component
         }
     }
 
+    /**
+     * Buka rincian personil jalur transisi CKP aktif (RM-3) yang bersiap mengisi formasi struktural RM-3.
+     */
+    public function openCkpPipelineDrilldown(?string $bidang = null): void
+    {
+        if ($bidang !== null && $bidang !== '' && ! in_array($bidang, self::BIDANG, true)) {
+            return;
+        }
+
+        $targetBidang = $bidang !== null && $bidang !== '' ? $bidang : null;
+
+        $this->drilldownFormula = null;
+        $this->drilldownSupply = null;
+        $this->drilldownEmployees = $this->mpp()->getCkpPipelineEmployees(
+            $this->planningYear,
+            $this->asOfMonth,
+            $targetBidang
+        );
+        $this->drilldownMode = 'people';
+        $this->drilldownTitle = 'Pipeline CKP Aktif (Transisi → RM-3)';
+        $this->drilldownRm = 'RM-3';
+        $this->drilldownBidang = $targetBidang ?? 'Semua';
+        $this->drilldownIndicator = 'Calon Karyawan Pimpinan (CKP)';
+        $this->showDrilldown = true;
+
+        if ($this->drilldownEmployees !== []) {
+            $this->auditAccess('mpp_access.view_personnel', 'Rincian personil pipeline CKP MPP', count($this->drilldownEmployees));
+        }
+    }
+
     public function closeDrilldown(): void
     {
         $this->showDrilldown = false;

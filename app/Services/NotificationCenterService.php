@@ -24,6 +24,22 @@ class NotificationCenterService
      */
     public function itemsFor(User $user): array
     {
+        if (app()->runningUnitTests()) {
+            return $this->computeItemsFor($user);
+        }
+
+        return Cache::remember(
+            self::userItemsCacheKey($user),
+            45,
+            fn (): array => $this->computeItemsFor($user),
+        );
+    }
+
+    /**
+     * @return list<array{key: string, title: string, detail: string, count: int, icon: string, url: string}>
+     */
+    private function computeItemsFor(User $user): array
+    {
         $items = [];
 
         $pendingImports = EmployeeImportLog::query()->where('status', EmployeeImportLog::STATUS_PENDING)->count();
@@ -57,14 +73,26 @@ class NotificationCenterService
         }
 
         if (Gate::forUser($user)->allows(HrisPermission::MUTASI_APPROVE)) {
-            $pendingProposals = MutasiChainProposal::query()->where('status', MutasiChainProposal::STATUS_PENDING)->count();
+            $pendingByType = MutasiChainProposal::query()
+                ->where('status', MutasiChainProposal::STATUS_PENDING)
+                ->selectRaw('type, count(*) as total')
+                ->groupBy('type')
+                ->pluck('total', 'type');
+            $pendingProposals = (int) $pendingByType->sum();
             if ($pendingProposals > 0) {
+                $single = (int) ($pendingByType[MutasiChainProposal::TYPE_SINGLE] ?? 0);
+                $chain = (int) ($pendingByType[MutasiChainProposal::TYPE_CHAIN] ?? 0);
+
                 $items[] = [
                     'key' => 'usulan',
-                    'title' => 'Usulan Mutasi Berantai Menunggu Persetujuan',
-                    'detail' => $pendingProposals.' usulan menunggu keputusan Anda.',
+                    'title' => 'Usulan Mutasi Menunggu Persetujuan',
+                    'detail' => match (true) {
+                        $single > 0 && $chain > 0 => "{$pendingProposals} usulan ({$single} tunggal, {$chain} berantai) menunggu keputusan Anda.",
+                        $single > 0 => "{$single} usulan mutasi tunggal menunggu keputusan Anda.",
+                        default => "{$chain} usulan mutasi berantai menunggu keputusan Anda.",
+                    },
                     'count' => $pendingProposals,
-                    'icon' => 'fas fa-diagram-project',
+                    'icon' => 'fas fa-file-signature',
                     'url' => route('admin.mutasi.index', ['tab' => 'usulan']),
                 ];
             }
@@ -117,6 +145,16 @@ class NotificationCenterService
     public function totalFor(User $user): int
     {
         return count($this->itemsFor($user));
+    }
+
+    public static function forgetForUser(User $user): void
+    {
+        Cache::forget(self::userItemsCacheKey($user));
+    }
+
+    private static function userItemsCacheKey(User $user): string
+    {
+        return "hris_notification_center_items:{$user->id}:{$user->role}";
     }
 
     public static function forgetPensionCountCache(): void

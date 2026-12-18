@@ -30,8 +30,7 @@
                         </div>
 
                         <div class="shrink-0">
-                            <x-admin.button variant="secondary" size="sm" icon="fas fa-times-circle"
-                                class="!text-danger-700 !border-danger-200 hover:!bg-danger-50"
+                            <x-admin.button variant="soft-danger" size="sm" icon="fas fa-times-circle"
                                 @click="targetId = {{ $penugasan->id }}; targetLabel = {{ \Illuminate\Support\Js::from($penugasan->status_penugasan.' '.$penugasan->jabatan) }}; revokeOpen = true">Cabut Penugasan</x-admin.button>
                         </div>
                     </div>
@@ -116,14 +115,14 @@
                 <div>
                     <label for="penugasan-tmt-{{ $this->getId() }}" class="block text-xs font-semibold text-surface-700 mb-1.5">TMT Penugasan <span class="text-danger">*</span></label>
                     <input id="penugasan-tmt-{{ $this->getId() }}" type="date" wire:model="tmtAwal" required
-                        class="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-sm text-surface-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus:border-primary-600 transition">
+                        class="w-full px-3.5 py-2.5 min-h-[40px] bg-surface-50/70 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-800 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:border-primary-500 transition">
                     @error('tmtAwal') <span class="text-danger-700 text-xs mt-1 block">{{ $message }}</span> @enderror
                 </div>
                 <!-- Nomor SK -->
                 <div>
                     <label for="penugasan-sk-{{ $this->getId() }}" class="block text-xs font-semibold text-surface-700 mb-1.5">Nomor SK/Surat</label>
                     <input id="penugasan-sk-{{ $this->getId() }}" type="text" wire:model="nomorSk" placeholder="Opsional"
-                        class="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus:border-primary-600 transition">
+                        class="w-full px-3.5 py-2.5 min-h-[40px] bg-surface-50/70 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-800 placeholder:text-surface-400 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:border-primary-500 transition">
                 </div>
             </div>
 
@@ -131,7 +130,7 @@
             <div>
                 <label for="penugasan-catatan-{{ $this->getId() }}" class="block text-xs font-semibold text-surface-700 mb-1.5">Catatan Tambahan</label>
                 <textarea id="penugasan-catatan-{{ $this->getId() }}" wire:model="catatan" rows="2" placeholder="Keterangan penugasan..."
-                    class="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus:border-primary-600 transition"></textarea>
+                    class="w-full px-3.5 py-2.5 bg-surface-50/70 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-800 placeholder:text-surface-400 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:border-primary-500 transition"></textarea>
             </div>
 
             <x-slot:footer>

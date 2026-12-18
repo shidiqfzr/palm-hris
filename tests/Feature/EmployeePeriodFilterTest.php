@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Employee;
+use App\Models\Position;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -167,7 +168,7 @@ class EmployeePeriodFilterTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('KARYAWAN SANKSI TEST');
         $response->assertDontSee('KARYAWAN NORMAL TEST');
-        $response->assertSee('Tata Kelola: <strong>Masa Sanksi (Diperban)</strong>', false);
+        $response->assertSee('Tata Kelola: <strong>Diperbantukan</strong>', false);
         $response->assertSee('Masa Sanksi s/d');
     }
 
@@ -190,8 +191,8 @@ class EmployeePeriodFilterTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('KARYAWAN ADVISOR TEST');
         $response->assertDontSee('KARYAWAN REGULAR TEST');
-        $response->assertSee('Tata Kelola: <strong>Jabatan Overflow (Advisor)</strong>', false);
-        $response->assertSee('Jabatan Penampungan');
+        $response->assertSee('Tata Kelola: <strong>Jabatan Fungsional</strong>', false);
+        $response->assertSee('Jabatan Fungsional');
     }
 
     public function test_employees_can_be_filtered_by_status_khusus_rangkap(): void
@@ -271,5 +272,39 @@ class EmployeePeriodFilterTest extends TestCase
         $response->assertSee('Karpim'); // Strata
         $response->assertSee('RM-3'); // RM Band
         $response->assertSee('IIIB/02'); // Golongan
+    }
+
+    public function test_ckp_and_non_sanction_diperbantukan_pool_positions_are_classified_and_counted_accurately(): void
+    {
+        Position::create(['nama' => 'Advisor', 'level' => 'Karpim', 'rm_level' => 'RM-2', 'is_overflow' => true, 'is_diperban' => false, 'is_ckp' => false]);
+        Position::create(['nama' => 'Asisten Diperbantukan', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'is_overflow' => true, 'is_diperban' => true, 'is_ckp' => false]);
+        Position::create(['nama' => 'CKP Asisten Afdeling', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'is_overflow' => true, 'is_diperban' => false, 'is_ckp' => true]);
+
+        Employee::factory()->create(['nama' => 'ANDI FUNGSIONAL', 'jabatan' => 'Advisor', 'level' => 'Karpim', 'rm_level' => 'RM-2', 'tanggal_berakhir_sanksi' => null]);
+        Employee::factory()->create(['nama' => 'BUDI DIPERBANTUKAN', 'jabatan' => 'Asisten Diperbantukan', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'tanggal_berakhir_sanksi' => null]);
+        Employee::factory()->create(['nama' => 'CITRA CKP TRANSISI', 'jabatan' => 'CKP Asisten Afdeling', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'tanggal_berakhir_sanksi' => null]);
+
+        // Unfiltered index shows exact chip KPI counts matching all 3 pool categories
+        $index = $this->actingAs($this->user)->get(route('admin.employees.index'))->assertOk();
+        $index->assertViewHas('kpi', fn (array $kpi) => $kpi['overflow'] === 1 && $kpi['sanksi'] === 1 && $kpi['ckp'] === 1);
+
+        // CKP filter shows only CKP with CKP (Transisi) badge, and is NOT mixed into Jabatan Fungsional (overflow)
+        $ckpResponse = $this->actingAs($this->user)->get(route('admin.employees.index', ['status_khusus' => 'ckp']))->assertOk();
+        $ckpResponse->assertSee('CITRA CKP TRANSISI')
+            ->assertDontSee('ANDI FUNGSIONAL')
+            ->assertDontSee('BUDI DIPERBANTUKAN')
+            ->assertSee('Tata Kelola: <strong>CKP (Transisi)</strong>', false);
+
+        $advisorResponse = $this->actingAs($this->user)->get(route('admin.employees.index', ['status_khusus' => 'overflow']))->assertOk();
+        $advisorResponse->assertSee('ANDI FUNGSIONAL')
+            ->assertDontSee('CITRA CKP TRANSISI')
+            ->assertDontSee('BUDI DIPERBANTUKAN');
+
+        // Diperbantukan filter includes pool Diperbantukan even when tanggal_berakhir_sanksi is null
+        $diperbanResponse = $this->actingAs($this->user)->get(route('admin.employees.index', ['status_khusus' => 'sanksi']))->assertOk();
+        $diperbanResponse->assertSee('BUDI DIPERBANTUKAN')
+            ->assertDontSee('ANDI FUNGSIONAL')
+            ->assertDontSee('CITRA CKP TRANSISI')
+            ->assertSee('Tata Kelola: <strong>Diperbantukan</strong>', false);
     }
 }

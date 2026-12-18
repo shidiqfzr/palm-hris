@@ -117,4 +117,45 @@ class NotificationCenterServiceTest extends TestCase
         $this->assertSame(1, $item['count']);
         $this->assertSame(route('admin.employees.bezetting.show', $run), $item['url']);
     }
+
+    public function test_pending_mutasi_proposal_notifications_reflect_single_chain_and_mixed_types(): void
+    {
+        $maker = User::factory()->create(['role' => 'kasubbag_sdm']);
+        $checker = User::factory()->create(['role' => 'kabag_sdm']);
+        $service = app(NotificationCenterService::class);
+
+        MutasiChainProposal::unguard();
+        $single = MutasiChainProposal::create([
+            'type' => MutasiChainProposal::TYPE_SINGLE,
+            'status' => MutasiChainProposal::STATUS_PENDING,
+            'created_by' => $maker->id,
+            'payload' => [],
+            'participant_count' => 1,
+        ]);
+        MutasiChainProposal::reguard();
+
+        $singleItem = collect($service->itemsFor($checker))->firstWhere('key', 'usulan');
+        $this->assertSame('Usulan Mutasi Menunggu Persetujuan', $singleItem['title']);
+        $this->assertSame('1 usulan mutasi tunggal menunggu keputusan Anda.', $singleItem['detail']);
+        $this->assertSame('fas fa-file-signature', $singleItem['icon']);
+
+        MutasiChainProposal::unguard();
+        MutasiChainProposal::create([
+            'type' => MutasiChainProposal::TYPE_CHAIN,
+            'status' => MutasiChainProposal::STATUS_PENDING,
+            'created_by' => $maker->id,
+            'payload' => [],
+            'participant_count' => 2,
+        ]);
+        MutasiChainProposal::reguard();
+
+        $mixedItem = collect($service->itemsFor($checker))->firstWhere('key', 'usulan');
+        $this->assertSame('Usulan Mutasi Menunggu Persetujuan', $mixedItem['title']);
+        $this->assertSame('2 usulan (1 tunggal, 1 berantai) menunggu keputusan Anda.', $mixedItem['detail']);
+
+        $single->delete();
+        $chainOnlyItem = collect($service->itemsFor($checker))->firstWhere('key', 'usulan');
+        $this->assertSame('Usulan Mutasi Menunggu Persetujuan', $chainOnlyItem['title']);
+        $this->assertSame('1 usulan mutasi berantai menunggu keputusan Anda.', $chainOnlyItem['detail']);
+    }
 }

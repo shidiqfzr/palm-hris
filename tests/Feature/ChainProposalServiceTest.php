@@ -169,7 +169,7 @@ class ChainProposalServiceTest extends TestCase
             $this->service->approve($dualProposal, $dual, $dualProposal->payload);
             $this->fail('The maker must not approve their own proposal.');
         } catch (MutasiRuleViolationException $e) {
-            $this->assertStringContainsString('Pejabat Penyetuju SDM', $e->getMessage());
+            $this->assertStringContainsString('Kepala Bagian SDM', $e->getMessage());
         }
 
         $this->assertSame('Asisten Meliau', $this->emp['A']->refresh()->jabatan);

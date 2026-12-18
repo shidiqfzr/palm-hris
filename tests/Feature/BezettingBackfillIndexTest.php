@@ -45,7 +45,7 @@ class BezettingBackfillIndexTest extends TestCase
             ->assertSee('Bulan berurutan')
             ->assertSee('Mulai dari yang terbaru')
             ->assertSee('Alur kerja Rekonstruksi Riwayat Karir')
-            ->assertSee('Persetujuan Pejabat Penyetuju SDM')
+            ->assertSee('Persetujuan Kepala Bagian SDM')
             ->assertSee('bukan SK mutasi')
             ->assertDontSee('DOMAIN.md')
             ->assertDontSee('SSOT');

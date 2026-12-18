@@ -162,16 +162,16 @@
             @if ($trimmedSearch !== '')
                 <button type="button" wire:key="{{ $tableId }}-active-search" wire:click="$set('{{ $searchModel }}', '')" aria-label="Hapus filter Pencarian"
                     class="{{ $chipBase }} bg-primary-50 text-primary-800 border-primary-200 hover:bg-primary-100">
-                    <span>Pencarian: "<strong>{{ $trimmedSearch }}</strong>"</span><i class="fas fa-times text-[10px]" aria-hidden="true"></i>
+                    <span>Pencarian: "<strong>{{ $trimmedSearch }}</strong>"</span><svg class="w-3 h-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 4l6 6M9 4l-6 6" /></svg>
                 </button>
             @endif
             @foreach ($activeChips as $chip)
                 <button type="button" wire:key="{{ $tableId }}-active-{{ $chip['property'] }}" wire:click="$set('{{ $chip['property'] }}', '')" aria-label="Hapus filter {{ $chip['label'] }}"
                     class="{{ $chipClass }}">
                     @if ($chip['value'] === null)
-                        <span>{{ $chip['label'] }}</span><i class="fas fa-times text-[10px]" aria-hidden="true"></i>
+                        <span>{{ $chip['label'] }}</span><svg class="w-3 h-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 4l6 6M9 4l-6 6" /></svg>
                     @else
-                        <span>{{ $chip['label'] }}: <strong>{{ $chip['value'] }}</strong></span><i class="fas fa-times text-[10px]" aria-hidden="true"></i>
+                        <span>{{ $chip['label'] }}: <strong>{{ $chip['value'] }}</strong></span><svg class="w-3 h-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 4l6 6M9 4l-6 6" /></svg>
                     @endif
                 </button>
             @endforeach

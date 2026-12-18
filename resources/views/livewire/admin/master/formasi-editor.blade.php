@@ -1,5 +1,5 @@
 @php
-    $fieldClass = 'w-full px-3 py-2 bg-surface-50/70 border border-surface-200 rounded-xl text-xs font-medium text-surface-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition';
+    $fieldClass = 'w-full px-3.5 py-2.5 min-h-[40px] bg-surface-50/70 border border-surface-200 rounded-lg text-xs sm:text-sm font-medium text-surface-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition';
 @endphp
 <div class="space-y-6">
     @if ($notice)
@@ -30,9 +30,10 @@
         @endif
 
         <!-- Ringkasan -->
+        @php $actingTotal = (int) $seats->sum('acting') @endphp
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
             <x-admin.kpi-card title="Jumlah Jabatan" :value="$seats->count()" :subtitle="'Total kuota '.number_format((int) $seats->sum('kuota'), 0, ',', '.')" icon="fas fa-briefcase" theme="primary" />
-            <x-admin.kpi-card title="Terisi" :value="$seats->sum('filled')" subtitle="Karyawan menempati formasi" icon="fas fa-user-check" theme="teal" />
+            <x-admin.kpi-card title="Terisi" :value="$seats->sum('filled')" :subtitle="$actingTotal > 0 ? 'Definitif · '.$actingTotal.' Pj/Plt aktif' : 'Karyawan menempati formasi'" icon="fas fa-user-check" theme="teal" />
             @php $vacantSlots = (int) $seats->sum('vacant_slots') @endphp
             <x-admin.kpi-card title="Kosong" :value="$vacantSlots" subtitle="Kuota belum terisi" icon="fas fa-user-clock" :theme="$vacantSlots > 0 ? 'warning' : 'neutral'" :active="$seatStatusFilter === 'vacant'"
                 role="button" tabindex="0" aria-pressed="{{ $seatStatusFilter === 'vacant' ? 'true' : 'false' }}" wire:click="toggleVacantFilter" wire:keydown.enter="toggleVacantFilter" wire:keydown.space.prevent="toggleVacantFilter" />
@@ -47,7 +48,7 @@
         <!-- Formasi jabatan: judul, pencarian, filter, dan tabel dalam satu kartu (pola yang sama dengan daftar unit dan modul Karyawan) -->
         <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden">
             <div wire:loading.delay wire:target="seatQuery,rmFilter,bidangFilter,seatStatusFilter,toggleOverQuotaFilter,toggleVacantFilter,resetSeatFilters,sortBy" class="w-full h-1 bg-primary-600 motion-safe:animate-pulse"></div>
-            {{-- Shared toolbar and header; Tambah Jabatan and Ekspor Excel sit in the header with the list they act on. --}}
+            {{-- Shared toolbar and header; primary Tambah Jabatan CTA sits in module-header while Ekspor Excel stays on the table header. --}}
             <x-admin.table.toolbar
                 table-id="formasi-seats"
                 search-model="seatQuery"
@@ -57,11 +58,7 @@
                 :has-active-filters="$this->hasSeatFilters()"
                 :search="$seatQuery"
                 search-placeholder="Cari nama jabatan..." />
-            <x-admin.table.header :title="'Formasi Jabatan — '.$unit->nama" :paginator="$pagedSeats" noun="Jabatan" :export="true" export-action="exportFormasi">
-                <x-slot:actions>
-                    <x-admin.button size="sm" icon="fas fa-plus" wire:click="openAddSeat">Tambah Jabatan</x-admin.button>
-                </x-slot:actions>
-            </x-admin.table.header>
+            <x-admin.table.header :title="'Formasi Jabatan — '.$unit->nama" :paginator="$pagedSeats" noun="Jabatan" :export="true" export-action="exportFormasi" />
 
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
@@ -91,9 +88,14 @@
                                 <td class="py-3 px-4 text-surface-600">{{ $seat->bidang ?? '-' }}</td>
                                 <td class="py-3 px-4 font-mono tabular-nums">{{ $seat->kuota }}</td>
                                 <td class="py-3 px-4 font-mono tabular-nums">
-                                    @if ($seat->filled > 0)
-                                        <button type="button" wire:click="viewOccupants({{ $seat->id }})" wire:loading.attr="disabled" wire:loading.class="opacity-50 cursor-wait" wire:target="viewOccupants({{ $seat->id }})" aria-label="Lihat {{ $seat->filled }} karyawan pada formasi {{ $seat->jabatan }}"
-                                            class="font-semibold text-primary-700 underline decoration-dotted underline-offset-2 hover:text-primary-900 cursor-pointer rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ $seat->filled }}</button>
+                                    @if ($seat->total_holders > 0)
+                                        <button type="button" wire:click="viewOccupants({{ $seat->id }})" wire:loading.attr="disabled" wire:loading.class="opacity-50 cursor-wait" wire:target="viewOccupants({{ $seat->id }})" aria-label="Lihat {{ $seat->total_holders }} pemegang pada formasi {{ $seat->jabatan }}"
+                                            class="group text-left font-semibold text-primary-700 hover:text-primary-900 cursor-pointer rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                                            <span class="underline decoration-dotted underline-offset-2">{{ $seat->filled }}</span>
+                                            @if ($seat->acting > 0)
+                                                <span class="block font-sans text-[11px] font-medium text-warning-800 group-hover:text-warning-900">{{ $seat->acting }} Pj/Plt</span>
+                                            @endif
+                                        </button>
                                     @else
                                         {{ $seat->filled }}
                                     @endif
@@ -211,6 +213,9 @@
                                 <td class="py-3 px-4 font-mono tabular-nums">{{ $row->kuota }}</td>
                                 <td class="py-3 px-4 font-mono tabular-nums">
                                     {{ $row->filled }}
+                                    @if ($row->acting > 0)
+                                        <span class="block font-sans text-[11px] text-warning-800">{{ $row->acting }} Pj/Plt</span>
+                                    @endif
                                     @if ($row->over > 0)
                                         <span class="ml-1 inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-danger-50 text-danger-700 border border-danger-200">{{ $row->over }} melebihi</span>
                                     @endif
@@ -437,7 +442,7 @@
             close-action="closeOccupants"
             :employees="$this->occupants"
             :count="count($this->occupants)"
-            :subtitle="$occupantSeat->jabatan.' — '.$occupantSeat->filled.' dari '.$occupantSeat->kuota.' kuota terisi'"
+            :subtitle="$occupantSeat->acting > 0 ? $occupantSeat->jabatan.' — '.$occupantSeat->filled.' definitif dari '.$occupantSeat->kuota.' kuota · '.$occupantSeat->acting.' Pj/Plt' : $occupantSeat->jabatan.' — '.$occupantSeat->filled.' dari '.$occupantSeat->kuota.' kuota terisi'"
             empty-text="Belum ada karyawan pada jabatan ini">
             <x-slot:badges>
                 <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border {{ \App\Models\Position::rmTheme($occupantSeat->rm_level) }}">{{ $occupantSeat->rm_level ?? '-' }}</span>
@@ -445,10 +450,10 @@
                     <span class="px-2 py-0.5 rounded-md font-semibold text-[10px] bg-surface-200/80 text-surface-800">Bidang {{ $occupantSeat->bidang }}</span>
                 @endif
             </x-slot:badges>
-            @if ($occupantSeat->filled > count($this->occupants))
+            @if ($occupantSeat->total_holders > count($this->occupants))
                 <x-slot:header>
                     <p class="text-[11px] text-warning-800 bg-warning-50 border border-warning-200/80 rounded-lg px-3 py-2" role="status">
-                        Menampilkan {{ count($this->occupants) }} dari {{ $occupantSeat->filled }} karyawan. Gunakan Daftar Karyawan untuk melihat seluruhnya.
+                        Menampilkan {{ count($this->occupants) }} dari {{ $occupantSeat->total_holders }} karyawan. Gunakan Daftar Karyawan untuk melihat seluruhnya.
                     </p>
                 </x-slot:header>
             @endif

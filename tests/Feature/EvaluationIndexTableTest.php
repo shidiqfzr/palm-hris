@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exports\EvaluationsExport;
+use App\Livewire\Admin\AssessmentIndexTable;
 use App\Livewire\Admin\EvaluationIndexTable;
 use App\Livewire\Admin\EvaluationRecap;
 use App\Models\Employee;
@@ -79,9 +80,13 @@ class EvaluationIndexTableTest extends TestCase
             ->assertSee('Tambah Asesmen')
             ->assertSee('Ekspor Excel')
             ->assertSee('confirm-delete-evaluation-title')
-            ->assertSee('confirm-delete-assessment-title')
             ->assertSeeLivewire(EvaluationIndexTable::class)
+            ->assertSeeLivewire(AssessmentIndexTable::class)
             ->assertSeeLivewire(EvaluationRecap::class);
+
+        $this->get(route('admin.evaluations.index', ['tab' => 'asesmen']))
+            ->assertOk()
+            ->assertSee('confirm-delete-assessment-title');
     }
 
     public function test_lists_evaluations_newest_year_first_25_per_page(): void
@@ -349,7 +354,7 @@ class EvaluationIndexTableTest extends TestCase
 
         // URL query params belonging to Tab 2 (asesmen_*) must never bleed into Tab 1.
         $this->get(route('admin.evaluations.index', [
-            'tab' => 'asesmen',
+            'tab' => 'evaluasi',
             'asesmen_search' => 'tidak-akan-cocok-di-evaluasi',
             'asesmen_kategori' => 'Disarankan',
         ]))

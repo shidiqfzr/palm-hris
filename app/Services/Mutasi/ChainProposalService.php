@@ -301,7 +301,7 @@ class ChainProposalService
     public function submit(MutasiChainProposal $proposal, User $user): void
     {
         if (! self::requiresApproval() && $user->can(HrisPermission::MUTASI_APPROVE)) {
-            throw new MutasiRuleViolationException('Persetujuan berjenjang tidak aktif. SK dapat langsung diterbitkan oleh pejabat penyetuju yang berwenang.');
+            throw new MutasiRuleViolationException('Persetujuan berjenjang tidak aktif. SK dapat langsung diterbitkan oleh Kepala Bagian SDM yang berwenang.');
         }
 
         DB::transaction(function () use ($proposal, $user) {
@@ -493,7 +493,7 @@ class ChainProposalService
     private function runSingleDirect(?MutasiChainProposal $proposal, User $user, array $header, array $input, MutasiRequest $request): array
     {
         if (self::requiresApproval()) {
-            throw new MutasiRuleViolationException('Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui Pejabat Penyetuju SDM.');
+            throw new MutasiRuleViolationException('Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui Kepala Bagian SDM.');
         }
 
         return DB::transaction(function () use ($proposal, $user, $header, $input, $request) {
@@ -555,7 +555,7 @@ class ChainProposalService
     private function runDirect(?MutasiChainProposal $proposal, User $user, array $header, array $nodes): array
     {
         if (self::requiresApproval()) {
-            throw new MutasiRuleViolationException('Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui Pejabat Penyetuju SDM.');
+            throw new MutasiRuleViolationException('Kebijakan persetujuan berjenjang aktif: ajukan usulan ini untuk disetujui Kepala Bagian SDM.');
         }
 
         return DB::transaction(function () use ($proposal, $user, $header, $nodes) {
@@ -749,7 +749,7 @@ class ChainProposalService
             throw new MutasiRuleViolationException('Akun Anda tidak berwenang memutuskan usulan mutasi.');
         }
         if ((int) $proposal->submitted_by === (int) $user->id) {
-            throw new MutasiRuleViolationException('Usulan harus diputuskan oleh Pejabat Penyetuju SDM lain, bukan pengaju.');
+            throw new MutasiRuleViolationException('Usulan harus diputuskan oleh Kepala Bagian SDM lain, bukan pengaju.');
         }
         $this->assertNoSelfMutation($proposal, $user);
     }

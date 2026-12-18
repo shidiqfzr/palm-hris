@@ -103,7 +103,7 @@
                     @elseif ($blockedByFourEyes)
                         <p class="flex-1 min-w-[16rem] text-sm text-surface-600 leading-relaxed">
                             <i class="fas fa-user-lock mr-1 text-surface-500" aria-hidden="true"></i>
-                            Anda adalah pengaju SK ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Pejabat Penyetuju SDM lain perlu meninjau dan menyetujui. Anda dapat menarik pengajuan bila ada kekeliruan.
+                            Anda adalah pengaju SK ini sehingga tidak dapat menyetujuinya sendiri (prinsip empat mata). Kepala Bagian SDM lain perlu meninjau dan menyetujui. Anda dapat menarik pengajuan bila ada kekeliruan.
                         </p>
                         <x-admin.button variant="secondary" icon="fas fa-ban" @click="rejectOpen = true">Tarik / Tolak SK</x-admin.button>
                     @endif

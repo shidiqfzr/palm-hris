@@ -292,6 +292,11 @@ class EvaluationIndexTable extends Component
         );
     }
 
+    public function placeholder(): View
+    {
+        return view('components.admin.tab-skeleton');
+    }
+
     public function render(): View
     {
         $recap = app(EvaluationRecapService::class);

@@ -1702,4 +1702,113 @@ class MutasiProcessTest extends TestCase
 
         $this->assertSame(MutasiChainProposal::STATUS_PENDING, $proposal->fresh()->status);
     }
+
+    public function test_vacancy_deeplink_prefills_target_before_and_after_employee_selection(): void
+    {
+        $targetPos = Position::factory()->create(['nama' => 'Asisten Tata Usaha & Keuangan', 'rm_level' => 'RM-3']);
+        Position::factory()->create(['nama' => 'Asisten SDM', 'rm_level' => 'RM-3']);
+        Position::factory()->create(['nama' => 'Asisten Afdeling', 'rm_level' => 'RM-3']);
+        Position::factory()->create(['nama' => 'Krani Keuangan', 'rm_level' => 'RM-4']);
+
+        Unit::where('nama', 'Kebun Sawit A')->first()->positions()->attach($targetPos->id, ['kuota' => 1]);
+
+        $otherUnitRm3 = Employee::factory()->create([
+            'jabatan' => 'Asisten SDM',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        $sameUnitRm3 = Employee::factory()->create([
+            'jabatan' => 'Asisten Afdeling',
+            'unit_kerja' => 'Kebun Sawit A',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        $otherUnitRm4 = Employee::factory()->create([
+            'jabatan' => 'Krani Keuangan',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-4',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+
+        Livewire::test(MutasiProcess::class, [
+            'jabatan' => 'Asisten Tata Usaha & Keuangan',
+            'unit' => 'Kebun Sawit A',
+        ])
+            ->assertSee('Pengisian Formasi Kosong')
+            ->assertSee('Kebun Sawit A')
+            ->assertSee('Asisten Tata Usaha & Keuangan')
+            ->assertDontSee('Menunggu Pemilihan Karyawan...')
+            ->assertSet('form.targetUnitKerja', 'Kebun Sawit A')
+            ->assertSet('form.targetJabatan', 'Asisten Tata Usaha & Keuangan')
+            ->set('form.employeeNik', $otherUnitRm3->nik)
+            ->assertSee('Pengisian Formasi Kosong')
+            ->assertSet('form.targetUnitKerja', 'Kebun Sawit A')
+            ->assertSet('form.targetJabatan', 'Asisten Tata Usaha & Keuangan')
+            ->assertSet('form.jenisMutasi', 'MUTASI_UNIT')
+            ->assertSet('targetAnalysis.type', 'vacant')
+            ->set('form.employeeNik', $sameUnitRm3->nik)
+            ->assertSet('form.targetUnitKerja', 'Kebun Sawit A')
+            ->assertSet('form.targetJabatan', 'Asisten Tata Usaha & Keuangan')
+            ->assertSet('form.jenisMutasi', 'ROTASI')
+            ->assertSet('targetAnalysis.type', 'vacant')
+            ->set('form.employeeNik', $otherUnitRm4->nik)
+            ->assertSet('form.targetUnitKerja', 'Kebun Sawit A')
+            ->assertSet('form.targetJabatan', 'Asisten Tata Usaha & Keuangan')
+            ->assertSet('form.jenisMutasi', 'PROMOSI')
+            ->assertSet('targetAnalysis.type', 'vacant')
+            ->set('form.targetUnitKerja', 'Bagian SDM')
+            ->assertDontSee('Pengisian Formasi Kosong');
+    }
+
+    public function test_occupied_target_held_only_by_temporary_plt_or_zero_quota_blocks_cleanly_without_null_offset_error(): void
+    {
+        $pltSeat = Position::factory()->create(['nama' => 'Asisten Plt Terisi', 'rm_level' => 'RM-3']);
+        Position::factory()->create(['nama' => 'Asisten Sumber', 'rm_level' => 'RM-3']);
+        Unit::where('nama', 'Kebun Sawit A')->first()->positions()->attach($pltSeat->id, ['kuota' => 1]);
+
+        $mover = Employee::factory()->create([
+            'jabatan' => 'Asisten Sumber',
+            'unit_kerja' => 'Bagian SDM',
+            'rm_level' => 'RM-3',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+
+        // An open Plt JobHistory takes the temporary acting role on the seat.
+        $pltHolder = Employee::factory()->create([
+            'nama' => 'PEJABAT PLT UJI',
+            'jabatan' => 'Asisten Tetap Lain',
+            'unit_kerja' => 'Kebun Sawit A',
+            'rm_level' => 'RM-3',
+        ]);
+        JobHistory::create([
+            'employee_nik' => $pltHolder->nik,
+            'jabatan' => 'Asisten Plt Terisi',
+            'unit_kerja' => 'Kebun Sawit A',
+            'tmt_awal' => now()->subMonth()->toDateString(),
+            'tmt_akhir' => null,
+            'jenis_mutasi' => 'PENUGASAN',
+            'status_penugasan' => 'Plt',
+            'is_applied' => true,
+        ]);
+
+        // 1. Definitif appointment supersedes the acting Plt: target is vacant with acting-closure notice.
+        $component = Livewire::test(MutasiProcess::class)
+            ->set('form.employeeNik', $mover->nik)
+            ->set('form.jenisMutasi', 'MUTASI_UNIT')
+            ->set('form.targetUnitKerja', 'Kebun Sawit A')
+            ->set('form.targetJabatan', 'Asisten Plt Terisi')
+            ->assertOk()
+            ->assertSet('targetAnalysis.type', 'vacant')
+            ->assertSee('Pengisian Formasi Definitif (Menutup Penugasan Sementara)')
+            ->assertSee('PEJABAT PLT UJI');
+
+        // 2. Switching to temporary Plt status refuses stacking onto the Plt-occupied seat cleanly without null-offset errors.
+        $component->set('form.statusJabatan', 'Plt')
+            ->assertOk()
+            ->assertSet('targetAnalysis.type', 'occupied')
+            ->assertSet('isSwapAllowed', false)
+            ->assertSee('Formasi Belum Tersedia untuk Penempatan')
+            ->assertSee('pemegang sementara (Pj/Plt)');
+    }
 }

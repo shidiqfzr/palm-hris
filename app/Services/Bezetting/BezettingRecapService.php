@@ -49,6 +49,7 @@ class BezettingRecapService
         'menjelang_pensiun' => 'Menjelang Pensiun',
         'rangkap' => 'Tugas Rangkap',
         'bup' => 'Melewati BUP',
+        'ckp' => 'CKP (Transisi)',
     ];
 
     private const REASON_MIN_LENGTH = 10;
@@ -401,6 +402,7 @@ class BezettingRecapService
             'status_kepegawaian' => $row['status_kepegawaian'],
             'is_overflow' => (bool) $row['is_overflow'],
             'is_sanction' => (bool) $row['is_sanction'],
+            'is_ckp' => (bool) ($row['is_ckp'] ?? false),
         ], $sortedRows);
 
         return DB::transaction(function () use ($year, $month, $user, $summary, $periodRowsPayload): BezettingPeriod {
@@ -587,6 +589,7 @@ class BezettingRecapService
                     : (string) $row->status_kepegawaian,
                 'is_overflow' => (bool) $row->is_overflow,
                 'is_sanction' => (bool) $row->is_sanction,
+                'is_ckp' => (bool) $row->is_ckp || $this->isCkpPosition((string) $row->jabatan, null),
             ];
         })->all();
 
@@ -754,6 +757,7 @@ class BezettingRecapService
             'is_sanction' => $statusPenugasan === Employee::STATUS_DIPERBANTUKAN
                 || (bool) $position?->is_diperban
                 || ($emp->tanggal_berakhir_sanksi !== null && $emp->tanggal_berakhir_sanksi->copy()->startOfDay()->gte($asOf)),
+            'is_ckp' => $this->isCkpPosition($jabatan, $position),
         ];
     }
 
@@ -859,6 +863,7 @@ class BezettingRecapService
             'is_sanction' => $statusPenugasan === Employee::STATUS_DIPERBANTUKAN
                 || (bool) $position?->is_diperban
                 || ($winner->tanggal_berakhir_sanksi !== null && Carbon::parse($winner->tanggal_berakhir_sanksi)->startOfDay()->gte($asOf)),
+            'is_ckp' => $this->isCkpPosition($jabatan, $position),
         ];
     }
 
@@ -1014,8 +1019,8 @@ class BezettingRecapService
                 return $unitCmp;
             }
 
-            $strataA = $a['level'] === Employee::LEVEL_KARPIM ? 0 : 1;
-            $strataB = $b['level'] === Employee::LEVEL_KARPIM ? 0 : 1;
+            $strataA = $a['level'] === Employee::LEVEL_KARPIM ? (! empty($a['is_ckp']) ? 1 : 0) : 2;
+            $strataB = $b['level'] === Employee::LEVEL_KARPIM ? (! empty($b['is_ckp']) ? 1 : 0) : 2;
             if ($strataA !== $strataB) {
                 return $strataA <=> $strataB;
             }
@@ -1054,7 +1059,10 @@ class BezettingRecapService
         $search = mb_strtolower(trim((string) ($filters['search'] ?? '')));
 
         return array_values(array_filter($rows, function (array $row) use ($level, $wilayah, $unitKerja, $bidang, $rmLevel, $statusKhusus, $search): bool {
-            if ($level !== '' && $row['level'] !== $level) {
+            if ($level === Employee::LEVEL_KARPIM && $row['level'] !== Employee::LEVEL_KARPIM && empty($row['is_ckp'])) {
+                return false;
+            }
+            if ($level === Employee::LEVEL_KARPEL && $row['level'] !== Employee::LEVEL_KARPEL) {
                 return false;
             }
             if ($wilayah !== '' && $row['wilayah'] !== $wilayah) {
@@ -1076,6 +1084,9 @@ class BezettingRecapService
                 return false;
             }
             if ($statusKhusus === 'rangkap' && blank($row['tugas_rangkap'])) {
+                return false;
+            }
+            if ($statusKhusus === 'ckp' && empty($row['is_ckp'])) {
                 return false;
             }
             if ($search !== '' && ! SearchTerms::matchesAll($search, [
@@ -1277,9 +1288,22 @@ class BezettingRecapService
         return self::STATUS_AKTIF;
     }
 
+    private function isCkpPosition(string $jabatan, ?Position $position): bool
+    {
+        if ((bool) $position?->is_ckp) {
+            return true;
+        }
+
+        if ($position === null && $jabatan !== '') {
+            return preg_match('/\bCKP\b|Calon Karyawan Pimpinan/i', $jabatan) === 1;
+        }
+
+        return false;
+    }
+
     private function isOverflowPosition(string $jabatan, ?Position $position): bool
     {
-        if ($jabatan === '') {
+        if ($jabatan === '' || $this->isCkpPosition($jabatan, $position)) {
             return false;
         }
         if (str_contains($jabatan, 'Advisor')) {

@@ -5,8 +5,11 @@ namespace Tests\Unit;
 use App\Models\Employee;
 use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
+use App\Models\Position;
+use App\Models\Unit;
 use App\Services\EvaluationRecapService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -369,5 +372,137 @@ class EvaluationRecapServiceTest extends TestCase
         $filtered = $this->service->assessmentComplianceSummary(null, null, 'never');
         $this->assertCount(1, $filtered['rows']);
         $this->assertSame($neverEmp->nik, $filtered['rows']->first()['nik']);
+    }
+
+    public function test_talent_bench_strength_computes_ratio_by_bidang_thresholds_exclusions_and_yoy(): void
+    {
+        $unitTan = Unit::create(['nama' => 'Kebun Parindu', 'kode' => 'Kebun', 'wilayah' => 'Kalbar', 'is_active' => true, 'urutan' => 1]);
+        $unitTek = Unit::create(['nama' => 'PKS Parindu', 'kode' => 'PKS', 'wilayah' => 'Kalbar', 'is_active' => true, 'urutan' => 2]);
+        $unitUmu = Unit::create(['nama' => 'Bagian Sumber Daya Manusia', 'kode' => 'Bagian', 'wilayah' => 'Regional Office', 'is_active' => true, 'urutan' => 3]);
+        $unitInactive = Unit::create(['nama' => 'Kebun Tutup', 'kode' => 'Kebun', 'wilayah' => 'Kalbar', 'is_active' => false, 'urutan' => 4]);
+
+        $posManajerTan = Position::create(['nama' => 'Manajer Kebun', 'bidang' => 'TAN', 'level' => 'Karpim', 'rm_level' => 'RM-1', 'is_active' => true]);
+        $posManajerTek = Position::create(['nama' => 'Manajer PKS', 'bidang' => 'TEK', 'level' => 'Karpim', 'rm_level' => 'RM-1', 'is_active' => true]);
+        $posKabagUmu = Position::create(['nama' => 'Kepala Bagian Sumber Daya Manusia', 'bidang' => 'UMU', 'level' => 'Karpim', 'rm_level' => 'RM-1', 'is_active' => true]);
+        $posAdvisor = Position::create(['nama' => 'Senior Advisor', 'bidang' => 'TAN', 'level' => 'Karpim', 'rm_level' => 'RM-1', 'is_active' => true, 'is_overflow' => true]);
+        $posDiperban = Position::create(['nama' => 'Manajer Diperbantukan', 'bidang' => 'TAN', 'level' => 'Karpim', 'rm_level' => 'RM-1', 'is_active' => true, 'is_overflow' => true, 'is_diperban' => true]);
+
+        DB::table('position_unit')->insert([
+            ['unit_id' => $unitTan->id, 'position_id' => $posManajerTan->id, 'kuota' => 2, 'bidang' => 'TAN', 'created_at' => now(), 'updated_at' => now()],
+            ['unit_id' => $unitTek->id, 'position_id' => $posManajerTek->id, 'kuota' => 1, 'bidang' => 'TEK', 'created_at' => now(), 'updated_at' => now()],
+            ['unit_id' => $unitUmu->id, 'position_id' => $posKabagUmu->id, 'kuota' => 1, 'bidang' => 'UMU', 'created_at' => now(), 'updated_at' => now()],
+            // Unit nonaktif & jabatan penampungan tidak boleh menambah penyebut Formasi RM-1 aktif
+            ['unit_id' => $unitInactive->id, 'position_id' => $posManajerTan->id, 'kuota' => 5, 'bidang' => 'TAN', 'created_at' => now(), 'updated_at' => now()],
+            ['unit_id' => $unitTan->id, 'position_id' => $posAdvisor->id, 'kuota' => 3, 'bidang' => 'TAN', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $tanRm1High = Employee::factory()->create(['nik' => '13007001', 'nama' => 'ANDI HIGH', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-1', 'jabatan' => 'Manajer Kebun', 'unit_kerja' => 'Kebun Parindu', 'tanggal_pensiun' => now()->addYears(5)->toDateString()]);
+        $tanRm1Prom = Employee::factory()->create(['nik' => '13007002', 'nama' => 'BUDI PROM', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-1', 'jabatan' => 'Manajer Kebun', 'unit_kerja' => 'Kebun Parindu', 'tanggal_pensiun' => now()->addYears(4)->toDateString()]);
+        $tanRm2High = Employee::factory()->create(['nik' => '13007003', 'nama' => 'CITRA ASKEP', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-2', 'jabatan' => 'Asisten Kepala Tanaman', 'unit_kerja' => 'Kebun Parindu', 'tanggal_pensiun' => now()->addYears(6)->toDateString()]);
+        $tanRm2PromSoon = Employee::factory()->create(['nik' => '13007004', 'nama' => 'DODI PENSIUN', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-2', 'jabatan' => 'Asisten Kepala Tanaman', 'unit_kerja' => 'Kebun Parindu', 'tanggal_pensiun' => now()->addMonths(2)->toDateString()]);
+        $tanRm2Solid = Employee::factory()->create(['nik' => '13007005', 'nama' => 'EKA SOLID', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-2', 'jabatan' => 'Asisten Kepala Tanaman', 'unit_kerja' => 'Kebun Parindu']);
+        $tanRm2Na = Employee::factory()->create(['nik' => '13007006', 'nama' => 'FAJAR NA', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-2', 'jabatan' => 'Asisten Kepala Tanaman', 'unit_kerja' => 'Kebun Parindu']);
+        $tanRm3High = Employee::factory()->create(['nik' => '13007007', 'nama' => 'GITA RM3', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-3', 'jabatan' => 'Asisten Afdeling', 'unit_kerja' => 'Kebun Parindu']);
+        $tanDiperban = Employee::factory()->create(['nik' => '13007008', 'nama' => 'HENDRA DIPERBAN', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-1', 'jabatan' => 'Manajer Diperbantukan', 'unit_kerja' => 'Kebun Parindu']);
+        $tanRetired = Employee::factory()->create(['nik' => '13007009', 'nama' => 'INDRA BERHENTI', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-1', 'jabatan' => 'Manajer Kebun', 'unit_kerja' => 'Kebun Parindu', 'tanggal_berhenti' => '2025-12-01', 'alasan_berhenti' => 'Pensiun']);
+        $tekRm2Prom = Employee::factory()->create(['nik' => '13007010', 'nama' => 'JOKO MASKAP', 'level' => Employee::LEVEL_KARPIM, 'rm_level' => 'RM-2', 'jabatan' => 'Masinis Kepala', 'unit_kerja' => 'PKS Parindu', 'tanggal_pensiun' => now()->addYears(5)->toDateString()]);
+
+        // 2024 baseline untuk YoY (2 talenta = 0.50x)
+        foreach ([$tanRm1High, $tanRm2High] as $emp2024) {
+            Evaluation::create([
+                'employee_nik' => $emp2024->nik,
+                'tahun' => 2024,
+                'sistem_kinerja' => 'SMKBK',
+                'skor_smkbk_9box' => 90.0,
+                'skor_cli_9box' => 90.0,
+                'bidang_tugas' => 'TAN',
+                'rm_level' => $emp2024->rm_level,
+            ]);
+        }
+
+        // 2025: 5 qualifying (2 High Po: Box I; 3 Promotable: Box II, III, IV)
+        $evalSpecs = [
+            [$tanRm1High, 95.0, 92.0, 'TAN', 'RM-1'], // Kotak I
+            [$tanRm1Prom, 80.0, 90.0, 'TAN', 'RM-1'], // Kotak II
+            [$tanRm2High, 91.0, 89.0, 'TAN', 'RM-2'], // Kotak I
+            [$tanRm2PromSoon, 78.0, 79.0, 'TAN', 'RM-2'], // Kotak IV (menjelang pensiun)
+            [$tanRm2Solid, 92.0, 65.0, 'TAN', 'RM-2'], // Kotak VII (Solid - excluded)
+            [$tanRm2Na, 88.0, null, 'TAN', 'RM-2'], // N/A
+            [$tanRm3High, 96.0, 95.0, 'TAN', 'RM-3'], // RM-3 (excluded)
+            [$tanDiperban, 96.0, 95.0, 'TAN', 'RM-1'], // Diperban (excluded)
+            [$tanRetired, 96.0, 95.0, 'TAN', 'RM-1'], // Retired (excluded)
+            [$tekRm2Prom, 90.0, 80.0, 'TEK', 'RM-2'], // Kotak III
+        ];
+
+        foreach ($evalSpecs as [$emp, $perf, $cli, $bidang, $rm]) {
+            Evaluation::create([
+                'employee_nik' => $emp->nik,
+                'tahun' => 2025,
+                'sistem_kinerja' => 'APMS',
+                'skor_smkbk_9box' => $perf,
+                'skor_cli_9box' => $cli,
+                'bidang_tugas' => $bidang,
+                'rm_level' => $rm,
+            ]);
+        }
+
+        $res = $this->service->talentBenchStrength(2025);
+        $sum = $res['summary'];
+
+        $this->assertSame(4, $sum['active_rm1_positions']);
+        $this->assertSame(5, $sum['bench_count']);
+        $this->assertSame(1.25, $sum['ratio']);
+        $this->assertSame(125.0, $sum['percentage']);
+        $this->assertSame(EvaluationRecapService::BENCH_STATUS_MODERATE, $sum['status']);
+        $this->assertSame('Moderat', $sum['status_label']);
+        $this->assertSame(2, $sum['high_potential_count']);
+        $this->assertSame(3, $sum['promotable_count']);
+        $this->assertSame(2, $sum['rm1_count']);
+        $this->assertSame(3, $sum['rm2_count']);
+        $this->assertSame(1, $sum['na_count']);
+        $this->assertSame(1, $sum['menjelang_pensiun_count']);
+        $this->assertTrue($sum['has_prev_year']);
+        $this->assertSame(0.5, $sum['prev_ratio']);
+        $this->assertSame(0.75, $sum['ratio_delta']);
+
+        $byBidang = collect($res['by_bidang'])->keyBy('code');
+        $this->assertSame(2.0, $byBidang['TAN']['ratio']);
+        $this->assertSame(EvaluationRecapService::BENCH_STATUS_HEALTHY, $byBidang['TAN']['status']);
+        $this->assertSame(1.0, $byBidang['TEK']['ratio']);
+        $this->assertSame(EvaluationRecapService::BENCH_STATUS_MODERATE, $byBidang['TEK']['status']);
+        $this->assertSame(0.0, $byBidang['UMU']['ratio']);
+        $this->assertSame(EvaluationRecapService::BENCH_STATUS_CRITICAL, $byBidang['UMU']['status']);
+        $this->assertNull($byBidang['KEU']['ratio']);
+        $this->assertSame(EvaluationRecapService::BENCH_STATUS_NO_FORMATION, $byBidang['KEU']['status']);
+
+        $soonRow = $res['rows']->firstWhere('nik', $tanRm2PromSoon->nik);
+        $this->assertNotNull($soonRow);
+        $this->assertTrue($soonRow['is_menjelang_pensiun']);
+        $this->assertSame('*****004', $soonRow['masked_nik']);
+
+        // Filter Bidang + RM + Kategori
+        $filtered = $this->service->talentBenchStrength(2025, 'TAN', 'RM-2', 'High Potential');
+        $this->assertSame(2.0, $filtered['summary']['ratio']);
+        $this->assertCount(1, $filtered['rows']);
+        $this->assertSame($tanRm2High->nik, $filtered['rows']->first()['nik']);
+
+        // Carry-forward tahun 2026 tetap menghitung 9-Box memakai Kinerja 2025 x CLI 2025
+        $res2026 = $this->service->talentBenchStrength(2026);
+        $this->assertTrue($res2026['basis']['perf_is_carry_forward']);
+        $this->assertSame(2025, $res2026['basis']['perf_source_year']);
+        $this->assertSame(5, $res2026['summary']['bench_count']);
+        $this->assertFalse($res2026['summary']['has_prev_year']);
+
+        // Rincian formasi RM-1 aktif konsisten dengan active_rm1_positions (mengecualikan unit nonaktif & jabatan penampungan)
+        $rm1All = $this->service->activeRm1Formasi();
+        $this->assertSame(4, $rm1All['total_kuota']);
+        $this->assertSame(4, $rm1All['total_all']);
+        $this->assertCount(3, $rm1All['items']);
+
+        $rm1Tan = $this->service->activeRm1Formasi('TAN');
+        $this->assertSame(2, $rm1Tan['total_kuota']);
+        $this->assertCount(1, $rm1Tan['items']);
+        $this->assertSame('Kebun Parindu', $rm1Tan['items'][0]['unit']);
+        $this->assertSame('Manajer Kebun', $rm1Tan['items'][0]['jabatan']);
     }
 }

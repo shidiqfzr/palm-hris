@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Livewire\Admin\Employees\EmployeeTable;
 use App\Models\Employee;
 use App\Models\JobHistory;
 use App\Services\Auth\HrAccountLifecycleService;
@@ -199,6 +200,7 @@ class EmployeeObserver
     public function saved(Employee $employee): void
     {
         NotificationCenterService::forgetPensionCountCache();
+        EmployeeTable::forgetDirectoryCaches();
     }
 
     /**
@@ -207,6 +209,7 @@ class EmployeeObserver
     public function deleted(Employee $employee): void
     {
         NotificationCenterService::forgetPensionCountCache();
+        EmployeeTable::forgetDirectoryCaches();
     }
 
     /**
@@ -215,6 +218,7 @@ class EmployeeObserver
     public function restored(Employee $employee): void
     {
         NotificationCenterService::forgetPensionCountCache();
+        EmployeeTable::forgetDirectoryCaches();
     }
 
     /**
@@ -223,5 +227,6 @@ class EmployeeObserver
     public function forceDeleted(Employee $employee): void
     {
         NotificationCenterService::forgetPensionCountCache();
+        EmployeeTable::forgetDirectoryCaches();
     }
 }

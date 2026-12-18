@@ -24,14 +24,16 @@ class FormationService
      *
      * `$excludeNiks` are the employees whose own scheduled bookings must not count against the formasi (the requester,
      * or every participant of a chain): a booking by someone who is moving anyway does not take a seat from them.
+     * When `$forDefinitif` is true, active acting (Pj/Plt/Pjs) holders do not block a Definitif appointment because
+     * a Definitif SK automatically supersedes temporary assignments on the target seat (DOMAIN.md §5.2).
      *
      * @param  list<string>  $excludeNiks
      */
-    public function analyzeTarget(string $jabatan, string $unitKerja, array $excludeNiks = []): array
+    public function analyzeTarget(string $jabatan, string $unitKerja, array $excludeNiks = [], bool $forDefinitif = false): array
     {
         // Check if the position is an overflow/advisor or diperban (pool) position
         $position = Position::getAllCached()->get($jabatan);
-        $isPool = $position ? ($position->is_overflow || $position->is_diperban) : false;
+        $isPool = $position ? $position->isPool() : false;
 
         if ($isPool) {
             // Pools are infinitely vacant and should never trigger a Swap or Reservation Lock
@@ -43,6 +45,7 @@ class FormationService
                 'reserved_job' => null,
                 'occupant' => null,
                 'occupant_job' => null,
+                'acting_holders' => [],
                 'kuota' => null,
                 'holders' => 0,
                 'free_slots' => null,
@@ -60,16 +63,58 @@ class FormationService
             ->first(['position_unit.kuota']);
         $kuota = $quotaRow === null ? 1 : (int) $quotaRow->kuota;
 
-        // Every current holder, Pj/Plt included: a temporary holder keeps the seat, so the formasi is not released (§5.2).
         $holders = Employee::with('currentJob')
             ->aktif()
             ->where('jabatan', $jabatan)
             ->where('unit_kerja', $unitKerja)
             ->orderBy('nik')
             ->get();
-        // A Pj/Plt placed through Mutasi has no Employee row here but still takes a seat (open history row).
-        $temporaryHolders = app(JobVacancyService::class)->temporaryHolderCounts($jabatan, $unitKerja)->get("{$unitKerja}|{$jabatan}", 0);
-        $holderCount = $holders->count() + $temporaryHolders;
+
+        [$actingEmployees, $definitiveHolders] = $holders->partition(
+            fn (Employee $emp) => JobVacancyService::isActing($emp->status_penugasan)
+        );
+        $definitiveHolders = $definitiveHolders->values();
+
+        // Acting (Pj/Plt/Pjs) holders placed via Mutasi keep their definitive Employee row on their origin seat,
+        // so they appear as open applied JobHistory rows on this target seat.
+        $actingJobs = JobHistory::with('employee:nik,nama')
+            ->where('jabatan', $jabatan)
+            ->where('unit_kerja', $unitKerja)
+            ->where('is_applied', true)
+            ->whereNull('tmt_akhir')
+            ->whereIn(DB::raw('lower(trim(status_penugasan))'), JobVacancyService::ACTING_STATUSES)
+            ->orderBy('tmt_awal')
+            ->orderBy('id')
+            ->get();
+
+        $actingHolders = [];
+        $seenActingNiks = [];
+        foreach ($actingEmployees as $emp) {
+            $seenActingNiks[$emp->nik] = true;
+            $actingHolders[] = [
+                'nik' => (string) $emp->nik,
+                'nama' => (string) $emp->nama,
+                'status' => (string) $emp->status_penugasan,
+            ];
+        }
+        $definitiveNiks = $definitiveHolders->pluck('nik')->all();
+        foreach ($actingJobs as $jh) {
+            $nik = (string) $jh->employee_nik;
+            if (isset($seenActingNiks[$nik]) || in_array($nik, $definitiveNiks, true)) {
+                continue;
+            }
+            $seenActingNiks[$nik] = true;
+            $actingHolders[] = [
+                'nik' => $nik,
+                'nama' => (string) ($jh->employee?->nama ?? $nik),
+                'status' => (string) $jh->status_penugasan,
+            ];
+        }
+
+        // Definitif supersedes acting (Pj/Plt/Pjs); another temporary assignment still respects acting occupancy.
+        $holderCount = $forDefinitif
+            ? $definitiveHolders->count()
+            : ($definitiveHolders->count() + count($actingHolders));
         $freeSlots = JobVacancyService::freeSlots($kuota, $holderCount);
         $hasFreeSlot = $freeSlots > 0;
 
@@ -88,7 +133,7 @@ class FormationService
         $openSlots = max($freeSlots - $pending->count(), 0);
 
         // A formasi with a free seat takes a straight transfer; only a full one needs the occupant to swap out.
-        $occupant = $hasFreeSlot ? null : $holders->first();
+        $occupant = $hasFreeSlot ? null : $definitiveHolders->first();
 
         return [
             'type' => $hasFreeSlot ? ($isReserved ? 'reserved' : 'vacant') : 'occupied',
@@ -98,6 +143,7 @@ class FormationService
             'reserved_job' => $pendingScheduled,
             'occupant' => $occupant,
             'occupant_job' => $occupant?->currentJob,
+            'acting_holders' => $actingHolders,
             'kuota' => $kuota,
             'holders' => $holderCount,
             'free_slots' => $freeSlots,
@@ -120,6 +166,7 @@ class FormationService
             $allJabatan = $unit->positions()->active()
                 ->where('positions.is_overflow', false)
                 ->where('positions.is_diperban', false)
+                ->where('positions.is_ckp', false)
                 ->pluck('nama')->toArray();
         }
 
@@ -164,7 +211,7 @@ class FormationService
                     $filtered->push($j);
                 }
             } elseif ($jenisMutasi === 'PENUGASAN_KHUSUS') {
-                if (isset($positions[$j]) && $positions[$j]->is_overflow && ! $positions[$j]->is_diperban && $jRmNumber === $empRmNumber) {
+                if (isset($positions[$j]) && $positions[$j]->is_overflow && ! $positions[$j]->is_diperban && ! $positions[$j]->is_ckp && $jRmNumber === $empRmNumber) {
                     $filtered->push($j);
                 }
             } elseif ($jenisMutasi === 'PENUGASAN') {
@@ -183,12 +230,12 @@ class FormationService
             // lebih kuat daripada tebakan dari nama jabatan di bawah, yang hanya berlaku untuk yang belum dibuka.
             $openedPoolNames = $unit
                 ? $unit->positions()->active()
-                    ->where(fn ($q) => $q->where('positions.is_overflow', true)->orWhere('positions.is_diperban', true))
+                    ->where(fn ($q) => $q->where('positions.is_overflow', true)->orWhere('positions.is_diperban', true)->orWhere('positions.is_ckp', true))
                     ->pluck('positions.nama')->all()
                 : [];
 
             foreach ($poolPositions as $pos) {
-                if (! $isSanction && $pos->is_diperban) {
+                if (! $isSanction && ($pos->is_diperban || $pos->is_ckp)) {
                     continue;
                 }
 
@@ -224,6 +271,18 @@ class FormationService
                     if (! $filtered->contains($pos->nama)) {
                         $filtered->push($pos->nama);
                     }
+                }
+            }
+        }
+
+        if (in_array($jenisMutasi, ['PROMOSI', 'PENUGASAN'], true) && $empRmNumber !== null && $empRmNumber >= 4 && $unit !== null) {
+            $openedCkpNames = $unit->positions()->active()
+                ->where('positions.is_ckp', true)
+                ->pluck('positions.nama');
+
+            foreach ($openedCkpNames as $ckpName) {
+                if (! $filtered->contains($ckpName)) {
+                    $filtered->push($ckpName);
                 }
             }
         }
@@ -276,7 +335,7 @@ class FormationService
     {
         $position = Position::getAllCached()->get($jabatan);
 
-        return $position ? ($position->is_overflow || $position->is_diperban) : false;
+        return $position ? $position->isPool() : false;
     }
 
     /**
@@ -310,5 +369,25 @@ class FormationService
     public function resolveEmployeeRm(Employee $employee): string
     {
         return $this->planning->determineRmLevel($employee);
+    }
+
+    /**
+     * Infer the appropriate mutation type when an employee is paired with a target vacancy.
+     */
+    public function inferMutasiType(string $empRmLevel, string $empUnit, string $targetJabatan, string $targetUnit): string
+    {
+        $empRmNumber = self::rmNumber($empRmLevel);
+        $targetRmNumber = self::rmNumber($this->resolvePositionRm($targetJabatan));
+
+        if ($empRmNumber !== null && $targetRmNumber !== null) {
+            return match (true) {
+                $targetRmNumber === $empRmNumber => $empUnit === $targetUnit ? 'ROTASI' : 'MUTASI_UNIT',
+                $targetRmNumber === $empRmNumber - 1 => 'PROMOSI',
+                $targetRmNumber === $empRmNumber + 1 => 'DEMOSI',
+                default => 'PENUGASAN',
+            };
+        }
+
+        return $empUnit === $targetUnit ? 'ROTASI' : 'MUTASI_UNIT';
     }
 }

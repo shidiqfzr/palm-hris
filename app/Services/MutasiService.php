@@ -85,12 +85,22 @@ class MutasiService
             ));
 
             // The requester's own scheduled booking of this formasi must not block them (nor count against its seats).
-            $analysis = $this->formations->analyzeTarget($request->targetJabatan, $request->targetUnitKerja, [$request->employeeNik]);
+            $analysis = $this->formations->analyzeTarget($request->targetJabatan, $request->targetUnitKerja, [$request->employeeNik], $request->isDefinitif());
             $this->assertTargetNotReservedByOthers($analysis, $request);
 
             if ($analysis['vacant'] || $analysis['type'] === 'pool') {
                 // ── Straight transfer ─────────────────────────────────────
                 $this->doTransfer($employee, $request);
+
+                if (! $request->isFuture() && $request->isDefinitif() && $analysis['type'] !== 'pool') {
+                    $this->placement->closeSupersededActingAssignments(
+                        $request->targetJabatan,
+                        $request->targetUnitKerja,
+                        $request->tmtAwal,
+                        $request->employeeNik,
+                        (int) ($analysis['kuota'] ?? 1)
+                    );
+                }
 
                 return $this->mutasiResult('transfer', $employee, $request);
             }
@@ -130,21 +140,28 @@ class MutasiService
      */
     private function resolveSwapOccupant(Employee $employee, array $analysis, MutasiRequest $request): Employee
     {
-        // A swap needs exactly one incumbent. There is none for a formasi without seats (quota 0) or one whose seats are all
-        // taken by temporary assignees, and no rule yet says which holder to swap with in a full multi-seat formasi.
-        if (($analysis['occupant'] ?? null) === null || ($analysis['multi_seat'] ?? false)) {
-            $kuota = (int) ($analysis['kuota'] ?? 1);
-
-            throw new MutasiRuleViolationException($kuota < 1
-                ? "Formasi {$request->targetJabatan} di {$request->targetUnitKerja} berkuota 0 sehingga tidak menerima penempatan."
-                : "Formasi {$request->targetJabatan} di {$request->targetUnitKerja} berkuota {$kuota} dan seluruh kuotanya terisi. Tidak ada satu pejabat petahana untuk ditukar; kosongkan satu kuota lebih dulu dengan memindahkan salah satu pemegang melalui mutasi terpisah."
+        $kuota = (int) ($analysis['kuota'] ?? 1);
+        if ($kuota < 1) {
+            throw new MutasiRuleViolationException(
+                "Formasi {$request->targetJabatan} di {$request->targetUnitKerja} berkuota 0 sehingga tidak menerima penempatan."
             );
         }
 
-        // A Pj/Plt assignee keeps their definitive seat, so the occupant would have nowhere to go.
+        // A Pj/Plt assignee keeps their definitive seat, so it can never trigger a swap or stack onto an occupied seat.
         if (! $request->isDefinitif()) {
+            $holderNote = ($analysis['occupant'] ?? null) !== null
+                ? " Formasi {$request->targetJabatan} di {$request->targetUnitKerja} saat ini diduduki oleh {$analysis['occupant']->nama}."
+                : " Formasi {$request->targetJabatan} di {$request->targetUnitKerja} seluruh kuotanya sedang terisi.";
+
             throw new MutasiRuleViolationException(
-                "Penugasan sementara ({$request->statusJabatan}) hanya dapat ditempatkan pada formasi kosong. Formasi {$request->targetJabatan} di {$request->targetUnitKerja} saat ini diduduki oleh {$analysis['occupant']->nama}."
+                "Penugasan sementara ({$request->statusJabatan}) hanya dapat ditempatkan pada formasi kosong.{$holderNote}"
+            );
+        }
+
+        // A swap needs exactly one incumbent. There is none for a multi-seat formasi whose seats are full.
+        if (($analysis['occupant'] ?? null) === null || ($analysis['multi_seat'] ?? false)) {
+            throw new MutasiRuleViolationException(
+                "Formasi {$request->targetJabatan} di {$request->targetUnitKerja} berkuota {$kuota} dan seluruh kuotanya terisi. Tidak ada satu pejabat petahana untuk ditukar; kosongkan satu kuota lebih dulu dengan memindahkan salah satu pemegang melalui mutasi terpisah."
             );
         }
 
@@ -254,6 +271,15 @@ class MutasiService
                     'batch_id' => $batchId,
                     'chain_order' => $order + 1,
                 ]);
+
+                if (! $isFutureTmt && $request->isDefinitif() && ! $this->formations->isPoolPosition($request->targetJabatan)) {
+                    $this->placement->closeSupersededActingAssignments(
+                        $request->targetJabatan,
+                        $request->targetUnitKerja,
+                        $request->tmtAwal,
+                        $request->employeeNik
+                    );
+                }
 
                 $processed[] = [
                     'employee_nik' => $emp->nik,
@@ -400,9 +426,9 @@ class MutasiService
     // -------------------------------------------------------------------------
 
     /** @see FormationService::analyzeTarget() */
-    public function analyzeTarget(string $jabatan, string $unitKerja, array $excludeNiks = []): array
+    public function analyzeTarget(string $jabatan, string $unitKerja, array $excludeNiks = [], bool $forDefinitif = false): array
     {
-        return $this->formations->analyzeTarget($jabatan, $unitKerja, $excludeNiks);
+        return $this->formations->analyzeTarget($jabatan, $unitKerja, $excludeNiks, $forDefinitif);
     }
 
     /** @see FormationService::getAvailableTargetPositions() */
@@ -427,6 +453,12 @@ class MutasiService
     public function resolveEmployeeRm(Employee $employee): string
     {
         return $this->formations->resolveEmployeeRm($employee);
+    }
+
+    /** @see FormationService::inferMutasiType() */
+    public function inferMutasiType(string $empRmLevel, string $empUnit, string $targetJabatan, string $targetUnit): string
+    {
+        return $this->formations->inferMutasiType($empRmLevel, $empUnit, $targetJabatan, $targetUnit);
     }
 
     /** @see FormationService::getPositionFlags() */

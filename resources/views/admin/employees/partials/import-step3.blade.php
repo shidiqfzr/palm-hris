@@ -130,7 +130,7 @@
                     <div>
                         <p class="font-bold">Pengajuan terkirim. Data karyawan belum diubah.</p>
                         <p class="text-[11px] mt-0.5 leading-relaxed">
-                            Pejabat Penyetuju SDM lain perlu meninjau dan menyetujui sebelum data disimpan (persetujuan empat mata).
+                            Kepala Bagian SDM lain perlu meninjau dan menyetujui sebelum data disimpan (persetujuan empat mata).
                             Pantau statusnya pada <a :href="batchUrl" class="font-bold underline">Riwayat &amp; Persetujuan Impor</a>.
                         </p>
                     </div>

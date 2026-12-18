@@ -18,6 +18,7 @@
             icon="fas fa-users-viewfinder"
             theme="primary"
             :badge="$stats['fill_rate'] . '%'"
+            :badge-theme="$stats['fill_rate'] >= 90 ? 'primary' : ($stats['fill_rate'] >= 70 ? 'warning' : 'danger')"
         />
 
         <x-admin.kpi-card
@@ -68,21 +69,16 @@
             <div class="flex items-center gap-2 shrink-0">
                 {{-- Kelola Rencana Pasokan (tidak untuk bulan berisi snapshot: angkanya sudah dibekukan) --}}
                 @if($canManageMpp && ! $period)
-                    <button type="button" wire:click="$dispatch('open-mpp-supply-plan-editor', { year: {{ $planningYear }}, month: {{ $asOfMonth }} })"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs font-semibold transition-all shadow-2xs">
-                        <i class="fas fa-pen-to-square text-surface-400" aria-hidden="true"></i>
-                        <span>Kelola Rencana Pasokan</span>
-                    </button>
+                    <x-admin.button variant="secondary" size="sm" icon="fas fa-pen-to-square" wire:click="$dispatch('open-mpp-supply-plan-editor', { year: {{ $planningYear }}, month: {{ $asOfMonth }} })">
+                        Kelola Rencana Pasokan
+                    </x-admin.button>
                 @endif
 
                 <!-- Export Excel -->
                 @if($canExportMpp)
-                    <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300/80 bg-primary-50 text-primary-800 hover:bg-primary-100 hover:border-primary-400 text-xs font-semibold transition-all shadow-2xs disabled:opacity-60 disabled:cursor-wait">
-                        <i class="fas fa-file-excel text-primary-700" wire:loading.remove wire:target="exportExcel" aria-hidden="true"></i>
-                        <i class="fas fa-spinner fa-spin text-primary-700" wire:loading wire:target="exportExcel" aria-hidden="true"></i>
-                        <span>Ekspor Excel</span>
-                    </button>
+                    <x-admin.button variant="secondary" size="sm" icon="fas fa-file-excel" wire:click="exportExcel" target="exportExcel">
+                        Ekspor Excel
+                    </x-admin.button>
                 @endif
             </div>
         </div>
@@ -320,6 +316,57 @@
                         </tr>
                     @endforeach
                 </tbody>
+                @if(! $period && ($stats['ckp_pipeline']['total'] ?? 0) > 0)
+                    <tfoot>
+                        <tr class="border-t-2 border-earth-200 bg-earth-50/40">
+                            <td class="sticky left-0 z-10 bg-earth-50 w-12 min-w-[3rem] px-3 py-2.5 text-center font-mono text-earth-600 border-r border-surface-200">
+                                —
+                            </td>
+                            <td class="sticky left-12 z-10 bg-earth-50 px-4 py-2.5 text-left border-r border-surface-200">
+                                <span class="font-semibold text-surface-900 block">Pipeline CKP Aktif (Transisi → RM-3)</span>
+                                <span class="text-[11px] font-normal text-surface-500 block">Di luar matriks · belum masuk Realisasi RM-3</span>
+                            </td>
+                            <td colspan="{{ $filterBidang === 'ALL' ? 5 : 2 }}" class="px-2 py-2.5 text-center font-mono text-surface-300 border-r border-surface-300 select-none">-</td>
+                            <td colspan="{{ $filterBidang === 'ALL' ? 5 : 2 }}" class="px-2 py-2.5 text-center font-mono text-surface-300 border-r border-surface-300 select-none">-</td>
+
+                            @foreach($filterBidang === 'ALL' ? ['KEU', 'TAN', 'TEK', 'UMU'] : [$filterBidang] as $field)
+                                @php
+                                    $ckpVal = $stats['ckp_pipeline']['by_bidang'][$field] ?? 0;
+                                @endphp
+                                @if($ckpVal > 0)
+                                    <td wire:click="openCkpPipelineDrilldown('{{ $field }}')"
+                                        class="px-2 py-2.5 text-center font-mono tabular-nums border-r border-surface-200 cursor-pointer hover:bg-earth-100/70 transition"
+                                        title="Klik untuk melihat peserta CKP bidang {{ $field }}">
+                                        <span class="font-semibold text-earth-800 underline decoration-dotted decoration-earth-400 underline-offset-2" data-cell="ckp-RM-3-{{ $field }}">{{ $ckpVal }}</span>
+                                    </td>
+                                @else
+                                    <td class="px-2 py-2.5 text-center font-mono tabular-nums border-r border-surface-200 select-none">
+                                        <span class="text-surface-300" data-cell="ckp-RM-3-{{ $field }}">-</span>
+                                    </td>
+                                @endif
+                            @endforeach
+
+                            @php
+                                $ckpRm3Subtotal = $filterBidang === 'ALL' ? $stats['ckp_pipeline']['total'] : ($stats['ckp_pipeline']['by_bidang'][$filterBidang] ?? 0);
+                            @endphp
+                            @if($ckpRm3Subtotal > 0)
+                                <td wire:click="openCkpPipelineDrilldown({{ $filterBidang === 'ALL' ? '' : '\''.$filterBidang.'\'' }})"
+                                    class="px-2 py-2.5 text-center font-mono font-bold tabular-nums bg-earth-100/50 text-earth-900 border-r border-surface-300 cursor-pointer hover:bg-earth-100 transition"
+                                    title="Klik untuk melihat peserta CKP aktif">
+                                    <span class="underline decoration-dotted decoration-earth-400 underline-offset-2">{{ $ckpRm3Subtotal }}</span>
+                                </td>
+                            @else
+                                <td class="px-2 py-2.5 text-center font-mono font-bold tabular-nums bg-earth-100/50 text-earth-900 border-r border-surface-300">0</td>
+                            @endif
+
+                            <td wire:click="openCkpPipelineDrilldown()"
+                                class="px-3 py-2.5 text-center font-mono font-extrabold tabular-nums bg-earth-100/70 text-earth-900 cursor-pointer hover:bg-earth-100 transition"
+                                title="Klik untuk melihat seluruh daftar peserta CKP aktif">
+                                <span class="underline decoration-dotted decoration-earth-400 underline-offset-2" data-cell="ckp-total">{{ $stats['ckp_pipeline']['total'] }}</span>
+                            </td>
+                        </tr>
+                    </tfoot>
+                @endif
             </table>
         </div>
 
@@ -354,6 +401,7 @@
                     Angka bertanda minus (<span class="text-primary-700 font-bold">–</span>) menandakan kondisi <strong>surplus pasokan talenta</strong> di atas batas kebutuhan minimal.
                     Realisasi dihitung pada akhir bulan <strong>Posisi per</strong>; formasi dihitung kosong sejak <strong>tanggal pensiun</strong> (Batas Usia Pensiun 56 tahun).
                     Sisa pasokan = rencana tahun berjalan dikurangi karyawan jalur tersebut yang sudah masuk hingga tanggal posisi.
+                    Peserta <strong>Pipeline CKP Aktif (Transisi → RM-3)</strong> ditampilkan pada baris kaki di luar 12 baris matriks dan otomatis terealisasi ke <strong>Sisa CKP Internal</strong> saat diangkat definitif melalui Mutasi.
                 </p>
             </section>
         </div>
@@ -371,11 +419,19 @@
             :mask-nik="true"
             :show-placement="$drilldownMode === 'supply'"
             :hide-list="$drilldownMode === 'formula'">
+            @php
+                $rmBadgeClass = match ($drilldownRm) {
+                    'RM-1' => 'bg-orange-50 text-orange-800 border-orange-200',
+                    'RM-2' => 'bg-sky-50 text-sky-800 border-sky-200',
+                    'RM-3' => 'bg-purple-50 text-purple-800 border-purple-200',
+                    default => 'bg-surface-100 text-surface-700 border-surface-200',
+                };
+            @endphp
             <x-slot:badges>
-                <span class="px-2 py-0.5 rounded-md font-bold text-[10px] bg-orange-100 text-orange-800 border border-orange-200">
+                <span class="px-2 py-0.5 rounded-md font-bold text-[10px] border {{ $rmBadgeClass }}">
                     {{ $drilldownRm }}
                 </span>
-                <span class="px-2 py-0.5 rounded-md font-bold text-[10px] bg-sky-100 text-sky-800 border border-sky-200">
+                <span class="px-2 py-0.5 rounded-md font-semibold text-[10px] bg-surface-100 text-surface-600 border border-surface-200">
                     Bidang {{ $drilldownBidang }}
                 </span>
                 <span class="px-2 py-0.5 rounded-md font-semibold text-[10px] bg-surface-200/80 text-surface-800">
@@ -441,13 +497,9 @@
 
             @if($canExportMpp && in_array($drilldownMode, ['people', 'supply'], true) && ! empty($drilldownEmployees))
                 <x-slot:footer>
-                    <button type="button" wire:click="exportDrilldownExcel" wire:loading.attr="disabled" wire:target="exportDrilldownExcel"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300 bg-white hover:bg-primary-50 text-primary-800 text-xs font-semibold transition shadow-2xs disabled:opacity-60 disabled:cursor-wait"
-                        title="Ekspor daftar personil ini ke Excel">
-                        <i class="fas fa-file-excel text-primary-600" wire:loading.remove wire:target="exportDrilldownExcel" aria-hidden="true"></i>
-                        <i class="fas fa-spinner fa-spin text-primary-600" wire:loading wire:target="exportDrilldownExcel" aria-hidden="true"></i>
-                        <span>Ekspor Excel</span>
-                    </button>
+                    <x-admin.button variant="secondary" size="sm" icon="fas fa-file-excel" wire:click="exportDrilldownExcel" target="exportDrilldownExcel" title="Ekspor daftar personil ini ke Excel">
+                        Ekspor Excel
+                    </x-admin.button>
                 </x-slot:footer>
             @endif
         </x-admin.personnel-drawer>

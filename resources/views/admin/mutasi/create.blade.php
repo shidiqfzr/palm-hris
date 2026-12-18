@@ -13,25 +13,6 @@
         ]"
     />
 
-    <!-- Vacancy Closure Alert Banner (If prefilled from Monitoring Formasi Kosong) -->
-    @if (request('jabatan') && request('unit'))
-        <div class="p-4 bg-primary-50 border border-primary-200 rounded-xl shadow-xs flex items-start gap-3.5 animate-fade-in">
-            <div class="w-8 h-8 rounded-lg bg-primary-600 text-white flex items-center justify-center text-sm shrink-0 mt-0.5">
-                <i class="fas fa-door-closed" aria-hidden="true"></i>
-            </div>
-            <div class="text-xs text-primary-950 space-y-1">
-                <h4 class="font-bold text-primary-900 text-sm">Penugasan Pengisian Formasi Kosong</h4>
-                <p class="leading-relaxed">
-                    Anda sedang melakukan penugasan mutasi internal untuk mengisi formasi kosong:
-                    <strong class="text-surface-900 font-bold">{{ request('jabatan') }}</strong> di unit <strong class="text-surface-900 font-bold">{{ request('unit') }}</strong>.
-                </p>
-                <p class="text-primary-700 font-medium">
-                    <i class="fas fa-check-circle text-xs mr-1" aria-hidden="true"></i> Setelah SK mutasi diterbitkan, posisi lowong ini akan otomatis terisi dan diperbarui di dashboard monitoring.
-                </p>
-            </div>
-        </div>
-    @endif
-
     <!-- Main Smart Assignment Component -->
     @livewire('admin.mutasi-process', [
         'jabatan' => request('jabatan'),

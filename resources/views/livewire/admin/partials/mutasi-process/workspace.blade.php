@@ -155,14 +155,18 @@
                         </div>
                     </div>
 
-                    <div class="opacity-60 pointer-events-none select-none">
+                    @php
+                        $hasPrefillUnit = ! empty($form->targetUnitKerja);
+                        $hasPrefillJabatan = ! empty($form->targetJabatan);
+                    @endphp
+                    <div class="{{ $hasPrefillUnit ? '' : 'opacity-60' }} pointer-events-none select-none">
                         <label class="block text-xs font-semibold text-surface-700 mb-1.5">Unit Kerja Tujuan <span class="text-danger font-bold">*</span></label>
                         <div class="relative">
-                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
+                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center {{ $hasPrefillUnit ? 'text-primary-600' : 'text-surface-500' }}">
                                 <i class="fas fa-building text-xs" aria-hidden="true"></i>
                             </div>
-                            <div class="w-full pl-9.5 pr-8 py-2.5 h-[42px] rounded-xl border border-surface-200 bg-surface-100 text-surface-500 text-xs sm:text-sm font-medium flex items-center">
-                                <span class="truncate">Menunggu Pemilihan Karyawan...</span>
+                            <div class="w-full pl-9.5 pr-8 py-2.5 h-[42px] rounded-xl border text-xs sm:text-sm flex items-center {{ $hasPrefillUnit ? 'bg-primary-50/40 border-primary-200 text-surface-900 font-semibold' : 'border-surface-200 bg-surface-100 text-surface-500 font-medium' }}">
+                                <span class="truncate">{{ $hasPrefillUnit ? $form->targetUnitKerja : 'Menunggu Pemilihan Karyawan...' }}</span>
                             </div>
                             <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
                                 <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
@@ -170,14 +174,14 @@
                         </div>
                     </div>
 
-                    <div class="opacity-60 pointer-events-none select-none">
+                    <div class="{{ $hasPrefillJabatan ? '' : 'opacity-60' }} pointer-events-none select-none">
                         <label class="block text-xs font-semibold text-surface-700 mb-1.5">Formasi Jabatan Tujuan <span class="text-danger font-bold">*</span></label>
                         <div class="relative">
-                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-surface-500">
+                            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center {{ $hasPrefillJabatan ? 'text-primary-600' : 'text-surface-500' }}">
                                 <i class="fas fa-briefcase text-xs" aria-hidden="true"></i>
                             </div>
-                            <div class="w-full pl-9.5 pr-8 py-2.5 h-[42px] rounded-xl border border-surface-200 bg-surface-100 text-surface-500 text-xs sm:text-sm font-medium flex items-center">
-                                <span class="truncate">Menunggu Pemilihan Karyawan...</span>
+                            <div class="w-full pl-9.5 pr-8 py-2.5 h-[42px] rounded-xl border text-xs sm:text-sm flex items-center {{ $hasPrefillJabatan ? 'bg-primary-50/40 border-primary-200 text-surface-900 font-semibold' : 'border-surface-200 bg-surface-100 text-surface-500 font-medium' }}">
+                                <span class="truncate">{{ $hasPrefillJabatan ? $form->targetJabatan : 'Menunggu Pemilihan Karyawan...' }}</span>
                             </div>
                             <div class="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-surface-500">
                                 <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>

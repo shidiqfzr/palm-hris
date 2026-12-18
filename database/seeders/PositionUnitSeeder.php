@@ -112,18 +112,19 @@ class PositionUnitSeeder extends Seeder
 
         $this->command->info("Berhasil! {$insertedCount} formasi Karpim dipetakan ke dalam ".count($values).' kombinasi unik Jabatan-Unit Kerja murni.');
 
-        // Explicitly seed standardized Pool Positions (Overflow/Advisor & Diperbantukan) since they are outside master JSON
-        $this->command->info('Memastikan jabatan Penampungan (Advisor & Diperbantukan) tersedia...');
+        // Explicitly seed standardized Pool Positions (Overflow/Advisor, Diperbantukan & CKP) since they are outside master JSON
+        $this->command->info('Memastikan jabatan Penampungan (Advisor, Diperbantukan & CKP) tersedia...');
         foreach (Position::STANDARD_POOL_POSITIONS as $spec) {
             Position::firstOrCreate(
                 ['nama' => $spec['nama']],
                 [
                     'bidang' => 'UMU',
-                    'level' => 'Karpim',
+                    'level' => $spec['level'] ?? 'Karpim',
                     'rm_level' => $spec['rm_level'],
                     'is_active' => true,
                     'is_overflow' => $spec['is_overflow'],
                     'is_diperban' => $spec['is_diperban'],
+                    'is_ckp' => $spec['is_ckp'] ?? false,
                 ]
             );
         }

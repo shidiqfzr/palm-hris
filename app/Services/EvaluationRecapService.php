@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAssessment;
 use App\Models\Evaluation;
 use App\Models\Position;
+use App\Services\Formasi\FormasiCatalog;
 use App\Support\NikMasker;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -17,12 +18,30 @@ use Illuminate\Support\Collection;
  */
 class EvaluationRecapService
 {
+    public const BENCH_SOURCE_RM_LEVELS = ['RM-1', 'RM-2'];
+
+    public const BENCH_QUALIFYING_BOXES = ['I', 'II', 'III', 'IV'];
+
+    public const BENCH_THRESHOLD_HEALTHY = 2.0;
+
+    public const BENCH_THRESHOLD_MODERATE = 1.0;
+
+    public const BENCH_STATUS_HEALTHY = 'healthy';
+
+    public const BENCH_STATUS_MODERATE = 'moderate';
+
+    public const BENCH_STATUS_CRITICAL = 'critical';
+
+    public const BENCH_STATUS_NO_FORMATION = 'no_formation';
+
     public function __construct(
         private ?ManPowerPlanningService $planning = null,
         private ?TalentMatrixService $talentMatrix = null,
+        private ?FormasiCatalog $formasiCatalog = null,
     ) {
         $this->planning ??= app(ManPowerPlanningService::class);
         $this->talentMatrix ??= app(TalentMatrixService::class);
+        $this->formasiCatalog ??= app(FormasiCatalog::class);
     }
 
     /**
@@ -449,8 +468,10 @@ class EvaluationRecapService
      */
     public function assessmentComplianceSummary(?string $rmFilter = null, ?string $bidangFilter = null, ?string $statusFilter = null): array
     {
+        $ckpNames = $this->ckpPositionNames();
         $employees = Employee::aktif()
             ->where('level', Employee::LEVEL_KARPIM)
+            ->when($ckpNames !== [], fn (Builder $q) => $q->whereNotIn('jabatan', $ckpNames))
             ->orderBy('rm_level')
             ->orderBy('nama')
             ->get(['nik', 'nama', 'jabatan', 'unit_kerja', 'rm_level']);
@@ -633,14 +654,18 @@ class EvaluationRecapService
      */
     private function eligibleActiveKarpimNiks(?string $bidang, ?string $rmLevel): array
     {
+        $ckpNames = $this->ckpPositionNames();
+
         if ($rmLevel === '__MISSING__') {
             $employees = Employee::aktif()
                 ->where('level', Employee::LEVEL_KARPIM)
+                ->when($ckpNames !== [], fn (Builder $q) => $q->whereNotIn('jabatan', $ckpNames))
                 ->where(fn (Builder $q) => $q->whereNull('rm_level')->orWhereNotIn('rm_level', Position::KARPIM_RM_LEVELS))
                 ->get(['nik', 'jabatan', 'unit_kerja', 'rm_level', 'level']);
         } else {
             $employees = Employee::aktif()
                 ->where('level', Employee::LEVEL_KARPIM)
+                ->when($ckpNames !== [], fn (Builder $q) => $q->whereNotIn('jabatan', $ckpNames))
                 ->when(filled($rmLevel), fn (Builder $q) => $q->where('rm_level', $rmLevel))
                 ->get(['nik', 'jabatan', 'unit_kerja', 'rm_level', 'level']);
         }
@@ -656,6 +681,18 @@ class EvaluationRecapService
         }
 
         return $employees->pluck('nik')->values()->all();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function ckpPositionNames(): array
+    {
+        return Position::getAllCached()
+            ->where('is_ckp', true)
+            ->pluck('nama')
+            ->values()
+            ->all();
     }
 
     /**
@@ -793,6 +830,541 @@ class EvaluationRecapService
             'na_count' => $na,
             'avg_performance' => $perf->isNotEmpty() ? round((float) $perf->avg(), 2) : null,
             'avg_cli' => $cli->isNotEmpty() ? round((float) $cli->avg(), 2) : null,
+        ];
+    }
+
+    /**
+     * Hitung KPI Talent Bench Strength untuk formasi jabatan RM-1 aktif:
+     * (Jumlah karyawan aktif RM-1 & RM-2 kategori 9-Box High Potential + Promotable) / Jumlah Formasi RM-1 aktif.
+     *
+     * @return array{
+     *     year: int,
+     *     basis: array{
+     *         target_year: int,
+     *         perf_source_year: int,
+     *         perf_is_carry_forward: bool,
+     *         cli_source_year: ?int,
+     *         cli_is_carry_forward: bool,
+     *         cli_validity_years: int
+     *     },
+     *     summary: array{
+     *         active_rm1_positions: int,
+     *         bench_count: int,
+     *         ratio: ?float,
+     *         percentage: ?float,
+     *         status: string,
+     *         status_label: string,
+     *         status_badge_class: string,
+     *         status_dot_class: string,
+     *         kpi_theme: string,
+     *         high_potential_count: int,
+     *         promotable_count: int,
+     *         rm1_count: int,
+     *         rm2_count: int,
+     *         rm1_high_po: int,
+     *         rm1_promotable: int,
+     *         rm2_high_po: int,
+     *         rm2_promotable: int,
+     *         eligible_rm1_rm2_total: int,
+     *         na_count: int,
+     *         menjelang_pensiun_count: int,
+     *         has_prev_year: bool,
+     *         prev_year: int,
+     *         prev_ratio: ?float,
+     *         ratio_delta: ?float
+     *     },
+     *     by_bidang: list<array<string, mixed>>,
+     *     rows: Collection<int, array<string, mixed>>
+     * }
+     */
+    public function talentBenchStrength(
+        int $year,
+        ?string $bidang = null,
+        ?string $rmFilter = null,
+        ?string $categoryFilter = null,
+    ): array {
+        $bidangCodes = array_keys(Position::BIDANG_LIST);
+        $normalizedBidang = ($bidang !== null && in_array($bidang, $bidangCodes, true)) ? $bidang : null;
+        $normalizedRm = ($rmFilter !== null && in_array($rmFilter, self::BENCH_SOURCE_RM_LEVELS, true)) ? $rmFilter : null;
+        $normalizedCategory = ($categoryFilter !== null && in_array($categoryFilter, ['High Potential', 'Promotable'], true))
+            ? $categoryFilter
+            : null;
+
+        $standarRm1 = $this->formasiCatalog->standarFormasi()['RM-1'] ?? array_fill_keys($bidangCodes, 0);
+        $positions = Position::getAllCached();
+
+        $eligibleEmployees = Employee::aktif()
+            ->orderBy('nama')
+            ->get(['nik', 'nama', 'jabatan', 'unit_kerja', 'level', 'rm_level', 'tanggal_lahir', 'tanggal_pensiun', 'status_karyawan'])
+            ->map(function (Employee $emp) use ($positions): ?array {
+                $rm = $this->planning->determineRmLevel($emp, $positions);
+                if (! in_array($rm, self::BENCH_SOURCE_RM_LEVELS, true)) {
+                    return null;
+                }
+
+                $pos = filled($emp->jabatan) ? $positions->get((string) $emp->jabatan) : null;
+                if ($pos !== null && $pos->is_diperban) {
+                    return null;
+                }
+
+                return [
+                    'employee' => $emp,
+                    'rm_level' => $rm,
+                    'bidang' => $this->planning->determineBidang($emp),
+                ];
+            })
+            ->filter()
+            ->values();
+
+        $niks = $eligibleEmployees->pluck('employee.nik')->all();
+        $resolved = $this->resolveBenchYearBoxes($year, $niks);
+
+        $bidangStats = [];
+        foreach ($bidangCodes as $code) {
+            $bidangStats[$code] = [
+                'code' => $code,
+                'label' => Position::BIDANG_LIST[$code] ?? $code,
+                'active_rm1_positions' => (int) ($standarRm1[$code] ?? 0),
+                'high_potential' => 0,
+                'promotable' => 0,
+                'rm1_count' => 0,
+                'rm2_count' => 0,
+                'bench_count' => 0,
+                'na_count' => 0,
+            ];
+        }
+
+        $scopedTotalEligible = 0;
+        $scopedNaCount = 0;
+        $scopedRm1HighPo = 0;
+        $scopedRm1Promotable = 0;
+        $scopedRm2HighPo = 0;
+        $scopedRm2Promotable = 0;
+        $scopedMenjelangPensiun = 0;
+        $qualifyingRows = collect();
+
+        $boxSortOrder = ['I' => 1, 'II' => 2, 'III' => 3, 'IV' => 4];
+
+        foreach ($eligibleEmployees as $item) {
+            /** @var Employee $emp */
+            $emp = $item['employee'];
+            $rm = $item['rm_level'];
+            $empBidang = $item['bidang'];
+            $mapped = $resolved['by_nik'][$emp->nik] ?? null;
+            $roman = $mapped['roman'] ?? null;
+
+            $matchesBidang = $normalizedBidang === null || $empBidang === $normalizedBidang;
+            if ($matchesBidang) {
+                $scopedTotalEligible++;
+            }
+
+            if ($roman === null) {
+                if (isset($bidangStats[$empBidang])) {
+                    $bidangStats[$empBidang]['na_count']++;
+                }
+                if ($matchesBidang) {
+                    $scopedNaCount++;
+                }
+
+                continue;
+            }
+
+            if (! in_array($roman, self::BENCH_QUALIFYING_BOXES, true)) {
+                continue;
+            }
+
+            $isHighPo = $roman === 'I';
+            $category = $isHighPo ? 'High Potential' : 'Promotable';
+
+            if (isset($bidangStats[$empBidang])) {
+                $bidangStats[$empBidang]['bench_count']++;
+                if ($isHighPo) {
+                    $bidangStats[$empBidang]['high_potential']++;
+                } else {
+                    $bidangStats[$empBidang]['promotable']++;
+                }
+                if ($rm === 'RM-1') {
+                    $bidangStats[$empBidang]['rm1_count']++;
+                } else {
+                    $bidangStats[$empBidang]['rm2_count']++;
+                }
+            }
+
+            $pensiun = $emp->effective_tanggal_pensiun;
+            $isApproaching = $emp->isApproachingPension() || $emp->isPensionReached();
+
+            if ($matchesBidang) {
+                if ($rm === 'RM-1') {
+                    if ($isHighPo) {
+                        $scopedRm1HighPo++;
+                    } else {
+                        $scopedRm1Promotable++;
+                    }
+                } elseif ($isHighPo) {
+                    $scopedRm2HighPo++;
+                } else {
+                    $scopedRm2Promotable++;
+                }
+
+                if ($isApproaching) {
+                    $scopedMenjelangPensiun++;
+                }
+            }
+
+            if (! $matchesBidang) {
+                continue;
+            }
+            if ($normalizedRm !== null && $rm !== $normalizedRm) {
+                continue;
+            }
+            if ($normalizedCategory !== null && $category !== $normalizedCategory) {
+                continue;
+            }
+
+            $qualifyingRows->push([
+                'nik' => $emp->nik,
+                'masked_nik' => NikMasker::mask($emp->nik),
+                'nama' => $emp->nama,
+                'jabatan' => $emp->jabatan,
+                'unit_kerja' => $emp->unit_kerja,
+                'rm_level' => $rm,
+                'bidang' => $empBidang,
+                'movement_label' => $rm === 'RM-1' ? 'Lateral (RM-1)' : 'Vertikal (RM-2)',
+                'roman' => $roman,
+                'box_order' => $boxSortOrder[$roman] ?? 99,
+                'category' => $category,
+                'skor_kinerja' => $mapped['skor_kinerja'],
+                'skor_cli' => $mapped['skor_cli'],
+                'tanggal_pensiun' => $pensiun?->copy()->locale('id')->translatedFormat('d M Y') ?? '-',
+                'is_menjelang_pensiun' => $isApproaching,
+            ]);
+        }
+
+        $sortedRows = $qualifyingRows
+            ->sort(function (array $a, array $b): int {
+                return ($a['box_order'] <=> $b['box_order'])
+                    ?: (($a['rm_level'] === 'RM-1' ? 0 : 1) <=> ($b['rm_level'] === 'RM-1' ? 0 : 1))
+                    ?: ((float) ($b['skor_kinerja'] ?? 0.0) <=> (float) ($a['skor_kinerja'] ?? 0.0))
+                    ?: strcasecmp((string) $a['nama'], (string) $b['nama']);
+            })
+            ->values();
+
+        $byBidang = [];
+        foreach ($bidangStats as $row) {
+            $activePositions = $row['active_rm1_positions'];
+            $ratio = $activePositions > 0 ? round($row['bench_count'] / $activePositions, 2) : null;
+            $percentage = $activePositions > 0 ? round(($row['bench_count'] / $activePositions) * 100, 1) : null;
+            $statusMeta = $this->classifyBenchStatus($ratio, $activePositions);
+
+            $byBidang[] = $row + [
+                'ratio' => $ratio,
+                'percentage' => $percentage,
+            ] + $statusMeta;
+        }
+
+        $activeRm1Positions = $normalizedBidang !== null
+            ? (int) ($standarRm1[$normalizedBidang] ?? 0)
+            : array_sum(array_map('intval', $standarRm1));
+
+        $highPoCount = $scopedRm1HighPo + $scopedRm2HighPo;
+        $promotableCount = $scopedRm1Promotable + $scopedRm2Promotable;
+        $rm1Count = $scopedRm1HighPo + $scopedRm1Promotable;
+        $rm2Count = $scopedRm2HighPo + $scopedRm2Promotable;
+        $benchCount = $highPoCount + $promotableCount;
+
+        $ratio = $activeRm1Positions > 0 ? round($benchCount / $activeRm1Positions, 2) : null;
+        $percentage = $activeRm1Positions > 0 ? round(($benchCount / $activeRm1Positions) * 100, 1) : null;
+        $statusMeta = $this->classifyBenchStatus($ratio, $activeRm1Positions);
+
+        $yoy = $this->computeBenchYoyComparison(
+            $year,
+            $resolved['perf_source']['is_carry_forward'],
+            $eligibleEmployees,
+            $normalizedBidang,
+            $activeRm1Positions,
+            $ratio,
+        );
+
+        $regionalFormasi = array_sum(array_column($byBidang, 'active_rm1_positions'));
+        $regionalHighPo = array_sum(array_column($byBidang, 'high_potential'));
+        $regionalPromotable = array_sum(array_column($byBidang, 'promotable'));
+        $regionalRm1 = array_sum(array_column($byBidang, 'rm1_count'));
+        $regionalRm2 = array_sum(array_column($byBidang, 'rm2_count'));
+        $regionalCount = array_sum(array_column($byBidang, 'bench_count'));
+        $regionalNa = array_sum(array_column($byBidang, 'na_count'));
+        $regionalRatio = $regionalFormasi > 0 ? round($regionalCount / $regionalFormasi, 2) : null;
+        $regionalPercentage = $regionalFormasi > 0 ? round(($regionalCount / $regionalFormasi) * 100, 1) : null;
+        $regionalStatus = $this->classifyBenchStatus($regionalRatio, $regionalFormasi);
+
+        $regionalTotal = [
+            'active_rm1_positions' => $regionalFormasi,
+            'high_potential' => $regionalHighPo,
+            'promotable' => $regionalPromotable,
+            'rm1_count' => $regionalRm1,
+            'rm2_count' => $regionalRm2,
+            'bench_count' => $regionalCount,
+            'na_count' => $regionalNa,
+            'ratio' => $regionalRatio,
+            'percentage' => $regionalPercentage,
+        ] + $regionalStatus;
+
+        return [
+            'year' => $year,
+            'basis' => [
+                'target_year' => $year,
+                'perf_source_year' => $resolved['perf_source']['year'],
+                'perf_is_carry_forward' => $resolved['perf_source']['is_carry_forward'],
+                'cli_source_year' => $resolved['cli_source']['year'],
+                'cli_is_carry_forward' => $resolved['cli_source']['is_carry_forward'],
+                'cli_validity_years' => TalentMatrixService::CLI_VALIDITY_YEARS,
+            ],
+            'summary' => [
+                'active_rm1_positions' => $activeRm1Positions,
+                'bench_count' => $benchCount,
+                'ratio' => $ratio,
+                'percentage' => $percentage,
+                'high_potential_count' => $highPoCount,
+                'promotable_count' => $promotableCount,
+                'rm1_count' => $rm1Count,
+                'rm2_count' => $rm2Count,
+                'rm1_high_po' => $scopedRm1HighPo,
+                'rm1_promotable' => $scopedRm1Promotable,
+                'rm2_high_po' => $scopedRm2HighPo,
+                'rm2_promotable' => $scopedRm2Promotable,
+                'eligible_rm1_rm2_total' => $scopedTotalEligible,
+                'na_count' => $scopedNaCount,
+                'menjelang_pensiun_count' => $scopedMenjelangPensiun,
+            ] + $statusMeta + $yoy,
+            'by_bidang' => $byBidang,
+            'regional_total' => $regionalTotal,
+            'rows' => $sortedRows,
+        ];
+    }
+
+    /**
+     * Selesaikan pemetaan 9-Box (Kinerja × CLI dengan aturan carry-forward) per NIK untuk daftar NIK tertentu.
+     *
+     * @param  list<string>  $niks
+     * @return array{
+     *     perf_source: array{year: int, is_carry_forward: bool},
+     *     cli_source: array{year: ?int, is_carry_forward: bool},
+     *     by_nik: array<string, array{roman: ?string, skor_kinerja: ?float, skor_cli: ?float}>
+     * }
+     */
+    private function resolveBenchYearBoxes(int $targetYear, array $niks): array
+    {
+        $perfSource = $this->resolvePerformanceSourceYear($targetYear);
+        $cliSource = $this->resolveCliSourceYear($targetYear);
+
+        if ($niks === []) {
+            return [
+                'perf_source' => $perfSource,
+                'cli_source' => $cliSource,
+                'by_nik' => [],
+            ];
+        }
+
+        $perfRows = Evaluation::query()
+            ->whereIn('employee_nik', $niks)
+            ->where('tahun', $perfSource['year'])
+            ->get(['employee_nik', 'skor_smkbk_9box'])
+            ->keyBy('employee_nik');
+
+        $cliByNik = [];
+        if ($cliSource['year'] !== null) {
+            $cliRows = Evaluation::query()
+                ->whereIn('employee_nik', $niks)
+                ->where('tahun', $cliSource['year'])
+                ->whereNotNull('skor_cli_9box')
+                ->get(['employee_nik', 'skor_cli_9box']);
+
+            foreach ($cliRows as $row) {
+                $cliByNik[$row->employee_nik] = (float) $row->skor_cli_9box;
+            }
+        }
+
+        $byNik = [];
+        foreach ($niks as $nik) {
+            $perfEval = $perfRows->get($nik);
+            $perfScore = $perfEval && $perfEval->skor_smkbk_9box !== null ? (float) $perfEval->skor_smkbk_9box : null;
+            $cliScore = $cliByNik[$nik] ?? null;
+            $roman = $this->talentMatrix->mapScores($perfScore, $cliScore)['roman'] ?? null;
+
+            $byNik[$nik] = [
+                'roman' => $roman,
+                'skor_kinerja' => $perfScore,
+                'skor_cli' => $cliScore,
+            ];
+        }
+
+        return [
+            'perf_source' => $perfSource,
+            'cli_source' => $cliSource,
+            'by_nik' => $byNik,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array{employee: Employee, rm_level: string, bidang: string}>  $eligibleEmployees
+     * @return array{has_prev_year: bool, prev_year: int, prev_ratio: ?float, ratio_delta: ?float}
+     */
+    private function computeBenchYoyComparison(
+        int $year,
+        bool $currentIsCarryForward,
+        Collection $eligibleEmployees,
+        ?string $normalizedBidang,
+        int $activeRm1Positions,
+        ?float $currentRatio,
+    ): array {
+        $prevYear = $year - 1;
+        $empty = [
+            'has_prev_year' => false,
+            'prev_year' => $prevYear,
+            'prev_ratio' => null,
+            'ratio_delta' => null,
+        ];
+
+        if ($currentIsCarryForward || $activeRm1Positions <= 0 || $currentRatio === null || $eligibleEmployees->isEmpty()) {
+            return $empty;
+        }
+
+        $scopedNiks = $eligibleEmployees
+            ->filter(fn (array $item): bool => $normalizedBidang === null || $item['bidang'] === $normalizedBidang)
+            ->pluck('employee.nik')
+            ->values()
+            ->all();
+
+        if ($scopedNiks === []) {
+            return $empty;
+        }
+
+        $prevResolved = $this->resolveBenchYearBoxes($prevYear, $scopedNiks);
+        if ($prevResolved['perf_source']['is_carry_forward']) {
+            return $empty;
+        }
+
+        $hasPrevEval = Evaluation::query()
+            ->whereIn('employee_nik', $scopedNiks)
+            ->where('tahun', $prevYear)
+            ->exists();
+
+        if (! $hasPrevEval) {
+            return $empty;
+        }
+
+        $prevBenchCount = 0;
+        foreach ($prevResolved['by_nik'] as $mapped) {
+            if (in_array($mapped['roman'] ?? null, self::BENCH_QUALIFYING_BOXES, true)) {
+                $prevBenchCount++;
+            }
+        }
+
+        $prevRatio = round($prevBenchCount / $activeRm1Positions, 2);
+
+        return [
+            'has_prev_year' => true,
+            'prev_year' => $prevYear,
+            'prev_ratio' => $prevRatio,
+            'ratio_delta' => round($currentRatio - $prevRatio, 2),
+        ];
+    }
+
+    /**
+     * Klasifikasi ambang batas KPI Talent Bench Strength dan token tampilan semantiknya.
+     *
+     * @return array{
+     *     status: string,
+     *     status_label: string,
+     *     status_badge_class: string,
+     *     status_dot_class: string,
+     *     kpi_theme: string
+     * }
+     */
+    private function classifyBenchStatus(?float $ratio, int $activeRm1Positions): array
+    {
+        if ($activeRm1Positions <= 0 || $ratio === null) {
+            return [
+                'status' => self::BENCH_STATUS_NO_FORMATION,
+                'status_label' => 'Belum Ada Formasi',
+                'status_badge_class' => 'bg-surface-100 text-surface-600 border-surface-200',
+                'status_dot_class' => 'bg-surface-400',
+                'kpi_theme' => 'neutral',
+            ];
+        }
+
+        if ($ratio >= self::BENCH_THRESHOLD_HEALTHY) {
+            return [
+                'status' => self::BENCH_STATUS_HEALTHY,
+                'status_label' => 'Kuat',
+                'status_badge_class' => 'bg-primary-100 text-primary-800 border-primary-200',
+                'status_dot_class' => 'bg-primary-600',
+                'kpi_theme' => 'primary',
+            ];
+        }
+
+        if ($ratio >= self::BENCH_THRESHOLD_MODERATE) {
+            return [
+                'status' => self::BENCH_STATUS_MODERATE,
+                'status_label' => 'Moderat',
+                'status_badge_class' => 'bg-warning-100 text-warning-800 border-warning-200',
+                'status_dot_class' => 'bg-warning',
+                'kpi_theme' => 'warning',
+            ];
+        }
+
+        return [
+            'status' => self::BENCH_STATUS_CRITICAL,
+            'status_label' => 'Kritis',
+            'status_badge_class' => 'bg-danger-100 text-danger-800 border-danger-200',
+            'status_dot_class' => 'bg-danger',
+            'kpi_theme' => 'danger',
+        ];
+    }
+
+    /**
+     * Daftar rincian formasi jabatan RM-1 aktif (unit & jabatan aktif, di luar jabatan penampungan)
+     * yang menjadi penyebut pada perhitungan Talent Bench Strength.
+     *
+     * @return array{
+     *     bidang: ?string,
+     *     bidang_label: string,
+     *     total_kuota: int,
+     *     total_all: int,
+     *     counts_by_bidang: array<string, int>,
+     *     items: list<array{unit: string, jabatan: string, bidang: string, bidang_label: string, kuota: int}>
+     * }
+     */
+    public function activeRm1Formasi(?string $bidang = null): array
+    {
+        $bidangCodes = array_keys(Position::BIDANG_LIST);
+        $normalizedBidang = ($bidang !== null && in_array($bidang, $bidangCodes, true)) ? $bidang : null;
+
+        $standarRm1 = $this->formasiCatalog->standarFormasi()['RM-1'] ?? array_fill_keys($bidangCodes, 0);
+        $countsByBidang = [];
+        foreach ($bidangCodes as $code) {
+            $countsByBidang[$code] = (int) ($standarRm1[$code] ?? 0);
+        }
+
+        $seats = $this->formasiCatalog->activeStructuralSeats('RM-1', $normalizedBidang);
+        $items = array_map(fn (array $seat): array => [
+            'unit' => $seat['unit'],
+            'jabatan' => $seat['jabatan'],
+            'bidang' => $seat['bidang'],
+            'bidang_label' => Position::BIDANG_LIST[$seat['bidang']] ?? $seat['bidang'],
+            'kuota' => $seat['kuota'],
+        ], $seats);
+
+        $totalKuota = array_sum(array_column($items, 'kuota'));
+
+        return [
+            'bidang' => $normalizedBidang,
+            'bidang_label' => $normalizedBidang !== null
+                ? (Position::BIDANG_LIST[$normalizedBidang] ?? $normalizedBidang)
+                : 'Semua Bidang',
+            'total_kuota' => $totalKuota,
+            'total_all' => array_sum($countsByBidang),
+            'counts_by_bidang' => $countsByBidang,
+            'items' => $items,
         ];
     }
 }

@@ -51,13 +51,13 @@ final class BezettingReviewGuide
     {
         return [
             'title' => 'Alur kerja Rekonstruksi Riwayat Karir',
-            'intro' => 'Setiap proses melewati langkah berikut. Tidak ada riwayat yang tersimpan sebelum disetujui Pejabat Penyetuju SDM.',
+            'intro' => 'Setiap proses melewati langkah berikut. Tidak ada riwayat yang tersimpan sebelum disetujui Kepala Bagian SDM.',
             'items' => [
                 ['term' => '1. Unggah dan baca berkas', 'arti' => 'Sistem membaca berkas Bezetting, lalu menghapus berkasnya dari server.', 'tindakan' => 'Pilih berkas, lalu tekan Baca Berkas.'],
                 ['term' => '2. Putuskan nama', 'arti' => 'Nama unit, jabatan, atau status yang berbeda dari Master Formasi diputuskan satu per satu: Petakan, Apa Adanya, atau Lewati.', 'tindakan' => 'Periksa saran sistem, lalu putuskan seluruh nama.'],
                 ['term' => '3. Tinjau hasil', 'arti' => 'Tinjau Riwayat yang Akan Ditulis, Perlu Tindak Lanjut, dan Dikecualikan. Tiap tab menjelaskan cara membacanya.', 'tindakan' => 'Cocokkan beberapa karyawan dengan dokumen asli; unduh Daftar Verifikasi SDM bila perlu.'],
                 ['term' => '4. Ajukan', 'arti' => 'Pengaju mengajukan proses untuk persetujuan setelah seluruh nama diputuskan.', 'tindakan' => 'Tekan Ajukan untuk Persetujuan.'],
-                ['term' => '5. Persetujuan Pejabat Penyetuju SDM', 'arti' => 'Pejabat Penyetuju SDM menyetujui atau mengembalikan dengan alasan; pengaju tidak dapat menyetujui sendiri. Pengajuan yang tidak diputuskan dalam '.$approvalDays.' hari kedaluwarsa.', 'tindakan' => 'Pejabat Penyetuju SDM memeriksa ringkasan dan tinjauan, lalu menyetujui atau mengembalikan.'],
+                ['term' => '5. Persetujuan Kepala Bagian SDM', 'arti' => 'Kepala Bagian SDM menyetujui atau mengembalikan dengan alasan; pengaju tidak dapat menyetujui sendiri. Pengajuan yang tidak diputuskan dalam '.$approvalDays.' hari kedaluwarsa.', 'tindakan' => 'Kepala Bagian SDM memeriksa ringkasan dan tinjauan, lalu menyetujui atau mengembalikan.'],
                 ['term' => '6. Tindak lanjut', 'arti' => 'Perpindahan setelah riwayat pertama di aplikasi tidak ditulis oleh rekonstruksi.', 'tindakan' => 'Catat perpindahan yang benar melalui modul Mutasi beserta SK-nya.'],
                 ['term' => '7. Koreksi tanggal', 'arti' => 'Tanggal yang masih perkiraan dikoreksi dari dokumen asli lewat Ubah Riwayat.', 'tindakan' => 'Buka Riwayat Karir karyawan, lalu pilih Ubah Riwayat.'],
                 ['term' => '8. Batalkan bila perlu', 'arti' => 'Seluruh proses dapat dibatalkan dalam '.$undoDays.' hari selama riwayatnya belum berubah.', 'tindakan' => 'Pembatalan memerlukan alasan, dan untuk proses besar mengetik kata BATALKAN.'],

@@ -288,7 +288,8 @@
                     <i class="fas fa-timeline text-sm" :class="activeTab === 'riwayat' ? 'text-primary-600' : 'text-surface-400'" aria-hidden="true"></i>
                     <span>Riwayat Karir</span>
                     @if(isset($histories) && $histories->total() > 0)
-                        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-surface-200 text-surface-700">
+                        <span :class="activeTab === 'riwayat' ? 'bg-primary-100 text-primary-800' : 'bg-surface-100 text-surface-700'"
+                            class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums transition-colors">
                             {{ $histories->total() }}
                         </span>
                     @endif
@@ -304,7 +305,9 @@
                         <i class="fas fa-chart-line text-sm" :class="activeTab === 'penilaian' ? 'text-primary-600' : 'text-surface-400'" aria-hidden="true"></i>
                         <span>Penilaian</span>
                         @if($totalPenilaian > 0)
-                            <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-info-100 text-info-800">
+                            <span title="{{ $evaluationCount }} Evaluasi · {{ $assessmentCount }} Asesmen"
+                                :class="activeTab === 'penilaian' ? 'bg-primary-100 text-primary-800' : 'bg-surface-100 text-surface-700'"
+                                class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums transition-colors">
                                 {{ $totalPenilaian }}
                             </span>
                         @endif
@@ -319,7 +322,8 @@
                     <i class="fas fa-graduation-cap text-sm" :class="activeTab === 'pelatihan' ? 'text-primary-600' : 'text-surface-400'" aria-hidden="true"></i>
                     <span>Pelatihan</span>
                     @if(($learningSummary['total_trainings'] ?? 0) > 0)
-                        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-primary-100 text-primary-800">
+                        <span :class="activeTab === 'pelatihan' ? 'bg-primary-100 text-primary-800' : 'bg-surface-100 text-surface-700'"
+                            class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums transition-colors">
                             {{ $learningSummary['total_trainings'] }}
                         </span>
                     @endif
@@ -463,8 +467,8 @@
                         this.eduDeleteUrl = entry.destroy_url;
                         this.eduDeleteOpen = true;
                     }
-                }" class="pt-5 mt-5 border-t border-surface-100">
-                <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                }" class="pt-6 mt-6 border-t border-surface-100">
+                <div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h4 class="text-sm font-bold text-surface-900">Pendidikan Formal</h4>
                         <p class="text-xs text-surface-500 mt-0.5">Riwayat pendidikan formal dari jenjang tertinggi hingga terdahulu</p>
@@ -476,7 +480,9 @@
                 </div>
 
                 @if ($educations->isEmpty())
-                    <p class="text-xs text-surface-500 py-2">Belum ada riwayat pendidikan formal tercatat.</p>
+                    <div class="rounded-xl border border-dashed border-surface-200 bg-surface-50/70 px-4 py-6 text-center text-xs text-surface-500">
+                        Belum ada riwayat pendidikan formal tercatat.
+                    </div>
                 @else
                     <div class="overflow-x-auto rounded-xl border border-surface-200/80">
                         <table class="w-full text-left text-xs">
@@ -528,7 +534,7 @@
                                                     @endif
                                                 </div>
                                             @else
-                                                <span class="text-surface-400">–</span>
+                                                <span class="text-surface-500">–</span>
                                             @endif
                                         </td>
                                         @can(\App\Support\HrisPermission::KARYAWAN_MANAGE)
@@ -674,7 +680,7 @@
                 </div>
             </dl>
 
-            <div class="pt-6 mt-6 border-t border-surface-200/80">
+            <div class="pt-6 mt-6 border-t border-surface-100">
                 <div class="mb-5">
                     <h4 class="text-sm font-bold text-surface-900">Ketetapan Masa Kerja &amp; Pensiun</h4>
                     <p class="text-xs text-surface-500 mt-0.5">Riwayat TMT, akumulasi masa dinas, serta proyeksi Batas Usia Pensiun</p>
@@ -717,16 +723,18 @@
 
                     <div class="border-b border-surface-100 pb-4">
                         <dt class="text-xs font-medium text-surface-500">Perkiraan Tanggal Pensiun (BUP)</dt>
-                        <dd class="mt-1 text-sm font-semibold {{ $employee->pension_date_text_class }} font-mono tabular-nums flex flex-wrap items-center gap-2">
+                        <dd class="mt-1 text-sm font-semibold {{ $employee->pension_date_text_class }} tabular-nums flex flex-wrap items-center gap-2">
                             <span>{{ $employee->effective_tanggal_pensiun?->copy()->locale('id')->translatedFormat('d F Y') ?? '–' }}</span>
                             @if (! $employee->isSeparated())
                                 @if ($employee->isPensionReached())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold font-sans bg-danger-50 text-danger-800 border border-danger-200">
-                                        Mencapai BUP
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-danger-100 text-danger-800 border border-danger-200">
+                                        <i class="fas fa-user-clock text-[10px]" aria-hidden="true"></i>
+                                        <span>Pensiun BUP</span>
                                     </span>
                                 @elseif ($employee->isApproachingPension())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold font-sans bg-warning-50 text-warning-800 border border-warning-200 tabular-nums">
-                                        Menjelang Pensiun ({{ $employee->pension_countdown }})
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-warning-50 text-warning-800 border border-warning-200 tabular-nums">
+                                        <i class="fas fa-hourglass-half text-[10px]" aria-hidden="true"></i>
+                                        <span>Menjelang Pensiun ({{ $employee->pension_countdown }})</span>
                                     </span>
                                 @endif
                             @endif
@@ -736,7 +744,7 @@
             </div>
 
             @if ($employee->tanggal_berakhir_sanksi || $employee->isSeparated())
-                <div class="pt-6 mt-6 border-t border-surface-200/80">
+                <div class="pt-6 mt-6 border-t border-surface-100">
                     <div class="mb-5">
                         <h4 class="text-sm font-bold text-surface-900">Catatan Sanksi &amp; Pemberhentian</h4>
                         <p class="text-xs text-surface-500 mt-0.5">Rekam ketetapan indisipliner serta arsip pemberhentian hubungan kerja apabila tercatat</p>
@@ -749,12 +757,14 @@
                                 <dd class="mt-1 text-sm font-semibold text-surface-900 flex flex-wrap items-center gap-2">
                                     <span class="tabular-nums">s.d. {{ $employee->tanggal_berakhir_sanksi->copy()->locale('id')->translatedFormat('d F Y') }}</span>
                                     @if ($employee->isSanctionActive())
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-danger-50 text-danger-800 border border-danger-200">
-                                            Sanksi Aktif
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-danger-50 text-danger-700 border border-danger-200">
+                                            <i class="fas fa-gavel text-[10px]" aria-hidden="true"></i>
+                                            <span>Masa Sanksi</span>
                                         </span>
                                     @elseif ($employee->isSanctionExpired())
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-warning-50 text-warning-800 border border-warning-200">
-                                            Sanksi Berakhir
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-danger-50 text-danger-700 border border-danger-200">
+                                            <i class="fas fa-gavel text-[10px]" aria-hidden="true"></i>
+                                            <span>Sanksi Berakhir</span>
                                         </span>
                                     @endif
                                 </dd>
@@ -792,9 +802,9 @@
 
     <!-- TAB 3: RIWAYAT KARIR & MUTASI -->
     <div x-show="activeTab === 'riwayat'" role="tabpanel" id="panel-riwayat" aria-labelledby="tab-riwayat" tabindex="0" x-cloak class="space-y-6">
-        <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs overflow-hidden">
+        <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs p-6 sm:p-8 space-y-5">
             <!-- Header Riwayat -->
-            <div class="p-6 border-b border-surface-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-100 pb-4">
                 <div>
                     <h3 class="text-base font-bold text-surface-900">Rekam Jejak Mutasi &amp; Riwayat Jabatan</h3>
                     <p class="text-xs text-surface-500 mt-0.5">Histori pergerakan rotasi, promosi, dan penempatan kerja karyawan</p>
@@ -805,29 +815,21 @@
                 @endcan
             </div>
 
-            <div class="p-6 space-y-5">
-                @if ($employee->currentJob)
-                    <div class="p-4 rounded-xl bg-primary-50/70 border border-primary-200/80 flex items-start gap-3.5">
-                        <div class="w-8 h-8 rounded-lg bg-primary-600 text-white flex items-center justify-center text-xs shrink-0 mt-0.5">
-                            <i class="fas fa-circle-check" aria-hidden="true"></i>
-                        </div>
-                        <div class="text-xs text-primary-950 space-y-0.5">
-                            <span class="text-xs font-semibold text-primary-800">Jabatan Definitif Saat Ini</span>
-                            <p class="text-sm font-bold text-surface-900">
-                                {{ $employee->currentJob->jabatan }} &mdash; <span class="font-semibold text-surface-700">{{ $employee->currentJob->unit_kerja }}</span>
-                            </p>
-                            <p class="text-surface-600 text-[11px] tabular-nums">
-                                Periode Aktif: <strong>{{ $employee->currentJob->tmt_awal?->copy()->locale('id')->translatedFormat('d M Y') ?? '–' }}</strong> s.d. <strong>{{ $employee->currentJob->tmt_akhir?->copy()->locale('id')->translatedFormat('d M Y') ?? 'Sekarang' }}</strong>
-                            </p>
-                        </div>
-                    </div>
-                @endif
+            @if ($employee->currentJob)
+                <x-admin.callout tone="primary" title="Jabatan Definitif Saat Ini">
+                    <p class="text-sm font-bold text-surface-900">
+                        {{ $employee->currentJob->jabatan }} &mdash; <span class="font-semibold text-surface-700">{{ $employee->currentJob->unit_kerja }}</span>
+                    </p>
+                    <p class="text-surface-600 text-[11px] tabular-nums mt-0.5">
+                        Periode Aktif: <strong>{{ $employee->currentJob->tmt_awal?->copy()->locale('id')->translatedFormat('d M Y') ?? '–' }}</strong> s.d. <strong>{{ $employee->currentJob->tmt_akhir?->copy()->locale('id')->translatedFormat('d M Y') ?? 'Sekarang' }}</strong>
+                    </p>
+                </x-admin.callout>
+            @endif
 
-                <!-- Komponen Penugasan Sementara (Plt/Pjs) -->
-                @livewire('admin.employees.penugasan-sementara-manager', ['employee' => $employee], key('penugasan-sementara-' . $employee->nik))
+            <!-- Komponen Penugasan Sementara (Plt/Pjs) -->
+            @livewire('admin.employees.penugasan-sementara-manager', ['employee' => $employee], key('penugasan-sementara-' . $employee->nik))
 
-                @livewire('tables.job-history-table', ['employeeId' => $employee->nik], key('riwayat-jabatan-' . $employee->nik))
-            </div>
+            @livewire('tables.job-history-table', ['employeeId' => $employee->nik], key('riwayat-jabatan-' . $employee->nik))
         </div>
     </div>
 
@@ -872,15 +874,21 @@
                             ->filter()
                             ->implode(' · ') ?: 'Asesmen kompetensi eksternal';
                     }
+
+                    $resolvedPenilaianThemes = \App\Models\Evaluation::resolveProfileKpiThemes(
+                        $latestEvaluation ? $latestEvaluation->performanceTheme() : 'neutral',
+                        $talentEval ? \App\Models\Evaluation::boxKpiThemeFor($talentCategory) : 'neutral',
+                        $latestAssessment ? $latestAssessment->validityKpiTheme() : 'neutral',
+                    );
                 @endphp
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div role="group" aria-label="Ringkasan penilaian karyawan" class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     @if ($latestEvaluation)
                         <x-admin.kpi-card
                             :title="'Skor '.($latestEvaluation->sistem_kinerja === 'APMS' ? 'APMS' : 'SMK-BK').' ('.$latestEvaluation->tahun.')'"
                             :value="is_null($latestEvaluation->skor_smkbk_9box) ? '–' : number_format($latestEvaluation->skor_smkbk_9box, 2, ',', '.')"
                             :badge="$latestEvaluation->performance_rating"
-                            :theme="$latestEvaluation->performanceTheme()"
+                            :theme="$resolvedPenilaianThemes['performance']"
                             icon="fas fa-chart-line"
                             subtitle="Capaian kinerja tahun terakhir" />
                     @else
@@ -897,7 +905,7 @@
                             :title="'Skor CLI & 9-Box ('.$talentEval->tahun.')'"
                             :value="is_null($talentCli) ? '–' : number_format((float) $talentCli, 2, ',', '.')"
                             :badge="$talentCategory ?? 'Belum Dikategorikan'"
-                            :theme="\App\Models\Evaluation::boxKpiThemeFor($talentCategory)"
+                            :theme="$resolvedPenilaianThemes['box']"
                             icon="fas fa-table-cells-large"
                             :subtitle="$talentSubtitle" />
                     @else
@@ -915,7 +923,7 @@
                             title="Asesmen Kompetensi"
                             :value="is_null($latestAssessment->skor) ? '–' : number_format($latestAssessment->skor, 2, ',', '.')"
                             :badge="$latestAssessment->validityBadge()['label']"
-                            :theme="$latestAssessment->validityKpiTheme()"
+                            :theme="$resolvedPenilaianThemes['assessment']"
                             icon="fas fa-certificate"
                             :subtitle="$assessmentSubtitle" />
                     @else
@@ -967,22 +975,18 @@
     @endif
 
     <!-- TAB 5: PELATIHAN & SERTIFIKASI (L&D) -->
-    <div x-show="activeTab === 'pelatihan'" role="tabpanel" id="panel-pelatihan" aria-labelledby="tab-pelatihan" tabindex="0" x-cloak class="space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-                <h3 class="text-base font-bold text-surface-900">Riwayat Pelatihan &amp; Sertifikasi</h3>
-                <p class="text-xs text-surface-500 mt-0.5">Daftar kursus, workshop, akumulasi jam pembelajaran, dan sertifikasi teknis karyawan</p>
-            </div>
-
-            @can(\App\Support\HrisPermission::PELATIHAN_MANAGE)
-                <x-admin.button href="{{ route('admin.trainings.index') }}" variant="secondary" size="sm" icon="fas fa-graduation-cap" class="shrink-0">Modul Pelatihan</x-admin.button>
-            @endcan
-        </div>
-
-        <div role="group" aria-label="Ringkasan pembelajaran karyawan" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+    @php
+        $totalTrainingsCount = (int) ($learningSummary['total_trainings'] ?? 0);
+        $yearManHours = (int) ($learningSummary['year_man_hours'] ?? 0);
+        $certificatesCount = (int) ($learningSummary['certificates_count'] ?? 0);
+        $certificateRate = $learningSummary['certificate_rate'] ?? null;
+        $pldpCompliance = $learningSummary['pldp_compliance'] ?? null;
+    @endphp
+    <div x-show="activeTab === 'pelatihan'" role="tabpanel" id="panel-pelatihan" aria-labelledby="tab-pelatihan" tabindex="0" x-cloak class="space-y-6">
+        <div role="group" aria-label="Ringkasan pembelajaran karyawan" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <x-admin.kpi-card
                 title="Total Pelatihan"
-                :value="$learningSummary['total_trainings']"
+                :value="$totalTrainingsCount"
                 subtitle="Program diikuti"
                 icon="fas fa-graduation-cap"
                 theme="primary"
@@ -992,25 +996,55 @@
                 :value="number_format($learningSummary['total_man_hours'], 0, ',', '.').' jam'"
                 subtitle="Akumulasi keseluruhan"
                 icon="fas fa-clock"
-                theme="teal"
+                theme="neutral"
             />
             <x-admin.kpi-card
                 :title="'JPL Tahun '.now()->year"
-                :value="number_format($learningSummary['year_man_hours'] ?? 0, 0, ',', '.').' jam'"
+                :value="number_format($yearManHours, 0, ',', '.').' jam'"
                 subtitle="Realisasi tahun berjalan"
                 icon="fas fa-calendar-check"
-                :theme="($learningSummary['year_man_hours'] ?? 0) > 0 ? 'info' : 'neutral'"
+                :theme="$yearManHours > 0 ? 'primary' : 'neutral'"
             />
             <x-admin.kpi-card
                 title="Sertifikat Terunggah"
-                :value="(int) $learningSummary['certificates_count']"
-                :subtitle="'dari '.number_format($learningSummary['total_trainings'], 0, ',', '.')"
+                :value="$certificatesCount"
+                :badge="$certificateRate !== null ? $certificateRate.'%' : null"
+                :subtitle="'dari '.number_format($totalTrainingsCount, 0, ',', '.').' pelatihan'"
                 icon="fas fa-award"
-                :theme="($learningSummary['certificates_count'] ?? 0) > 0 ? 'earth' : 'neutral'"
+                :theme="$totalTrainingsCount > 0 && $certificatesCount >= $totalTrainingsCount ? 'primary' : 'neutral'"
             />
         </div>
 
-        @livewire('tables.training-table', ['employeeId' => $employee->nik], key('riwayat-pelatihan-' . $employee->nik))
+        <div class="bg-white rounded-2xl border border-surface-200/80 shadow-xs p-6 sm:p-8 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-100 pb-4">
+                <div>
+                    <h3 class="text-base font-bold text-surface-900">Riwayat Pelatihan &amp; Sertifikasi</h3>
+                    <p class="text-xs text-surface-500 mt-0.5">Daftar kursus, workshop, akumulasi jam pembelajaran, dan sertifikasi teknis karyawan</p>
+                </div>
+
+                @can(\App\Support\HrisPermission::PELATIHAN_MANAGE)
+                    <x-admin.button href="{{ route('admin.trainings.index') }}" variant="soft" size="sm" icon="fas fa-graduation-cap" class="shrink-0">Kelola Pelatihan</x-admin.button>
+                @endcan
+            </div>
+
+            @if ($pldpCompliance)
+                <x-admin.callout
+                    :tone="$pldpCompliance['is_compliant'] ? 'primary' : 'warning'"
+                    :title="'Kepatuhan Kepemimpinan ('.$pldpCompliance['label'].')'">
+                    @if ($pldpCompliance['is_compliant'])
+                        Telah memenuhi {{ $pldpCompliance['label'] }} ({{ $pldpCompliance['completed_year'] }})@if ($pldpCompliance['is_askep']) serta Sertifikasi Askep ({{ $pldpCompliance['askep_completed_year'] }})@endif untuk jenjang jabatan {{ $rmLevel }}.
+                    @elseif ($pldpCompliance['completed_year'] === null && $pldpCompliance['is_askep'] && $pldpCompliance['askep_completed_year'] === null)
+                        Belum tercatat {{ $pldpCompliance['label'] }} dan Sertifikasi Askep pada riwayat pelatihan untuk jenjang jabatan {{ $rmLevel }}.
+                    @elseif ($pldpCompliance['completed_year'] === null)
+                        Belum tercatat {{ $pldpCompliance['label'] }} pada riwayat pelatihan untuk jenjang jabatan {{ $rmLevel }}.
+                    @else
+                        {{ $pldpCompliance['label'] }} telah terpenuhi ({{ $pldpCompliance['completed_year'] }}), namun Sertifikasi Askep belum tercatat pada riwayat pelatihan.
+                    @endif
+                </x-admin.callout>
+            @endif
+
+            @livewire('tables.training-table', ['employeeId' => $employee->nik], key('riwayat-pelatihan-' . $employee->nik))
+        </div>
     </div>
 
 </div>

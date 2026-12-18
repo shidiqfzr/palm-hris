@@ -141,36 +141,69 @@ class EvaluationController extends Controller
         }
 
         $validated = $request->validate([
+            'view' => ['nullable', 'string', 'in:all,matriks,bench,asesmen'],
             'bidang' => ['nullable', 'string', 'in:'.implode(',', array_keys(Position::BIDANG_LIST))],
             'rm' => ['nullable', 'string', 'in:'.implode(',', Position::KARPIM_RM_LEVELS)],
+            'kategori' => ['nullable', 'string', 'in:High Potential,Promotable'],
+            'status' => ['nullable', 'string', 'in:'.implode(',', [
+                EmployeeAssessment::STATUS_ACTIVE,
+                EmployeeAssessment::STATUS_EXPIRING_SOON,
+                EmployeeAssessment::STATUS_EXPIRED,
+                'never',
+            ])],
         ]);
 
+        $view = $validated['view'] ?? 'all';
         $bidang = $validated['bidang'] ?? null;
         $rm = $validated['rm'] ?? null;
+        $kategori = $validated['kategori'] ?? null;
+        $assessStatus = $validated['status'] ?? null;
+
+        $summaryTitle = match ($view) {
+            'matriks' => "Matriks Talenta 9-Box & Sebaran {$year}",
+            'bench' => "Talent Bench Strength RM-1 {$year}",
+            'asesmen' => "Kepatuhan Asesmen Kompetensi Karpim {$year}",
+            default => "Rekapitulasi Penilaian & Matriks 9-Box {$year}",
+        };
 
         MasterAuditLog::record(
             $request->user(),
             'evaluation_recap.export',
             'evaluation_recap',
             null,
-            "Rekapitulasi Penilaian & Matriks 9-Box {$year}",
+            $summaryTitle,
             null,
             array_filter([
                 'tahun' => $year,
+                'view' => $view !== 'all' ? $view : null,
                 'bidang' => $bidang,
                 'rm' => $rm,
+                'kategori' => $kategori,
+                'status' => $assessStatus,
             ], fn ($v): bool => $v !== null && $v !== ''),
         );
 
         Log::info('Evaluation recap exported', [
             'user_id' => $request->user()?->id,
             'tahun' => $year,
+            'view' => $view,
             'bidang' => $bidang,
             'rm' => $rm,
+            'kategori' => $kategori,
+            'status' => $assessStatus,
             'ip_address' => $request->ip(),
         ]);
 
-        return (new EvaluationRecapExport($this->recapService, $year, $request->user(), $bidang, $rm))->download();
+        return (new EvaluationRecapExport(
+            $this->recapService,
+            $year,
+            $request->user(),
+            $bidang,
+            $rm,
+            $view,
+            $kategori,
+            $assessStatus,
+        ))->download();
     }
 
     /**

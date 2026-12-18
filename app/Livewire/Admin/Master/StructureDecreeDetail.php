@@ -139,7 +139,7 @@ class StructureDecreeDetail extends Component
         }
 
         if ($decree->status === StructureDecree::STATUS_SUBMITTED) {
-            $steps[] = ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Pejabat Penyetuju SDM', 'who' => null, 'at' => null, 'note' => null];
+            $steps[] = ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Kepala Bagian SDM', 'who' => null, 'at' => null, 'note' => null];
         }
 
         if ($decree->status === StructureDecree::STATUS_STALE) {

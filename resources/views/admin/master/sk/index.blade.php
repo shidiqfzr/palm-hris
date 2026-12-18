@@ -14,7 +14,7 @@
     <x-admin.flash />
 
     <x-admin.approval-policy-notice :active="$requiresApproval">
-        <x-slot:enabled>SK harus diajukan lalu disetujui Pejabat Penyetuju SDM sebelum struktur organisasi berubah.</x-slot:enabled>
+        <x-slot:enabled>SK harus diajukan lalu disetujui Kepala Bagian SDM sebelum struktur organisasi berubah.</x-slot:enabled>
         <x-slot:disabled>SK yang diajukan dapat langsung disetujui oleh pengajunya.</x-slot:disabled>
         SK yang sudah disetujui diterapkan pada tanggal berlakunya, dan SK yang sudah diterapkan tidak dapat dibatalkan; koreksi dilakukan dengan SK baru.
     </x-admin.approval-policy-notice>

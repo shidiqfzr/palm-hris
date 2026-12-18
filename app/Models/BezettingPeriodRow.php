@@ -35,6 +35,7 @@ class BezettingPeriodRow extends Model
         'status_kepegawaian',
         'is_overflow',
         'is_sanction',
+        'is_ckp',
     ];
 
     protected $casts = [
@@ -45,6 +46,7 @@ class BezettingPeriodRow extends Model
         'tanggal_pensiun' => 'date',
         'is_overflow' => 'boolean',
         'is_sanction' => 'boolean',
+        'is_ckp' => 'boolean',
     ];
 
     public function period(): BelongsTo

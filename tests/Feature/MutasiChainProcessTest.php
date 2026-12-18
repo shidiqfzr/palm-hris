@@ -1109,7 +1109,7 @@ class MutasiChainProcessTest extends TestCase
         $makerView()
             ->assertSet('isLocked', true)
             ->assertSet('reviewMode', 'none')
-            ->assertSee('Menunggu persetujuan Pejabat Penyetuju SDM')
+            ->assertSee('Menunggu persetujuan Kepala Bagian SDM')
             ->assertSee('Tarik Usulan')
             ->assertDontSee('Simpan Draf')
             ->assertSeeHtml('<fieldset disabled');
@@ -1307,7 +1307,9 @@ class MutasiChainProcessTest extends TestCase
             ->get(route('admin.mutasi.index', ['tab' => 'usulan']))
             ->assertOk()
             ->assertSee('Usulan Mutasi')
-            ->assertSee('Susun Usulan Baru')
+            ->assertSee('Buat Mutasi Baru')
+            ->assertDontSee('Susun Usulan Baru')
+            ->assertDontSee('Usulan Tunggal')
             ->assertSeeLivewire('admin.mutasi-chain-proposal-table');
 
         Livewire::actingAs($this->adminUser)
@@ -1316,6 +1318,10 @@ class MutasiChainProcessTest extends TestCase
             ->assertSee('Berantai')
             ->assertSee('Draf')
             ->assertSee('Lanjutkan Penyusunan')
+            ->set('type', MutasiChainProposal::TYPE_SINGLE)
+            ->assertDontSee('SK/KOLEKTIF/2026/090')
+            ->set('type', MutasiChainProposal::TYPE_CHAIN)
+            ->assertSee('SK/KOLEKTIF/2026/090')
             ->set('status', 'pending')
             ->assertDontSee('SK/KOLEKTIF/2026/090');
 
@@ -1389,5 +1395,49 @@ class MutasiChainProcessTest extends TestCase
         ]);
 
         Livewire::actingAs($maker)->test(MutasiChainProcess::class, ['usulan' => $single->id])->assertNotFound();
+    }
+
+    public function test_chain_node_appointing_plt_holder_definitif_shows_acting_closure_notice_and_never_blank_occupant(): void
+    {
+        $originUnit = Unit::factory()->create(['nama' => 'Bagian Akuntansi & Keuangan']);
+        $targetUnit = Unit::factory()->create(['nama' => 'Bagian Sekretariat & Hukum']);
+        $posOrigin = Position::factory()->create(['nama' => 'Kepala Bagian Akuntansi & Keuangan', 'rm_level' => 'RM-1']);
+        $posTarget = Position::factory()->create(['nama' => 'Kepala Bagian Sekretariat & Hukum', 'rm_level' => 'RM-1']);
+        $originUnit->positions()->attach($posOrigin->id, ['kuota' => 1]);
+        $targetUnit->positions()->attach($posTarget->id, ['kuota' => 1]);
+
+        $emp = Employee::factory()->create([
+            'nik' => '13004837',
+            'nama' => 'HERRY WAHYUDI',
+            'jabatan' => 'Kepala Bagian Akuntansi & Keuangan',
+            'unit_kerja' => 'Bagian Akuntansi & Keuangan',
+            'rm_level' => 'RM-1',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        JobHistory::create([
+            'employee_nik' => $emp->nik,
+            'jabatan' => 'Kepala Bagian Sekretariat & Hukum',
+            'unit_kerja' => 'Bagian Sekretariat & Hukum',
+            'tmt_awal' => now()->subMonths(2)->toDateString(),
+            'tmt_akhir' => null,
+            'jenis_mutasi' => 'PENUGASAN',
+            'status_penugasan' => 'Plt',
+            'is_applied' => true,
+        ]);
+
+        Livewire::actingAs($this->adminUser)
+            ->test(MutasiChainProcess::class)
+            ->set('nodes.0.employee_nik', $emp->nik)
+            ->set('nodes.0.jenis_mutasi', 'MUTASI_UNIT')
+            ->set('nodes.0.target_unit_kerja', 'Bagian Sekretariat & Hukum')
+            ->set('nodes.0.target_jabatan', 'Kepala Bagian Sekretariat & Hukum')
+            ->assertSet('nodes.0.link_type', 'vacant')
+            ->assertSee('Pengisian Formasi Definitif (Menutup Penugasan Sementara)')
+            ->assertSee('Plt HERRY WAHYUDI (NIK: 13004837)')
+            ->assertDontSee('Saat ini diduduki oleh  (NIK: )')
+            ->set('nodes.0.status_jabatan', 'Plt')
+            ->assertSet('nodes.0.link_type', 'conflict')
+            ->assertSee('Formasi Belum Tersedia')
+            ->assertDontSee('Saat ini diduduki oleh  (NIK: )');
     }
 }

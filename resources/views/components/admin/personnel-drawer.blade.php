@@ -118,15 +118,20 @@
                                             {{ strtoupper(substr($emp['nama'], 0, 2)) }}
                                         </div>
                                         <div class="min-w-0 space-y-0.5">
-                                            <h4 class="text-xs font-bold text-surface-900 truncate">
-                                                @if (! empty($emp['nik']) && ($emp['terdaftar'] ?? true))
-                                                    <a href="{{ route('admin.employees.show', $emp['nik']) }}" target="_blank" rel="noopener noreferrer"
-                                                        class="rounded text-primary-800 hover:text-primary-700 hover:underline underline-offset-2 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500/40"
-                                                        title="Buka profil lengkap (tab baru)" aria-label="Buka profil {{ $emp['nama'] }} (tab baru)">{{ $emp['nama'] }}</a>
-                                                @else
-                                                    {{ $emp['nama'] }}
+                                            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                <h4 class="text-xs font-bold text-surface-900 truncate">
+                                                    @if (! empty($emp['nik']) && ($emp['terdaftar'] ?? true))
+                                                        <a href="{{ route('admin.employees.show', $emp['nik']) }}" target="_blank" rel="noopener noreferrer"
+                                                            class="rounded text-primary-800 hover:text-primary-700 hover:underline underline-offset-2 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                                                            title="Buka profil lengkap (tab baru)" aria-label="Buka profil {{ $emp['nama'] }} (tab baru)">{{ $emp['nama'] }}</a>
+                                                    @else
+                                                        {{ $emp['nama'] }}
+                                                    @endif
+                                                </h4>
+                                                @if (! empty($emp['status_penugasan']))
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-warning-50 text-warning-800 border border-warning-200">{{ $emp['status_penugasan'] }}</span>
                                                 @endif
-                                            </h4>
+                                            </div>
                                             <p class="text-[11px] font-mono text-surface-500 truncate">
                                                 @if ($showNik)
                                                     NIK: {{ $maskNik ? \App\Support\NikMasker::mask((string) $emp['nik']) : $emp['nik'] }}<span class="text-surface-300" aria-hidden="true"> • </span>

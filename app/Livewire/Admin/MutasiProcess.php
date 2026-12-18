@@ -5,6 +5,7 @@ namespace App\Livewire\Admin;
 use App\Exceptions\MutasiIntegrityException;
 use App\Exceptions\MutasiRuleViolationException;
 use App\Livewire\Forms\MutasiForm;
+use App\Models\Employee;
 use App\Models\JobHistory;
 use App\Models\MutasiChainProposal;
 use App\Services\Data\MutasiRequest;
@@ -32,6 +33,14 @@ class MutasiProcess extends Component
     // ── Usulan (saved draft / four-eyes approval) ──────────────────────────
     #[Locked]
     public ?int $proposalId = null;
+
+    #[Locked]
+    public string $prefillUnit = '';
+
+    #[Locked]
+    public string $prefillJabatan = '';
+
+    public bool $targetManuallyChanged = false;
 
     public bool $showRejectModal = false;
 
@@ -170,10 +179,8 @@ class MutasiProcess extends Component
 
         $this->form->initDefaults();
 
-        if ($nik) {
-            $this->form->employeeNik = $nik;
-            $this->updatedEmployeeNik($nik); // Trigger the employee info load
-        }
+        $this->prefillUnit = (string) ($unit ?? '');
+        $this->prefillJabatan = (string) ($jabatan ?? '');
 
         // Deep-link pre-fill from vacancy monitoring page
         if ($jabatan) {
@@ -181,6 +188,11 @@ class MutasiProcess extends Component
         }
         if ($unit) {
             $this->form->targetUnitKerja = $unit;
+        }
+
+        if ($nik) {
+            $this->form->employeeNik = $nik;
+            $this->updatedEmployeeNik($nik); // Trigger the employee info load
         }
 
         if ($jabatan && $unit) {
@@ -205,6 +217,8 @@ class MutasiProcess extends Component
 
     public function updatedJenisMutasi(): void
     {
+        $this->targetManuallyChanged = true;
+
         if (in_array($this->form->jenisMutasi, ['SANKSI_INDISIPLINER', 'PENUGASAN_KHUSUS'])) {
             $this->form->statusJabatan = 'Definitif';
             $this->form->tmtAkhirEstimasi = '';
@@ -227,6 +241,32 @@ class MutasiProcess extends Component
     {
         $nik = $value ?? $this->form->employeeNik;
         $this->employeeDetails = $this->resolveEmployee($nik);
+        $hasActivePrefill = $this->hasActivePrefill();
+
+        if ($hasActivePrefill) {
+            $this->form->targetUnitKerja = $this->prefillUnit;
+            $this->form->targetJabatan = $this->prefillJabatan;
+            $this->resetErrorBag();
+            $this->form->swapConfirmed = false;
+            $this->showSummaryModal = false;
+
+            if ($this->employeeDetails) {
+                $this->form->newGolongan = $this->employeeDetails['golongan'] ?? '';
+                $this->form->newJobGrade = (string) ($this->employeeDetails['job_grade'] ?? '');
+                $this->form->jenisMutasi = $this->service()->inferMutasiType(
+                    (string) ($this->employeeDetails['rm_level'] ?? ''),
+                    (string) ($this->employeeDetails['unit_kerja'] ?? ''),
+                    $this->prefillJabatan,
+                    $this->prefillUnit
+                );
+                $this->runAnalysis();
+            } else {
+                $this->clearAnalysisState();
+            }
+
+            return;
+        }
+
         if ($this->employeeDetails) {
             $this->form->newGolongan = $this->employeeDetails['golongan'] ?? '';
             $this->form->newJobGrade = (string) ($this->employeeDetails['job_grade'] ?? '');
@@ -248,20 +288,50 @@ class MutasiProcess extends Component
     {
         $this->form->resetEmployee();
         $this->employeeDetails = null;
+        if ($this->hasActivePrefill()) {
+            $this->clearAnalysisState();
+
+            return;
+        }
         $this->resetTarget();
     }
 
     public function updatedTargetJabatan(): void
     {
+        $this->targetManuallyChanged = true;
         $this->resetErrorBag(); // a new formasi invalidates errors raised for the previous one
+        $this->form->swapConfirmed = false;
+        $this->runAnalysis();
+    }
+
+    public function updatedStatusJabatan(): void
+    {
+        $this->resetErrorBag();
         $this->form->swapConfirmed = false;
         $this->runAnalysis();
     }
 
     public function updatedTargetUnitKerja(): void
     {
+        $this->targetManuallyChanged = true;
         $this->resetTarget(resetUnit: false);
         $this->runTenureAnalysis();
+    }
+
+    private function hasActivePrefill(): bool
+    {
+        return $this->prefillUnit !== '' && $this->prefillJabatan !== '' && ! $this->targetManuallyChanged;
+    }
+
+    private function clearAnalysisState(): void
+    {
+        $this->tenureAnalysis = null;
+        $this->targetAnalysis = null;
+        $this->promotionAnalysis = null;
+        $this->occupantTenureAnalysis = null;
+        $this->isSwapAllowed = true;
+        $this->swapIncompatibilityMessage = null;
+        $this->showSummaryModal = false;
     }
 
     private function resetTarget(bool $resetUnit = true): void
@@ -543,7 +613,7 @@ class MutasiProcess extends Component
             return;
         }
 
-        session()->flash('mutasi_success', 'Usulan mutasi tunggal telah diajukan dan menunggu persetujuan Pejabat Penyetuju SDM.');
+        session()->flash('mutasi_success', 'Usulan mutasi tunggal telah diajukan dan menunggu persetujuan Kepala Bagian SDM.');
         $this->redirect(route('admin.mutasi.create', ['usulan' => $proposal->id]), navigate: false);
     }
 
@@ -578,8 +648,8 @@ class MutasiProcess extends Component
 
         if ($this->reviewMode !== 'approve') {
             $this->showSummaryModal = false;
-            $this->addError('form.employeeNik', 'Usulan ini tidak dapat Anda setujui. Usulan harus diputuskan oleh Pejabat Penyetuju SDM lain yang berwenang.');
-            $this->addError('employeeNik', 'Usulan ini tidak dapat Anda setujui. Usulan harus diputuskan oleh Pejabat Penyetuju SDM lain yang berwenang.');
+            $this->addError('form.employeeNik', 'Usulan ini tidak dapat Anda setujui. Usulan harus diputuskan oleh Kepala Bagian SDM lain yang berwenang.');
+            $this->addError('employeeNik', 'Usulan ini tidak dapat Anda setujui. Usulan harus diputuskan oleh Kepala Bagian SDM lain yang berwenang.');
 
             return;
         }
@@ -890,7 +960,8 @@ class MutasiProcess extends Component
 
         $service = $this->service();
         // The employee's own scheduled booking of this formasi must not block them.
-        $analysis = $service->analyzeTarget($this->form->targetJabatan, $this->form->targetUnitKerja, array_filter([$this->form->employeeNik]));
+        $isDefinitif = $this->form->statusJabatan === Employee::STATUS_DEFINITIF;
+        $analysis = $service->analyzeTarget($this->form->targetJabatan, $this->form->targetUnitKerja, array_filter([$this->form->employeeNik]), $isDefinitif);
 
         $occupant = $analysis['occupant'];
         $occupantRm = $occupant ? $service->resolveEmployeeRm($occupant) : null;
@@ -926,6 +997,11 @@ class MutasiProcess extends Component
                     $this->employeeDetails['unit_kerja']
                 );
             }
+        } elseif (($analysis['type'] ?? null) === 'occupied') {
+            $this->isSwapAllowed = false;
+            $this->swapIncompatibilityMessage = ($analysis['kuota'] ?? 1) === 0
+                ? 'Formasi target memiliki kuota 0 pada Master Formasi dan tidak memiliki kursi kosong untuk penempatan baru.'
+                : 'Formasi target saat ini sedang dijabat oleh pemegang sementara (Pj/Plt) sehingga belum memiliki kursi kosong. Selesaikan penugasan sementara lebih dulu sebelum menempatkan pejabat baru.';
         }
 
         $occupantTenureText = null;
@@ -937,6 +1013,7 @@ class MutasiProcess extends Component
             // a formasi promised by a scheduled mutation is reserved even while its incumbent still sits in it
             'type' => ($analysis['is_reserved'] ?? false) ? 'reserved' : $analysis['type'],
             'is_reserved' => $analysis['is_reserved'] ?? false,
+            'acting_holders' => $analysis['acting_holders'] ?? [],
             'reserved_occupant' => ! empty($analysis['reserved_occupant']) ? [
                 'nik' => $analysis['reserved_occupant']->nik,
                 'nama' => $analysis['reserved_occupant']->nama,

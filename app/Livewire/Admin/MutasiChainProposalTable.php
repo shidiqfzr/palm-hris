@@ -40,6 +40,9 @@ class MutasiChainProposalTable extends Component
     /** '' = all; otherwise a key of TAB_STATUSES. */
     public string $status = '';
 
+    /** '' = all; 'single' | 'chain'. */
+    public string $type = '';
+
     /** Route middleware is not re-applied to Livewire update requests: check the permission every request. */
     public function boot(): void
     {
@@ -93,6 +96,9 @@ class MutasiChainProposalTable extends Component
 
         // The status tabs are the control for this filter; the toolbar only shows it as a removable chip.
         return [
+            Filter::select('type', 'Jenis Usulan', MutasiChainProposal::TYPE_LABELS)
+                ->icon('fas fa-code-branch')
+                ->apply(fn (Builder $query, string $value) => $query->where('type', $value)),
             Filter::select('status', 'Status', $options)
                 ->icon('fas fa-flag')
                 ->withoutControl()

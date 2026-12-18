@@ -3441,7 +3441,7 @@ class EmployeeImportTest extends TestCase
             app(EmployeeImportService::class)->executeCommit(app(ImportSessionStore::class)->preview($token), $token, $this->admin);
             $this->fail('Penyimpanan tanpa persetujuan seharusnya ditolak.');
         } catch (ImportAbortedException $e) {
-            $this->assertStringContainsString('persetujuan Pejabat Penyetuju SDM', $e->getMessage());
+            $this->assertStringContainsString('persetujuan Kepala Bagian SDM', $e->getMessage());
         }
 
         $this->assertDatabaseMissing('employees', ['nik' => '88020001']);
@@ -3762,7 +3762,7 @@ class EmployeeImportTest extends TestCase
         $checker = $this->otherAdmin();
 
         $this->actingAs($checker)->get(route('admin.employees.import.batches.show', $log))
-            ->assertOk()->assertSee('Diajukan')->assertSee('Menunggu persetujuan Pejabat Penyetuju SDM')->assertDontSee('Disetujui');
+            ->assertOk()->assertSee('Diajukan')->assertSee('Menunggu persetujuan Kepala Bagian SDM')->assertDontSee('Disetujui');
 
         $digest = $this->reviewDigest($log, $checker);
         $this->actingAs($checker)->post(route('admin.employees.import.batches.approve', $log), ['reviewed_digest' => $digest])->assertRedirect();
@@ -3772,7 +3772,7 @@ class EmployeeImportTest extends TestCase
         foreach (['Diajukan', 'Disetujui', 'Disimpan', 'Dibatalkan', $this->admin->name, $checker->name, 'Dibatalkan karena SK belum terbit'] as $text) {
             $page->assertSee($text);
         }
-        $page->assertDontSee('Menunggu persetujuan Pejabat Penyetuju SDM')->assertDontSee('Tindakan Berisiko');
+        $page->assertDontSee('Menunggu persetujuan Kepala Bagian SDM')->assertDontSee('Tindakan Berisiko');
     }
 
     /** Baris impor karyawan yang tanggal lahirnya membuat Batas Usia Pensiun sudah lewat (lahir 1960 => pensiun 2016). */

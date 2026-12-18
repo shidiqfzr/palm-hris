@@ -554,4 +554,42 @@ class BezettingRecapServiceTest extends TestCase
         $this->assertTrue($pltRow->isConcurrent());
         $this->assertFalse($definitifRow->isConcurrent());
     }
+
+    public function test_ckp_transitional_employees_appear_in_karpim_recap_filter_with_ckp_flag_and_snapshot(): void
+    {
+        $ckp = Employee::factory()->create([
+            'nik' => '10000099',
+            'nama' => 'CALON PIMPINAN CKP',
+            'jabatan' => 'Calon Karyawan Pimpinan (CKP)',
+            'unit_kerja' => 'Kebun Tajati',
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-3',
+            'jalur_masuk' => 'CKP',
+            'tmt_bekerja' => '2024-01-01',
+            'tanggal_dalam_jabatan' => '2026-06-01',
+            'tmt_unit_kerja' => '2026-06-01',
+        ]);
+
+        // Live month: CKP appears under Karpim filter, under status_khusus = ckp, and without overflow badge
+        $karpimRecap = $this->service->recap(2026, 12, ['level' => Employee::LEVEL_KARPIM]);
+        $this->assertCount(1, $karpimRecap['rows']);
+        $row = $karpimRecap['rows'][0];
+        $this->assertSame($ckp->nik, $row['nik']);
+        $this->assertTrue($row['is_ckp']);
+        $this->assertFalse($row['is_overflow']);
+
+        $ckpFiltered = $this->service->recap(2026, 12, ['status_khusus' => 'ckp']);
+        $this->assertCount(1, $ckpFiltered['rows']);
+
+        // Snapshot capture persists is_ckp flag and keeps it visible under Karpim filter
+        $period = $this->service->capture(2026, 11, $this->admin);
+        $storedRow = BezettingPeriodRow::where('bezetting_period_id', $period->id)
+            ->where('employee_nik', $ckp->nik)
+            ->firstOrFail();
+        $this->assertTrue($storedRow->is_ckp);
+
+        $snapshotRecap = $this->service->recap(2026, 11, ['level' => Employee::LEVEL_KARPIM]);
+        $this->assertCount(1, $snapshotRecap['rows']);
+        $this->assertTrue($snapshotRecap['rows'][0]['is_ckp']);
+    }
 }

@@ -232,7 +232,7 @@ class BezettingBackfillServiceTest extends TestCase
             $this->service()->approve($run, $this->maker);
             $this->fail('The maker approved their own run');
         } catch (ImportAbortedException $e) {
-            $this->assertStringContainsString('Pejabat Penyetuju SDM', $e->getMessage());
+            $this->assertStringContainsString('Kepala Bagian SDM', $e->getMessage());
         }
 
         $this->expectException(AuthorizationException::class);
@@ -654,5 +654,51 @@ class BezettingBackfillServiceTest extends TestCase
         $this->assertNull($eval2024->fresh()->bidang_tugas);
         $this->assertNull($assess2024->fresh()->jabatan);
         $this->assertSame('Manajer Kebun', $eval2025->fresh()->jabatan);
+    }
+
+    public function test_approving_older_run_reconciles_newer_runs_awal_data_bezetting_without_blocking_rollback(): void
+    {
+        $emp = Employee::factory()->create([
+            'tmt_bekerja' => '2000-01-01',
+            'nik' => '99000044',
+            'jabatan' => 'Manajer Kebun',
+            'unit_kerja' => 'Kebun Parindu',
+            'tanggal_dalam_jabatan' => '2026-07-01',
+            'tmt_unit_kerja' => '2026-07-01',
+        ]);
+
+        // 1. Newer run (2025) approved first -> its boundary row starts as PENEMPATAN_AWAL
+        $run2025 = BezettingBackfillRun::create([
+            'status' => BezettingBackfillRun::STATUS_STAGED, 'maker_id' => $this->maker->id, 'maker_name' => $this->maker->name,
+            'files' => [['name' => 'Bez Januari 2025.xls', 'period' => '2025-01', 'sha256' => str_repeat('d', 64), 'rows' => 1, 'issues' => 0, 'warnings' => []]],
+            'period_from' => '2025-01', 'period_to' => '2025-01',
+            'payload' => ['snapshots' => [['period' => '2025-01', 'rows' => [['row' => 1, 'nik' => $emp->nik, 'legacy_nik_hash' => null, 'is_legacy_nik' => false, 'nama' => $emp->nama, 'jabatan' => 'Asisten Kepala', 'unit' => 'Kebun Parindu', 'golongan' => 'IIIC/02', 'tanggal_dalam_jabatan' => '2025-01-01', 'tmt_unit_kerja' => '2025-01-01', 'tanggal_lahir' => null, 'tanggal_pensiun' => null]], 'issues' => []]]],
+        ]);
+        $this->service()->submit($run2025, $this->maker);
+        $run2025 = $this->service()->approve($run2025, $this->checker);
+
+        $row2025 = JobHistory::where('backfill_run_id', $run2025->id)->sole();
+        $this->assertSame('PENEMPATAN_AWAL', $row2025->jenis_perubahan_terdeteksi);
+
+        // 2. Older run (2024) approved later with different unit -> 2025 boundary row becomes PERUBAHAN_UNIT
+        $run2024 = BezettingBackfillRun::create([
+            'status' => BezettingBackfillRun::STATUS_STAGED, 'maker_id' => $this->maker->id, 'maker_name' => $this->maker->name,
+            'files' => [['name' => 'Bez Januari 2024.xls', 'period' => '2024-01', 'sha256' => str_repeat('e', 64), 'rows' => 1, 'issues' => 0, 'warnings' => []]],
+            'period_from' => '2024-01', 'period_to' => '2024-01',
+            'payload' => ['snapshots' => [['period' => '2024-01', 'rows' => [['row' => 1, 'nik' => $emp->nik, 'legacy_nik_hash' => null, 'is_legacy_nik' => false, 'nama' => $emp->nama, 'jabatan' => 'Asisten Kepala', 'unit' => 'Kebun Gunung Meliau', 'golongan' => 'IIIC/01', 'tanggal_dalam_jabatan' => '2024-01-01', 'tmt_unit_kerja' => '2024-01-01', 'tanggal_lahir' => null, 'tanggal_pensiun' => null]], 'issues' => []]]],
+        ]);
+        $this->service()->submit($run2024, $this->maker);
+        $run2024 = $this->service()->approve($run2024, $this->checker);
+
+        $row2024 = JobHistory::where('backfill_run_id', $run2024->id)->sole();
+        $this->assertSame('PENEMPATAN_AWAL', $row2024->jenis_perubahan_terdeteksi);
+        $this->assertSame('PERUBAHAN_UNIT', $row2025->fresh()->jenis_perubahan_terdeteksi);
+
+        // 3. Rolling back 2024 restores 2025 as earliest PENEMPATAN_AWAL and still allows rolling back 2025 cleanly
+        $this->service()->rollback($run2024, $this->checker, 'Membatalkan proses 2024');
+        $this->assertSame('PENEMPATAN_AWAL', $row2025->fresh()->jenis_perubahan_terdeteksi);
+
+        $this->service()->rollback($run2025, $this->checker, 'Membatalkan proses 2025');
+        $this->assertSame(0, JobHistory::where('employee_nik', $emp->nik)->where('sumber', JobHistory::SUMBER_BEZETTING)->count());
     }
 }

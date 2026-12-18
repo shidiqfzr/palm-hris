@@ -6,6 +6,7 @@ use App\Exceptions\FormasiRuleViolationException;
 use App\Exports\FormasiExport;
 use App\Livewire\Concerns\WithCollectionTable;
 use App\Models\Employee;
+use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
 use App\Models\Position;
 use App\Models\Unit;
@@ -22,6 +23,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -325,6 +327,7 @@ class FormasiEditor extends Component
         $this->editSeatId = null;
     }
 
+    #[On('open-formasi-add-seat')]
     public function openAddSeat(): void
     {
         $this->authorizeAdmin();
@@ -527,12 +530,13 @@ class FormasiEditor extends Component
             return collect();
         }
 
-        // Pemegang per jabatan, dipisah pejabat definitif dan Pj/Plt (hanya definitif yang mengisi kuota).
+        // Pemegang per jabatan: pejabat definitif, Pj/Plt langsung di tabel employees, dan Pj/Plt penugasan sementara (job_histories).
         $holders = Employee::aktif()->where('unit_kerja', $unit->nama)
             ->selectRaw('jabatan, status_penugasan, count(*) as total')
             ->groupBy('jabatan', 'status_penugasan')
             ->get()
             ->groupBy('jabatan');
+        $temporary = app(JobVacancyService::class)->temporaryHolderCounts(unitKerja: $unit->nama);
 
         return DB::table('position_unit')
             ->join('positions', 'positions.id', '=', 'position_unit.position_id')
@@ -545,15 +549,18 @@ class FormasiEditor extends Component
                 'positions.id as position_id', 'positions.is_active as position_active',
                 'positions.nama as jabatan', 'positions.level', 'positions.rm_level',
             ])
-            ->map(function (object $seat) use ($holders): object {
+            ->map(function (object $seat) use ($holders, $temporary, $unit): object {
                 $group = $holders->get($seat->jabatan, collect());
-                $acting = (int) $group->filter(fn ($row) => JobVacancyService::isActing($row->status_penugasan))->sum('total');
+                $definitive = (int) $group->filter(fn ($row) => ! JobVacancyService::isActing($row->status_penugasan))->sum('total');
+                $acting = (int) $group->filter(fn ($row) => JobVacancyService::isActing($row->status_penugasan))->sum('total')
+                    + $temporary->get("{$unit->nama}|{$seat->jabatan}", 0);
 
                 $seat->kuota = (int) $seat->kuota;
-                $seat->filled = (int) $group->sum('total');
+                $seat->filled = $definitive;
                 $seat->acting = $acting;
-                $seat->vacant_slots = max($seat->kuota - ($seat->filled - $acting), 0);
-                $seat->state = JobVacancyService::classifySeat($seat->kuota, $seat->filled - $acting, $acting);
+                $seat->total_holders = $definitive + $acting;
+                $seat->vacant_slots = max($seat->kuota - $definitive, 0);
+                $seat->state = JobVacancyService::classifySeat($seat->kuota, $definitive, $acting);
                 $seat->over_quota = $seat->state === 'over';
 
                 return $seat;
@@ -690,27 +697,47 @@ class FormasiEditor extends Component
     #[Computed]
     public function unitOverview(): Collection
     {
-        // Pemegang per formasi jabatan: karyawan dicocokkan dengan (nama unit, nama jabatan), sama seperti layar unit.
-        $occupied = DB::table('position_unit')
+        $vacancyService = app(JobVacancyService::class);
+        // Pemegang per formasi jabatan: split kueri agar tidak melakukan join string (unit_kerja, jabatan) ke tabel employees.
+        $seatsByUnit = DB::table('position_unit')
             ->join('units', 'units.id', '=', 'position_unit.unit_id')
             ->join('positions', 'positions.id', '=', 'position_unit.position_id')
             ->where('positions.is_overflow', false)
             ->where('positions.is_diperban', false)
-            ->leftJoin('employees', fn ($join) => $join
-                ->on('employees.unit_kerja', '=', 'units.nama')
-                ->on('employees.jabatan', '=', 'positions.nama'))
-            ->groupBy('position_unit.id', 'position_unit.unit_id', 'position_unit.kuota')
             ->get([
                 'position_unit.unit_id', 'position_unit.kuota',
-                DB::raw('count(employees.nik) as filled'),
-                DB::raw("coalesce(sum(case when lower(trim(coalesce(employees.status_penugasan, ''))) in ('".implode("', '", JobVacancyService::ACTING_STATUSES)."') then 1 else 0 end), 0) as acting"),
+                'units.nama as unit_nama', 'positions.nama as jabatan',
             ])
             ->groupBy('unit_id');
-        // Kekosongan dihitung JobVacancyService (sumber tunggal); unit nonaktif tidak termasuk.
-        $vacancies = app(JobVacancyService::class)->getFormasiUnitSummary();
 
-        return $this->units->map(function (Unit $unit) use ($occupied, $vacancies): object {
-            $rows = $occupied->get($unit->id, collect());
+        $holders = Employee::aktif()
+            ->selectRaw('unit_kerja, jabatan, status_penugasan, count(*) as total')
+            ->groupBy('unit_kerja', 'jabatan', 'status_penugasan')
+            ->get()
+            ->groupBy(fn (object $row): string => "{$row->unit_kerja}|{$row->jabatan}");
+
+        // Kekosongan dan Pj/Plt sementara dihitung JobVacancyService (sumber tunggal); unit nonaktif tidak termasuk kekosongan.
+        $vacancies = $vacancyService->getFormasiUnitSummary();
+        $temporary = $vacancyService->temporaryHolderCounts();
+
+        return $this->units->map(function (Unit $unit) use ($seatsByUnit, $holders, $vacancies, $temporary): object {
+            $rows = $seatsByUnit->get($unit->id, collect());
+            $filled = 0;
+            $acting = 0;
+            $over = 0;
+
+            foreach ($rows as $row) {
+                $group = $holders->get("{$row->unit_nama}|{$row->jabatan}", collect());
+                $definitive = (int) $group->filter(fn (object $h): bool => ! JobVacancyService::isActing($h->status_penugasan))->sum('total');
+                $rowActing = (int) $group->filter(fn (object $h): bool => JobVacancyService::isActing($h->status_penugasan))->sum('total')
+                    + $temporary->get("{$row->unit_nama}|{$row->jabatan}", 0);
+
+                $filled += $definitive;
+                $acting += $rowActing;
+                if ($definitive > (int) $row->kuota) {
+                    $over++;
+                }
+            }
 
             return (object) [
                 'id' => $unit->id,
@@ -721,8 +748,9 @@ class FormasiEditor extends Component
                 'status_label' => $unit->statusLabel(),
                 'seats' => $rows->count(),
                 'kuota' => (int) $rows->sum('kuota'),
-                'filled' => (int) $rows->sum('filled'),
-                'over' => $rows->filter(fn ($row) => (int) $row->filled - (int) $row->acting > (int) $row->kuota)->count(),
+                'filled' => $filled,
+                'acting' => $acting,
+                'over' => $over,
                 'vacant' => $vacancies[$unit->id]['vacant_slots'] ?? 0,
                 'vacant_formasi' => $vacancies[$unit->id]['vacant_formasi'] ?? 0,
             ];
@@ -784,11 +812,11 @@ class FormasiEditor extends Component
     }
 
     /**
-     * Karyawan yang menempati formasi jabatan terbuka, dalam bentuk baris untuk `x-admin.personnel-drawer`.
-     * Hanya nama, status, golongan, tanggal pensiun, dan NIK (khusus untuk tautan profil) yang dimuat; NIK tidak
-     * tampil sebagai teks. Tanggal dihitung model Employee (efektif) dan diformat oleh ManPowerPlanningService.
+     * Karyawan yang menempati formasi jabatan terbuka (pejabat definitif maupun Pj/Plt/Pjs), dalam bentuk baris
+     * untuk `x-admin.personnel-drawer`. Hanya nama, status, golongan, tanggal pensiun, dan NIK (khusus tautan profil)
+     * yang dimuat; NIK tidak tampil sebagai teks. Tanggal dihitung Employee (efektif) dan diformat ManPowerPlanningService.
      *
-     * @return list<array{nik: string, nama: string, golongan: ?string, status_karyawan: ?string, tanggal_pensiun: string}>
+     * @return list<array{nik: string, nama: string, golongan: ?string, status_karyawan: ?string, tanggal_pensiun: string, status_penugasan?: string, jabatan?: ?string, unit_kerja?: ?string}>
      */
     #[Computed]
     public function occupants(): array
@@ -800,18 +828,66 @@ class FormasiEditor extends Component
 
         $mpp = app(ManPowerPlanningService::class);
 
-        return Employee::aktif()->where('unit_kerja', $this->unit->nama)
+        $directEmployees = Employee::aktif()->where('unit_kerja', $this->unit->nama)
             ->where('jabatan', $seat->jabatan)
             ->orderBy('nama')
             ->limit(self::OCCUPANT_LIMIT)
-            ->get(['nik', 'nama', 'golongan', 'status_karyawan', 'tanggal_lahir', 'tanggal_pensiun'])
-            ->map(fn (Employee $employee) => [
+            ->get(['nik', 'nama', 'golongan', 'status_karyawan', 'status_penugasan', 'tanggal_lahir', 'tanggal_pensiun']);
+
+        $directNiks = $directEmployees->pluck('nik')->all();
+
+        $definitiveRows = collect();
+        $directActingRows = collect();
+
+        foreach ($directEmployees as $employee) {
+            $row = [
                 'nik' => $employee->nik,
                 'nama' => $employee->nama,
                 'golongan' => $employee->golongan ?: null,
                 'status_karyawan' => $employee->status_karyawan,
                 'tanggal_pensiun' => $mpp->dateLabel($employee->effective_tanggal_pensiun),
-            ])
+            ];
+
+            if (JobVacancyService::isActing($employee->status_penugasan)) {
+                $row['status_penugasan'] = trim((string) $employee->status_penugasan);
+                $directActingRows->push($row);
+            } else {
+                $definitiveRows->push($row);
+            }
+        }
+
+        $actingHistoryRows = JobHistory::query()
+            ->with('employee:nik,nama,golongan,status_karyawan,jabatan,unit_kerja,tanggal_lahir,tanggal_pensiun')
+            ->whereNull('tmt_akhir')
+            ->where('is_applied', true)
+            ->where('unit_kerja', $this->unit->nama)
+            ->where('jabatan', $seat->jabatan)
+            ->whereRaw("lower(trim(status_penugasan)) in ('".implode("', '", JobVacancyService::ACTING_STATUSES)."')")
+            ->when($directNiks !== [], fn ($q) => $q->whereNotIn('employee_nik', $directNiks))
+            ->whereHas('employee', fn ($q) => $q->aktif())
+            ->get()
+            ->unique('employee_nik')
+            ->sortBy(fn (JobHistory $history): string => mb_strtolower((string) ($history->employee?->nama ?? '')))
+            ->map(function (JobHistory $history) use ($mpp): array {
+                $employee = $history->employee;
+
+                return [
+                    'nik' => $employee->nik,
+                    'nama' => $employee->nama,
+                    'golongan' => $employee->golongan ?: null,
+                    'status_karyawan' => $employee->status_karyawan,
+                    'tanggal_pensiun' => $mpp->dateLabel($employee->effective_tanggal_pensiun),
+                    'status_penugasan' => trim((string) $history->status_penugasan),
+                    'jabatan' => $employee->jabatan,
+                    'unit_kerja' => $employee->unit_kerja,
+                ];
+            });
+
+        return $definitiveRows
+            ->concat($directActingRows)
+            ->concat($actingHistoryRows)
+            ->take(self::OCCUPANT_LIMIT)
+            ->values()
             ->all();
     }
 

@@ -633,4 +633,44 @@ class StructureDecreeServiceTest extends TestCase
         $this->assertSame(['operational_status' => Unit::OPERATIONAL_NON_OPERATIONAL], $log->new_values);
         $this->assertSame(1, (int) DB::table('position_unit')->where('unit_id', $unit->id)->sum('kuota'));
     }
+
+    public function test_seat_remove_and_unit_close_preserve_active_acting_holders_and_include_them_in_worklist(): void
+    {
+        $plt = Employee::factory()->create(['unit_kerja' => 'Bagian Tanaman', 'jabatan' => 'Kepala Bagian', 'status_penugasan' => 'Definitif']);
+        JobHistory::create([
+            'employee_nik' => $plt->nik,
+            'unit_kerja' => 'Kebun Tajati',
+            'jabatan' => 'Manajer',
+            'status_penugasan' => 'Plt',
+            'tmt_awal' => '2026-08-01',
+            'tmt_akhir' => null,
+            'is_applied' => true,
+        ]);
+
+        // Workbook removes 'Manajer' from Kebun Tajati (seat.remove) and keeps Kebun Tajati with Asisten Kebun.
+        $seatRemoveDecree = $this->approvedDecree([
+            ['Bagian Tanaman', 'Kepala Bagian', 'RM 1', 'TAN', 1],
+            ['Bagian Tanaman', 'Asisten Pemetaan', 'RM 3', 'TAN', 1],
+            ['Kebun Tajati', 'Asisten Kebun', 'RM 3', 'TAN', 2],
+        ]);
+
+        $manajerPos = Position::where('nama', 'Manajer')->firstOrFail();
+        $tajati = Unit::where('nama', 'Kebun Tajati')->firstOrFail();
+        $seat = DB::table('position_unit')->where('unit_id', $tajati->id)->where('position_id', $manajerPos->id)->first();
+        $this->assertNotNull($seat, 'Seat with active Plt holder should be kept at quota 0 instead of deleted.');
+        $this->assertSame(0, (int) $seat->kuota);
+        $this->assertContains($plt->nik, $this->service->worklist($seatRemoveDecree)->pluck('nik')->all());
+
+        // Next decree attempts to close Kebun Tajati altogether; unit must remain active because of the open Plt assignment.
+        $draft = $this->service->createDraft($this->data(['sk_number' => 'DPSB/SKPTS/353/X/2026', 'effective_date' => '2026-09-02']), $this->uploadWorkbook([
+            ['Bagian Tanaman', 'Kepala Bagian', 'RM 1', 'TAN', 1],
+            ['Bagian Tanaman', 'Asisten Pemetaan', 'RM 3', 'TAN', 1],
+        ]), null, $this->admin);
+        $reviewed = $this->service->updateReview($draft, [], ['Kebun Tajati'], [], [], $this->admin);
+        $unitCloseDecree = $this->service->approve($this->service->submit($reviewed, $this->admin), $this->checker);
+
+        $this->assertTrue($tajati->fresh()->is_active);
+        $this->assertStringContainsString('Kebun Tajati', implode(' ', $unitCloseDecree->unit_mapping['apply_warnings'] ?? []));
+        $this->assertContains($plt->nik, $this->service->worklist($unitCloseDecree)->pluck('nik')->all());
+    }
 }

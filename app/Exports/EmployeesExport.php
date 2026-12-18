@@ -6,9 +6,11 @@ use App\Exports\Concerns\BuildsConfidentialWorkbook;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\Import\EmployeeImportColumns;
+use App\Services\JobVacancyService;
 use App\Services\ManPowerPlanningService;
 use App\Support\SpreadsheetCell;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
@@ -123,22 +125,27 @@ class EmployeesExport extends DefaultValueBinder implements FromQuery, WithColum
         if (! empty($this->filters['status_penugasan'])) {
             $status = $this->filters['status_penugasan'];
             if ($status === 'sementara') {
-                $query->whereHas('concurrentJobs');
+                $query->where(fn (Builder $q) => $q->whereHas('concurrentJobs')
+                    ->orWhereIn(DB::raw("lower(trim(coalesce(status_penugasan, '')))"), JobVacancyService::ACTING_STATUSES));
             } elseif ($status === 'definitif') {
-                $query->whereDoesntHave('concurrentJobs');
+                $query->whereDoesntHave('concurrentJobs')
+                    ->where(fn (Builder $q) => $q->whereNull('status_penugasan')
+                        ->orWhereNotIn(DB::raw('lower(trim(status_penugasan))'), JobVacancyService::ACTING_STATUSES));
             } else {
-                $query->whereHas('concurrentJobs', function ($q) use ($status) {
-                    $q->where('status_penugasan', $status);
-                });
+                $query->where(fn (Builder $q) => $q->whereHas('concurrentJobs', function ($sub) use ($status) {
+                    $sub->where('status_penugasan', $status);
+                })->orWhere('status_penugasan', $status));
             }
         }
 
         if (! empty($this->filters['status_khusus'])) {
             $khusus = $this->filters['status_khusus'];
             if ($khusus === 'sanksi') {
-                $query->sanctionAll();
+                $query->diperbantukan();
             } elseif ($khusus === 'overflow') {
                 $query->overflow();
+            } elseif ($khusus === 'ckp') {
+                $query->ckp();
             } elseif ($khusus === 'rangkap') {
                 $query->whereHas('concurrentJobs');
             }

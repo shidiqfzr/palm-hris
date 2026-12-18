@@ -12,6 +12,7 @@ use App\Http\Requests\Admin\ImportEmployeeFileRequest;
 use App\Http\Requests\Admin\ImportTokenRequest;
 use App\Http\Requests\Admin\StoreEmployeeRequest;
 use App\Http\Requests\Admin\UpdateEmployeeRequest;
+use App\Livewire\Admin\Employees\EmployeeTable;
 use App\Models\Employee;
 use App\Models\EmployeeImportLog;
 use App\Models\Evaluation;
@@ -33,6 +34,7 @@ use App\Services\TrainingService;
 use App\Support\HrisPermission;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -57,46 +59,37 @@ class EmployeeController extends Controller
             ->orderBy('tanggal_berakhir_sanksi', 'asc')
             ->get();
 
-        // Fixed Global Headcount KPI Metrics (Executive Overview). The Karpim/Karpel counts use the same
-        // equality condition as the table's `level` filter, so a card's count matches the rows it shows.
-        $today = Carbon::today()->toDateString();
-        $overflowNames = Position::getOverflowPositionNames();
+        // Fixed Global Headcount KPI Metrics (Executive Overview). Each KPI & governance count uses the same
+        // scopes as EmployeeTable so every chip's count matches the rows it filters.
+        $computeKpi = static function (): array {
+            $kpiRow = Employee::aktif()->selectRaw(
+                "COUNT(*) AS total,
+                COUNT(DISTINCT CASE WHEN unit_kerja IS NOT NULL AND unit_kerja != '' THEN unit_kerja END) AS units,
+                SUM(CASE WHEN level = ? THEN 1 ELSE 0 END) AS karpim,
+                SUM(CASE WHEN level = ? THEN 1 ELSE 0 END) AS karpel",
+                [
+                    Employee::LEVEL_KARPIM,
+                    Employee::LEVEL_KARPEL,
+                ]
+            )->first();
 
-        if (! empty($overflowNames)) {
-            $placeholders = implode(', ', array_fill(0, count($overflowNames), '?'));
-            $overflowSql = "(jabatan IN ({$placeholders}) OR jabatan LIKE ?)";
-            $overflowBindings = [...$overflowNames, '%Advisor%'];
-        } else {
-            $overflowSql = 'jabatan LIKE ?';
-            $overflowBindings = ['%Advisor%'];
-        }
+            return [
+                'total' => (int) ($kpiRow->total ?? 0),
+                'units' => (int) ($kpiRow->units ?? 0),
+                'karpim' => (int) ($kpiRow->karpim ?? 0),
+                'karpel' => (int) ($kpiRow->karpel ?? 0),
+                // Special governance & Jabatan Penampungan metrics
+                'rangkap' => Employee::aktif()->whereHas('concurrentJobs')->count(),
+                'sanksi' => Employee::aktif()->diperbantukan()->count(),
+                'overflow' => Employee::aktif()->overflow()->count(),
+                'ckp' => Employee::aktif()->ckp()->count(),
+            ];
+        };
 
-        $kpiRow = Employee::aktif()->selectRaw(
-            "COUNT(*) AS total,
-            COUNT(DISTINCT CASE WHEN unit_kerja IS NOT NULL AND unit_kerja != '' THEN unit_kerja END) AS units,
-            SUM(CASE WHEN level = ? THEN 1 ELSE 0 END) AS karpim,
-            SUM(CASE WHEN level = ? THEN 1 ELSE 0 END) AS karpel,
-            SUM(CASE WHEN tanggal_berakhir_sanksi IS NOT NULL AND tanggal_berakhir_sanksi >= ? THEN 1 ELSE 0 END) AS sanksi,
-            SUM(CASE WHEN {$overflowSql} THEN 1 ELSE 0 END) AS overflow",
-            [
-                Employee::LEVEL_KARPIM,
-                Employee::LEVEL_KARPEL,
-                $today,
-                ...$overflowBindings,
-            ]
-        )->first();
-
-        $kpi = [
-            'total' => (int) ($kpiRow->total ?? 0),
-            'units' => (int) ($kpiRow->units ?? 0),
-            'karpim' => (int) ($kpiRow->karpim ?? 0),
-            'karpel' => (int) ($kpiRow->karpel ?? 0),
-            // Special governance metrics
-            'rangkap' => Employee::aktif()->whereHas('concurrentJobs')->count(),
-            'sanksi' => (int) ($kpiRow->sanksi ?? 0),
-            'overflow' => (int) ($kpiRow->overflow ?? 0),
-            'expired' => $expiredSanksiEmployees->count(),
-        ];
+        $kpi = (app()->runningUnitTests()
+            ? $computeKpi()
+            : Cache::remember(EmployeeTable::CACHE_KPI_KEY, 45, $computeKpi))
+            + ['expired' => $expiredSanksiEmployees->count()];
 
         return view('admin.employees.index', compact('kpi', 'expiredSanksiEmployees'));
     }
@@ -217,9 +210,9 @@ class EmployeeController extends Controller
         $educations = $educationService->listForEmployee($employee);
         $educationLevels = Employee::EDUCATION_LEVELS;
         $histories = $employee->jobHistories()->paginate((int) config('hris.pagination.default'));
-        $learningSummary = $trainingService->employeeLearningSummary($employee);
         $rmLevel = $planning->determineRmLevel($employee);
         $bidang = $planning->determineBidang($employee);
+        $learningSummary = $trainingService->employeeLearningSummary($employee, $rmLevel);
         $concurrentJobs = $employee->concurrentJobs()->get(['jabatan', 'unit_kerja', 'status_penugasan']);
 
         $canViewPenilaian = Gate::allows(HrisPermission::PENILAIAN_VIEW);

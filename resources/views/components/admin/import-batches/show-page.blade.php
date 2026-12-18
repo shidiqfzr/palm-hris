@@ -141,12 +141,12 @@
             <p class="text-sm text-surface-600 leading-relaxed">{{ $rollbackModal ?? '' }}</p>
             <div>
                 <label for="rollback-reason" class="block text-sm font-medium text-surface-700 mb-1.5">Alasan pembatalan <span class="text-danger" aria-hidden="true">*</span></label>
-                <textarea id="rollback-reason" name="reason" rows="3" minlength="10" required placeholder="Jelaskan alasan (minimal 10 karakter)" class="w-full rounded-xl border border-surface-200 px-3 py-2 text-sm focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500"></textarea>
+                <textarea id="rollback-reason" name="reason" rows="3" minlength="10" required placeholder="Jelaskan alasan (minimal 10 karakter)" class="w-full rounded-lg border border-surface-200 px-3.5 py-2.5 text-sm focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500"></textarea>
             </div>
             @if ($typedConfirmation)
                 <div>
                     <label for="rollback-confirmation" class="block text-sm font-medium text-surface-700 mb-1.5">Ketik <span class="font-mono font-semibold">{{ $confirmationWord }}</span> untuk mengonfirmasi <span class="text-danger" aria-hidden="true">*</span></label>
-                    <input id="rollback-confirmation" name="confirmation" type="text" x-model="confirmText" autocomplete="off" required class="w-full rounded-xl border border-surface-200 px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500">
+                    <input id="rollback-confirmation" name="confirmation" type="text" x-model="confirmText" autocomplete="off" required class="w-full rounded-lg border border-surface-200 px-3.5 py-2.5 min-h-[40px] text-sm font-mono focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500">
                 </div>
             @endif
             <x-slot:footer>

@@ -221,26 +221,12 @@
     @if ($canSeeProposals)
         <!-- Tab Content: Usulan Mutasi (Tunggal & Berantai) -->
         <div x-show="activeTab === 'usulan'" role="tabpanel" id="panel-usulan" aria-labelledby="tab-usulan" tabindex="0" x-cloak class="space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <p class="text-xs text-surface-600 max-w-2xl">
-                    Draf mutasi tunggal maupun berantai yang disimpan dan usulan yang menunggu persetujuan.
-                    @if (\App\Services\Mutasi\ChainProposalService::requiresApproval())
-                        SK diterbitkan setelah disetujui Pejabat Penyetuju SDM (persetujuan dua pihak).
-                    @endif
-                </p>
-                @if (\App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
-                    <div class="flex flex-wrap items-center gap-2 shrink-0">
-                        <a href="{{ route('admin.mutasi.create') }}"
-                            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-primary-300 bg-white hover:bg-primary-50 text-primary-800 text-xs font-bold transition shadow-2xs">
-                            <i class="fas fa-user text-xs" aria-hidden="true"></i> Usulan Tunggal
-                        </a>
-                        <a href="{{ route('admin.mutasi.chain') }}"
-                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold transition shadow-xs">
-                            <i class="fas fa-plus text-xs" aria-hidden="true"></i> Susun Usulan Baru
-                        </a>
-                    </div>
+            <p class="text-xs text-surface-600 max-w-2xl">
+                Draf mutasi tunggal maupun berantai yang disimpan dan usulan yang menunggu persetujuan.
+                @if (\App\Services\Mutasi\ChainProposalService::requiresApproval())
+                    SK diterbitkan setelah disetujui Kepala Bagian SDM (persetujuan dua pihak).
                 @endif
-            </div>
+            </p>
             <livewire:admin.mutasi-chain-proposal-table :lazy="$activeTab !== 'usulan'" />
         </div>
     @endif

@@ -228,11 +228,11 @@ final class SuccessionPolicy
             ],
             self::OVERALL_DATA_GAP => [
                 'class' => 'bg-warning-50 text-warning-800 border-warning-200',
-                'dot' => 'bg-warning-600',
+                'dot' => 'bg-warning',
             ],
             default => [
                 'class' => 'bg-danger-50 text-danger-800 border-danger-200',
-                'dot' => 'bg-danger-600',
+                'dot' => 'bg-danger',
             ],
         };
     }

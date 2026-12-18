@@ -254,7 +254,7 @@
                                         <td class="px-4 py-3 text-surface-600">{{ $unit['wilayah'] ?? '-' }}</td>
                                         <td class="px-4 py-3 font-mono tabular-nums">{{ $format($unit['seat_count']) }}</td>
                                         <td class="px-4 py-3 font-mono tabular-nums">{{ $format($unit['kuota']) }}</td>
-                                        <td class="px-4 py-3 font-mono tabular-nums">{{ $format($unit['filled']) }} / {{ $format($unit['kuota']) }}</td>
+                                        <td class="px-4 py-3 font-mono tabular-nums">{{ $format($unit['filled']) }} / {{ $format($unit['kuota']) }}@if (($unit['acting'] ?? 0) > 0)<span class="block font-sans text-[11px] text-warning-800">{{ $format($unit['acting']) }} Pj/Plt</span>@endif</td>
                                     </tr>
                                     <tr x-show="open" x-cloak id="unit-seats-{{ $key }}">
                                         <td colspan="5" class="px-4 pb-4 pt-0 bg-surface-50/60">
@@ -277,7 +277,7 @@
                                                                 <td class="px-3 py-2.5 font-medium text-surface-900">{{ $seat['jabatan'] }}</td>
                                                                 <td class="px-3 py-2.5 whitespace-nowrap">{{ $seat['rm_level'] ?? '-' }}</td>
                                                                 <td class="px-3 py-2.5 whitespace-nowrap">{{ $seat['bidang'] ?? '-' }}</td>
-                                                                <td class="px-3 py-2.5 whitespace-nowrap font-mono tabular-nums">{{ $seat['holder_count'] }} / {{ $seat['kuota'] }}@if ($seat['holder_count'] > $seat['kuota'])<span class="ml-1 text-warning-800" title="Melebihi kuota"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i><span class="sr-only"> melebihi kuota</span></span>@endif</td>
+                                                                <td class="px-3 py-2.5 whitespace-nowrap font-mono tabular-nums">{{ $seat['holder_count'] }} / {{ $seat['kuota'] }}@if ($seat['holder_count'] > $seat['kuota'])<span class="ml-1 text-warning-800" title="Melebihi kuota"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i><span class="sr-only"> melebihi kuota</span></span>@endif @if (($seat['acting_count'] ?? 0) > 0)<span class="block font-sans text-[11px] text-warning-800">{{ $seat['acting_count'] }} Pj/Plt</span>@endif</td>
                                                                 <td class="px-3 py-2.5">@include('livewire.admin.master.partials.structure-holders', ['holders' => $seat['holders']])</td>
                                                             </tr>
                                                         @endforeach
@@ -311,7 +311,7 @@
                                         <td class="px-4 py-3 font-medium text-surface-900">{{ $row['jabatan'] }}</td>
                                         <td class="px-4 py-3 whitespace-nowrap">{{ $row['rm_level'] ?? '-' }}</td>
                                         <td class="px-4 py-3 whitespace-nowrap">{{ $row['bidang'] ?? '-' }}</td>
-                                        <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">{{ $row['holder_count'] }} / {{ $row['kuota'] }}@if ($row['holder_count'] > $row['kuota'])<span class="ml-1 text-warning-800" title="Melebihi kuota"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i><span class="sr-only"> melebihi kuota</span></span>@endif</td>
+                                        <td class="px-4 py-3 whitespace-nowrap font-mono tabular-nums">{{ $row['holder_count'] }} / {{ $row['kuota'] }}@if ($row['holder_count'] > $row['kuota'])<span class="ml-1 text-warning-800" title="Melebihi kuota"><i class="fas fa-triangle-exclamation text-[10px]" aria-hidden="true"></i><span class="sr-only"> melebihi kuota</span></span>@endif @if (($row['acting_count'] ?? 0) > 0)<span class="block font-sans text-[11px] text-warning-800">{{ $row['acting_count'] }} Pj/Plt</span>@endif</td>
                                         <td class="px-4 py-3">@include('livewire.admin.master.partials.structure-holders', ['holders' => $row['holders']])</td>
                                     </tr>
                                 @empty

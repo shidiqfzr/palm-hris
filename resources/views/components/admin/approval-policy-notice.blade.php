@@ -3,7 +3,7 @@
     Surat Keputusan). Satu komponen agar teks judul, warna, ikon, dan peran aksesibilitasnya sama di setiap layar (DESIGN.md §7.7).
 
     <x-admin.approval-policy-notice :active="$requiresApproval">
-        <x-slot:enabled>Impor harus diajukan lalu disetujui Pejabat Penyetuju SDM sebelum data karyawan berubah.</x-slot:enabled>
+        <x-slot:enabled>Impor harus diajukan lalu disetujui Kepala Bagian SDM sebelum data karyawan berubah.</x-slot:enabled>
         <x-slot:disabled>Impor langsung disimpan setelah pratinjau dikonfirmasi.</x-slot:disabled>
         Kalimat penutup yang berlaku pada kedua keadaan.
     </x-admin.approval-policy-notice>

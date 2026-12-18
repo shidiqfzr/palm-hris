@@ -69,7 +69,7 @@
                         @elseif (count($issues) === 1)
                             <p class="text-xs text-warning-800 font-medium">{{ $issues[0] }}</p>
                         @elseif ($mode === 'submit')
-                            <p class="text-[11px] text-surface-500">SK diterbitkan setelah disetujui Pejabat Penyetuju SDM. Simpan draf untuk melanjutkan nanti.</p>
+                            <p class="text-[11px] text-surface-500">SK diterbitkan setelah disetujui Kepala Bagian SDM. Simpan draf untuk melanjutkan nanti.</p>
                         @elseif ($mode === 'approve')
                             <p class="text-[11px] text-surface-500">Persetujuan langsung menerbitkan SK; seluruh perpindahan disimpan sekaligus.</p>
                         @elseif ($locked)
@@ -85,20 +85,9 @@
                 <x-admin.button href="{{ route('admin.mutasi.index', $proposal ? ['tab' => 'usulan'] : []) }}" variant="secondary" class="min-h-11 whitespace-nowrap">{{ $proposal ? 'Kembali' : 'Batal' }}</x-admin.button>
 
                 @if ($canDiscard)
-                    {{-- Konfirmasi dua langkah: draf yang belum pernah diajukan dihapus permanen --}}
-                    <div x-data="{ confirming: false }" class="inline-flex items-center gap-1.5">
-                        <button type="button" x-show="!confirming" @click="confirming = true"
-                            class="px-3 py-2.5 rounded-xl text-danger hover:bg-danger-50 text-xs sm:text-sm font-semibold transition cursor-pointer min-h-11 whitespace-nowrap">
-                            Hapus Draf
-                        </button>
-                        <span x-show="confirming" x-cloak class="inline-flex items-center gap-1.5" role="group" aria-label="Konfirmasi hapus draf">
-                            <span class="text-xs text-danger-800 font-medium">Hapus permanen?</span>
-                            <button type="button" wire:click="discardDraft" wire:loading.attr="disabled" wire:target="discardDraft"
-                                class="px-3 py-2 rounded-lg bg-danger hover:bg-danger-700 text-white text-xs font-bold transition cursor-pointer disabled:opacity-60">Ya, Hapus</button>
-                            <button type="button" @click="confirming = false"
-                                class="px-2.5 py-2 rounded-lg text-surface-600 hover:bg-surface-100 text-xs font-semibold transition cursor-pointer">Tidak</button>
-                        </span>
-                    </div>
+                    <x-admin.button variant="soft-danger" icon="fas fa-trash-can" @click="$dispatch('open-discard-draft')" class="min-h-11 whitespace-nowrap">
+                        Hapus Draf
+                    </x-admin.button>
                 @endif
 
                 @if ($canWithdraw)
@@ -123,3 +112,17 @@
             </div>
         </div>
     </div>
+
+    @if ($canDiscard)
+        <div x-data="{ open: false }" @open-discard-draft.window="open = true">
+            <x-admin.modal open="open" tone="danger" icon="fas fa-trash-can" size="sm"
+                title="Hapus draf usulan ini?"
+                description="Draf mutasi yang belum diajukan ini akan dihapus permanen beserta seluruh isian yang tersimpan. Tindakan ini tidak dapat dibatalkan.">
+                <x-slot:footer>
+                    <x-admin.button variant="danger" wire:click="discardDraft" target="discardDraft" icon="fas fa-trash-can">
+                        Ya, Hapus Draf
+                    </x-admin.button>
+                </x-slot:footer>
+            </x-admin.modal>
+        </div>
+    @endif

@@ -7,6 +7,7 @@ use App\Livewire\Admin\Employees\EmployeeTable;
 use App\Models\Employee;
 use App\Models\EmployeeDeletionArchive;
 use App\Models\MasterAuditLog;
+use App\Models\Position;
 use App\Models\User;
 use App\Services\EmployeeExportService;
 use App\Services\Import\EmployeeImportColumns;
@@ -651,6 +652,7 @@ class EmployeeTableTest extends TestCase
             'rangkap' => 0,
             'sanksi' => 0,
             'overflow' => 0,
+            'ckp' => 0,
             'expired' => 0,
         ];
     }
@@ -737,5 +739,65 @@ class EmployeeTableTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'user']));
 
         Livewire::test(EmployeeTable::class)->assertForbidden();
+    }
+
+    public function test_pool_positions_filter_and_export_match_all_three_categories(): void
+    {
+        Position::create(['nama' => 'Senior Advisor', 'level' => 'Karpim', 'rm_level' => 'RM-1', 'is_overflow' => true, 'is_diperban' => false, 'is_ckp' => false]);
+        Position::create(['nama' => 'Asisten Diperbantukan', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'is_overflow' => true, 'is_diperban' => true, 'is_ckp' => false]);
+        Position::create(['nama' => 'CKP Asisten Pengolahan', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'is_overflow' => true, 'is_diperban' => false, 'is_ckp' => true]);
+
+        Employee::factory()->create(['nama' => 'POOL ADVISOR', 'jabatan' => 'Senior Advisor', 'level' => 'Karpim', 'rm_level' => 'RM-1']);
+        Employee::factory()->create(['nama' => 'POOL DIPERBANTUKAN', 'jabatan' => 'Asisten Diperbantukan', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'tanggal_berakhir_sanksi' => null]);
+        Employee::factory()->create(['nama' => 'POOL CKP', 'jabatan' => 'CKP Asisten Pengolahan', 'level' => 'Karpim', 'rm_level' => 'RM-3']);
+
+        $component = Livewire::test(EmployeeTable::class, ['kpi' => $this->kpi()])
+            ->set('statusKhusus', 'ckp')
+            ->assertSee('POOL CKP')
+            ->assertDontSee('POOL ADVISOR')
+            ->assertDontSee('POOL DIPERBANTUKAN');
+
+        Excel::fake();
+        $this->freezeTime();
+        $component->call('export');
+        Excel::assertDownloaded(
+            app(EmployeeExportService::class)->generateFilename(),
+            fn (EmployeesExport $export) => $export->query()->pluck('nama')->all() === ['POOL CKP']
+        );
+
+        $component->set('statusKhusus', 'sanksi')
+            ->assertSee('POOL DIPERBANTUKAN')
+            ->assertDontSee('POOL ADVISOR')
+            ->assertDontSee('POOL CKP');
+
+        $component->set('statusKhusus', 'overflow')
+            ->assertSee('POOL ADVISOR')
+            ->assertDontSee('POOL DIPERBANTUKAN')
+            ->assertDontSee('POOL CKP');
+    }
+
+    public function test_status_penugasan_filter_and_export_include_direct_acting_employees(): void
+    {
+        Employee::factory()->create(['nama' => 'PEJABAT DEFINITIF', 'status_penugasan' => 'Definitif']);
+        Employee::factory()->create(['nama' => 'PEJABAT PJS LANGSUNG', 'status_penugasan' => 'Pejabat Sementara (Pjs)']);
+
+        $component = Livewire::test(EmployeeTable::class)
+            ->set('statusPenugasan', 'sementara')
+            ->assertSee('PEJABAT PJS LANGSUNG')
+            ->assertDontSee('PEJABAT DEFINITIF')
+            ->set('statusPenugasan', 'Pejabat Sementara (Pjs)')
+            ->assertSee('PEJABAT PJS LANGSUNG')
+            ->assertDontSee('PEJABAT DEFINITIF')
+            ->set('statusPenugasan', 'definitif')
+            ->assertSee('PEJABAT DEFINITIF')
+            ->assertDontSee('PEJABAT PJS LANGSUNG');
+
+        Excel::fake();
+        $this->freezeTime();
+        $component->set('statusPenugasan', 'sementara')->call('export');
+        Excel::assertDownloaded(
+            app(EmployeeExportService::class)->generateFilename(),
+            fn (EmployeesExport $export) => $export->query()->pluck('nama')->all() === ['PEJABAT PJS LANGSUNG']
+        );
     }
 }

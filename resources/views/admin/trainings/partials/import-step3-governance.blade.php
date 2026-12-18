@@ -71,14 +71,5 @@
             <input type="hidden" name="token" :value="importToken">
             <x-admin.button type="submit" variant="secondary" icon="fas fa-file-excel" class="w-full">Unduh Laporan Rekapitulasi (.xlsx)</x-admin.button>
         </form>
-
-        <div class="grid grid-cols-2 gap-2.5">
-            <x-admin.button href="{{ route('admin.trainings.import.batches.index') }}" variant="soft" size="sm" icon="fas fa-clock-rotate-left">
-                Riwayat Impor
-            </x-admin.button>
-            <x-admin.button type="button" variant="soft" size="sm" icon="fas fa-file-arrow-up" @click="resetToStep1()">
-                Impor Berkas Lain
-            </x-admin.button>
-        </div>
     </div>
 </div>

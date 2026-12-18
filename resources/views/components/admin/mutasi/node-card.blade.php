@@ -294,17 +294,28 @@
                         Posisi ini saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> yang juga telah masuk ke dalam antrean rantai mutasi ini.
                     </x-admin.callout>
                 @elseif ($node['link_type'] === 'vacant')
-                    <x-admin.callout tone="info" icon="fa-door-open" title="Pengisian Formasi Lowong (Vacant)">
-                        Posisi ini sedang kosong definitif. Mutasi ini akan menutup formasi lowong secara otomatis.
-                    </x-admin.callout>
+                    @if (!empty($node['acting_holders']))
+                        @php
+                            $actingSummary = collect($node['acting_holders'])
+                                ->map(fn ($h) => "{$h['status']} {$h['nama']} (NIK: {$h['nik']})")
+                                ->implode(', ');
+                        @endphp
+                        <x-admin.callout tone="info" icon="fa-user-clock" title="Pengisian Formasi Definitif (Menutup Penugasan Sementara)">
+                            Formasi ini saat ini dijabat sementara oleh <strong class="font-bold">{{ $actingSummary }}</strong>. Penugasan sementara akan otomatis berakhir pada H-1 saat SK Definitif ini berlaku.
+                        </x-admin.callout>
+                    @else
+                        <x-admin.callout tone="info" icon="fa-door-open" title="Pengisian Formasi Lowong (Vacant)">
+                            Posisi ini sedang kosong definitif. Mutasi ini akan menutup formasi lowong secara otomatis.
+                        </x-admin.callout>
+                    @endif
                 @elseif ($node['link_type'] === 'pool')
                     <x-admin.callout tone="neutral" icon="fa-layer-group" title="Formasi Penampungan Fungsional">
                         Posisi penampungan tanpa batas plafon tunggal.
                     </x-admin.callout>
-                @else
+                @elseif (!empty($node['occupant_nik']))
                     <x-admin.callout tone="warning" icon="fa-triangle-exclamation" title="Target Masih Terisi (Occupied)" role="alert">
                         Saat ini diduduki oleh <strong class="font-bold">{{ $node['occupant_nama'] }}</strong> (NIK: {{ $node['occupant_nik'] }}).
-                        @if ($node['link_type'] === 'conflict' && !empty($node['occupant_nik']))
+                        @if ($node['link_type'] === 'conflict')
                             <x-slot:action>
                                 <x-admin.button
                                     variant="soft-warning"
@@ -316,6 +327,10 @@
                                 </x-admin.button>
                             </x-slot:action>
                         @endif
+                    </x-admin.callout>
+                @else
+                    <x-admin.callout tone="warning" icon="fa-triangle-exclamation" title="Formasi Belum Tersedia" role="alert">
+                        {{ $node['conflict_reason'] ?? 'Formasi target belum tersedia untuk penempatan ini.' }}
                     </x-admin.callout>
                 @endif
             @endif

@@ -10,7 +10,7 @@
     @endphp
 
     {{-- Status usulan (draf / menunggu persetujuan / dikembalikan / terbit) dan jejak keputusannya --}}
-    @include('livewire.admin.partials.mutasi-chain-process.proposal-status')
+    <x-admin.mutasi.proposal-status :proposal="$proposal" :review-mode="$this->reviewMode" :locked="$locked" :notice="$notice" :show-flash="true" />
 
     @if ($this->hasSelfMutation)
         <x-admin.callout tone="danger" icon="fa-user-shield" title="Pemisahan Tugas: Tidak Dapat Memproses Mutasi Diri Sendiri" role="alert">

@@ -1,5 +1,5 @@
     <!-- ── 2.5 DEDICATED FULL-WIDTH EXECUTIVE SIMULATION BANNER: TUKAR JABATAN 2-ARAH (LATERAL SWAP) ── -->
-    @if ($targetAnalysis && $targetAnalysis['type'] === 'occupied' && $isSwapAllowed && $employeeDetails)
+    @if ($targetAnalysis && $targetAnalysis['type'] === 'occupied' && $isSwapAllowed && ! empty($targetAnalysis['occupant']) && $employeeDetails)
         <div class="bg-white rounded-2xl border border-surface-200 shadow-xs p-5 sm:p-6 space-y-4 animate-fade-in">
             <!-- Header Simulation Banner -->
             <div class="flex items-center gap-3 pb-3 border-b border-surface-100">

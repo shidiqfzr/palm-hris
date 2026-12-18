@@ -1368,6 +1368,33 @@ class ManPowerPlanningTest extends TestCase
         $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'Asisten TBS', 'unit_kerja' => 'Unit Khusus'])));
         $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'Operator Mill', 'unit_kerja' => 'Unit Khusus'])));
         $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'Analis Laboratorium', 'unit_kerja' => 'Unit Khusus'])));
+
+        // Generic pool title inherits unit kerja bidang
+        $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'Calon Karyawan Pimpinan (CKP)', 'unit_kerja' => 'Kebun Tajati'])));
+        $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'Calon Karyawan Pimpinan (CKP)', 'unit_kerja' => 'PKS Gunung Meliau'])));
+        $this->assertSame('KEU', $service->determineBidang(new Employee(['jabatan' => 'Calon Karyawan Pimpinan (CKP)', 'unit_kerja' => 'Bagian Akuntansi & Keuangan'])));
+        $this->assertSame('UMU', $service->determineBidang(new Employee(['jabatan' => 'Calon Karyawan Pimpinan (CKP)', 'unit_kerja' => 'Bagian Sumber Daya Manusia'])));
+
+        // Functional pool title prioritizes jabatan keywords over unit kerja keywords
+        $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'CKP Teknik', 'unit_kerja' => 'Kebun Parindu'])));
+        $this->assertSame('KEU', $service->determineBidang(new Employee(['jabatan' => 'CKP Keuangan', 'unit_kerja' => 'Kebun Parindu'])));
+        $this->assertSame('UMU', $service->determineBidang(new Employee(['jabatan' => 'CKP SDM', 'unit_kerja' => 'Kebun Parindu'])));
+        $this->assertSame('UMU', $service->determineBidang(new Employee(['jabatan' => 'CKP Umum', 'unit_kerja' => 'PKS Samuntai'])));
+
+        // October 2026 Bezetting functional CKP titles resolve deterministically (including Personalia -> UMU)
+        $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'CKP Asisten Afdeling', 'unit_kerja' => 'Kebun Tajati'])));
+        $this->assertSame('TEK', $service->determineBidang(new Employee(['jabatan' => 'CKP Asisten Pengolahan', 'unit_kerja' => 'PKS Gunung Meliau'])));
+        $this->assertSame('KEU', $service->determineBidang(new Employee(['jabatan' => 'CKP Asisten Tata Usaha & Keuangan', 'unit_kerja' => 'PKS Ngabang'])));
+        $this->assertSame('UMU', $service->determineBidang(new Employee(['jabatan' => 'CKP Asisten Personalia & Teknik Kebun', 'unit_kerja' => 'Kebun Pelaihari'])));
+
+        // Base-seat lookup in Master Formasi overrides fallback when base position exists on the unit
+        $kebun = Unit::create(['nama' => 'Kebun Pelaihari', 'kode' => 'Kebun', 'wilayah' => 'Wilayah Kalimantan Selatan & Kalimantan Tengah', 'is_active' => true, 'urutan' => 1]);
+        $basePos = Position::create(['nama' => 'Asisten Personalia & Teknik Kebun', 'level' => 'Karpim', 'rm_level' => 'RM-3', 'is_active' => true]);
+        DB::table('position_unit')->insert(['unit_id' => $kebun->id, 'position_id' => $basePos->id, 'kuota' => 1, 'bidang' => 'UMU']);
+        $this->assertSame('UMU', (new ManPowerPlanningService)->determineBidang(new Employee(['jabatan' => 'CKP Asisten Personalia & Teknik Kebun', 'unit_kerja' => 'Kebun Pelaihari'])));
+
+        // Word-boundary protection prevents false UMU matches on substrings like "it" in "Kemitraan"
+        $this->assertSame('TAN', $service->determineBidang(new Employee(['jabatan' => 'Asisten Kemitraan', 'unit_kerja' => 'Kebun Kemitraan Area Kalbar'])));
     }
 
     public function test_mpp_drawer_masks_nik_for_uu_pdp_while_keeping_profile_link(): void
@@ -1394,5 +1421,71 @@ class ManPowerPlanningTest extends TestCase
         }
 
         $component->call('exportExcel')->assertStatus(429);
+    }
+
+    public function test_ckp_transitional_pool_employees_are_excluded_from_mpp_realisasi_advisor_and_diperban(): void
+    {
+        Position::create([
+            'nama' => 'Calon Karyawan Pimpinan (CKP)',
+            'bidang' => 'UMU',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'is_active' => true,
+            'is_overflow' => true,
+            'is_diperban' => false,
+            'is_ckp' => true,
+        ]);
+
+        Employee::factory()->create([
+            'nik' => '77770095',
+            'nama' => 'PESERTA CKP UJI',
+            'jabatan' => 'Calon Karyawan Pimpinan (CKP)',
+            'unit_kerja' => 'Kebun Tajati',
+            'level' => Employee::LEVEL_KARPIM,
+            'rm_level' => 'RM-3',
+            'jalur_masuk' => 'CKP',
+            'tmt_bekerja' => '2024-01-01',
+        ]);
+
+        $counts = (new ManPowerPlanningService)->getPositionCounts(2026, 11);
+
+        foreach (['RM-1', 'RM-2', 'RM-3'] as $rm) {
+            foreach (['KEU', 'TAN', 'TEK', 'UMU'] as $bidang) {
+                $this->assertSame(0, $counts['realisasi'][$rm][$bidang]);
+                $this->assertSame(0, $counts['advisor'][$rm][$bidang]);
+                $this->assertSame(0, $counts['diperban'][$rm][$bidang]);
+            }
+        }
+
+        $service = new ManPowerPlanningService;
+        $this->assertSame([], $service->getPositionMembers(2026, 11));
+        $pipeline = $service->getCkpPipelineSummary(2026, 11);
+        $this->assertSame(1, $pipeline['total']);
+        $this->assertSame(1, $pipeline['by_bidang']['TAN']);
+
+        $members = $service->getCkpPipelineEmployees(2026, 11, 'TAN');
+        $this->assertCount(1, $members);
+        $this->assertSame('77770095', $members[0]['nik']);
+        $this->assertSame([], $service->getCkpPipelineEmployees(2026, 11, 'KEU'));
+
+        $html = Livewire::actingAs($this->user)
+            ->test(ManPowerPlanning::class)
+            ->assertSee('Pipeline CKP Aktif (Transisi → RM-3)')
+            ->assertSeeHtml('data-cell="ckp-RM-3-TAN">1</span>')
+            ->assertSeeHtml('data-cell="ckp-total">1</span>')
+            ->assertDontSee('bg-amber-')
+            ->call('openCkpPipelineDrilldown', 'TAN')
+            ->assertSet('showDrilldown', true)
+            ->assertSet('drilldownRm', 'RM-3')
+            ->assertSet('drilldownBidang', 'TAN')
+            ->assertSee('PESERTA CKP UJI')
+            ->assertSee('NIK: *****095')
+            ->assertDontSee('NIK: 77770095')
+            ->html();
+
+        $this->assertStringContainsString('bg-purple-50 text-purple-800 border-purple-200', $html);
+        $this->assertStringContainsString('bg-surface-100 text-surface-600 border border-surface-200', $html);
+        $this->assertStringContainsString('Bidang TAN', $html);
+        $this->assertStringContainsString(route('admin.employees.show', '77770095'), $html);
     }
 }

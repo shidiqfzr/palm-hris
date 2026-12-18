@@ -5,7 +5,7 @@
 
     <x-admin.decision-timeline :steps="[
         ['icon' => 'fa-paper-plane', 'tone' => 'done', 'title' => 'Diajukan', 'who' => 'Admin', 'at' => $carbon, 'note' => null],
-        ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Pejabat Penyetuju SDM', 'who' => null, 'at' => null, 'note' => null],
+        ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Kepala Bagian SDM', 'who' => null, 'at' => null, 'note' => null],
     ]" />
 
     tone: done (selesai) · current (menunggu) · closed (ditutup: ditolak, dibatalkan, kedaluwarsa).

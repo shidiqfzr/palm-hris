@@ -8,6 +8,8 @@ use App\Models\BezettingNameMapping;
 use App\Models\Employee;
 use App\Models\JobHistory;
 use App\Models\MasterAuditLog;
+use App\Models\Unit;
+use App\Models\UnitAlias;
 use App\Models\User;
 use App\Services\Bezetting\BezettingBackfillService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -284,7 +286,54 @@ class BezettingBackfillDetailTest extends TestCase
         $this->actingAs($this->maker)->get(route('admin.employees.bezetting.show', $run->fresh()))
             ->assertOk()
             ->assertSee('Rekonstruksi telah disetujui dan tersimpan.')
-            ->assertDontSee('lalu ajukan untuk disetujui Pejabat Penyetuju SDM')
+            ->assertDontSee('lalu ajukan untuk disetujui Kepala Bagian SDM')
             ->assertDontSee('Keputusan:');
+    }
+
+    public function test_suggest_unit_recommends_pmo_inti_pkr_abbreviations_and_aliases_while_leaving_non_master_blank(): void
+    {
+        $units = [
+            'Bagian Pengadaan & Teknologi Informasi',
+            'Bagian Sumber Daya Manusia',
+            'Divisi Satuan Pengawasan Intern',
+            'Kebun Inti Gunung Meliau',
+            'Kebun Parindu',
+            'Kebun Sintang',
+            'PMO Batu Bara & Bisnis Lainnya',
+            'PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng',
+            'Proyek Batubara Danau Salak',
+            'Unit Group Kalimantan Timur',
+        ];
+
+        $this->assertSame('Kebun Inti Gunung Meliau', BezettingBackfillDetail::suggestUnit('KEBUN INTI GUNUNG MELIAU (K.SAWIT)', $units));
+        $this->assertSame('Kebun Parindu', BezettingBackfillDetail::suggestUnit('KEBUN INTI PARINDU (K.SAWIT)', $units));
+        $this->assertSame('Kebun Sintang', BezettingBackfillDetail::suggestUnit('KEBUN-PKR SINTANG', $units));
+        $this->assertSame('Kebun Sintang', BezettingBackfillDetail::suggestUnit('KEBUN - PKR SINTANG (KARET)', $units));
+        $this->assertSame('PMO Batu Bara & Bisnis Lainnya', BezettingBackfillDetail::suggestUnit('PROJECT MANAGEMENT OFFICE (PMO) BATU BARA & BISNIS LAINNYA', $units));
+        $this->assertSame('PMO Investasi Tanaman Wilayah Kaltim & Kalsel-Teng', BezettingBackfillDetail::suggestUnit('PROJECT MANAGEMENT OFFICE (PMO) INVESTASI TANAMAN WILAYAH KALTIM & KALSEL-TENG', $units));
+        $this->assertSame('Bagian Pengadaan & Teknologi Informasi', BezettingBackfillDetail::suggestUnit('BAGIAN PENGADAAN & TI', $units));
+        $this->assertSame('Bagian Sumber Daya Manusia', BezettingBackfillDetail::suggestUnit('BAGIAN SDM & SM', $units));
+        $this->assertSame('Bagian Sumber Daya Manusia', BezettingBackfillDetail::suggestUnit('BAGIAN SUMBER DAYA MANUSIA DAN SISTEM MANAJEMEN', $units));
+        $this->assertSame('Divisi Satuan Pengawasan Intern', BezettingBackfillDetail::suggestUnit('DIVISI SPI, REGIONAL V', $units));
+        $this->assertSame('Divisi Satuan Pengawasan Intern', BezettingBackfillDetail::suggestUnit('DIVISI SATUAN PENGAWASAN INTERN, REGIONAL V', $units));
+        $this->assertSame('Unit Group Kalimantan Timur', BezettingBackfillDetail::suggestUnit('UNIT GROUP WILAYAH KALIMANTAN TIMUR', $units));
+        $this->assertSame('Proyek Batubara Danau Salak', BezettingBackfillDetail::suggestUnit('PROYEK BATUBARA DANAU SALAK & BUNTOK', $units));
+
+        // Alias lookup falls back cleanly for custom aliases
+        $this->assertSame('Unit Group Kalimantan Timur', BezettingBackfillDetail::suggestUnit('Group Manager Kaltim', $units, ['Group Manager Kaltim' => 'Unit Group Kalimantan Timur']));
+
+        // Non-master labels remain null so HR explicitly decides
+        $this->assertNull(BezettingBackfillDetail::suggestUnit('REGION OFFICE', $units));
+        $this->assertNull(BezettingBackfillDetail::suggestUnit('KARYAWAN CUTI DI LUAR TANGGUNGAN', $units));
+        $this->assertNull(BezettingBackfillDetail::suggestUnit('KARYAWAN PENUGASAN KE PTPN GROUP', $units));
+
+        // Verify Livewire detail pre-fills the PMO recommendation on staged run
+        $pmoUnit = Unit::factory()->create(['nama' => 'PMO Batu Bara & Bisnis Lainnya']);
+        UnitAlias::remember($pmoUnit, 'PROJECT MANAGEMENT OFFICE (PMO) BATU BARA DAN BISNIS LAINNYA', 'test');
+        $run = $this->stagedBezettingRun($this->maker, 'PROJECT MANAGEMENT OFFICE (PMO) BATU BARA & BISNIS LAINNYA');
+        $key = BezettingBackfillDetail::key('unit', 'PROJECT MANAGEMENT OFFICE (PMO) BATU BARA & BISNIS LAINNYA');
+
+        Livewire::actingAs($this->maker)->test(BezettingBackfillDetail::class, ['run' => $run])
+            ->assertSet("targets.{$key}", 'PMO Batu Bara & Bisnis Lainnya');
     }
 }

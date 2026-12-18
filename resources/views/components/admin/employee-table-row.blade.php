@@ -6,6 +6,11 @@
 --}}
 @props(['employee', 'term' => null, 'selected' => false, 'selectionActive' => false])
 
+@php
+    $hasTerm = filled($term);
+    $bidang = $employee->bidang;
+@endphp
+
 <tr {{ $attributes->only('wire:key') }}
     @class(['cursor-pointer hover:bg-surface-50/80 transition duration-150 group select-none', 'border-l-4', 'bg-surface-50/70 border-l-primary-600' => $selected, 'border-l-transparent' => ! $selected])
     @click="if ($event.ctrlKey || $event.metaKey || $event.shiftKey || {{ $selectionActive ? 'true' : 'false' }}) { $event.preventDefault(); $el.querySelector('input[type=checkbox]').click(); } else { window.location.href = '{{ route('admin.employees.show', $employee->nik) }}'; }">
@@ -22,11 +27,11 @@
                 <a href="{{ route('admin.employees.show', $employee->nik) }}"
                     class="font-semibold text-surface-900 group-hover:text-primary-700 transition block truncate max-w-[200px] xl:max-w-[240px]"
                     title="{{ $employee->nama }}">
-                    <x-highlight :term="$term" :text="$employee->nama" />
+                    @if ($hasTerm)<x-highlight :term="$term" :text="$employee->nama" />@else{{ $employee->nama }}@endif
                 </a>
                 <div class="flex items-center gap-1.5 mt-0.5">
                     <span class="font-mono text-[11px] text-surface-500 tabular-nums">
-                        <x-highlight :term="$term" :text="$employee->nik" />
+                        @if ($hasTerm)<x-highlight :term="$term" :text="$employee->nik" />@else{{ $employee->nik }}@endif
                     </span>
                     <button type="button" @click.stop="copyNik('{{ $employee->nik }}')"
                         class="text-surface-500 hover:text-surface-700 text-[11px] transition cursor-pointer"
@@ -83,19 +88,32 @@
     <!-- Jabatan & Unit Kerja -->
     <td class="py-3 px-4">
         <div class="font-medium text-surface-900 text-xs flex items-center gap-2 flex-wrap">
-            <span title="{{ $employee->jabatan }}"><x-highlight :term="$term" :text="$employee->jabatan" /></span>
+            <span title="{{ $employee->jabatan }}">@if ($hasTerm)<x-highlight :term="$term" :text="$employee->jabatan" />@else{{ $employee->jabatan }}@endif</span>
 
-            {{-- Badge Kasus Spesial 2: Jabatan Overflow / Pool Penampungan (Advisor) --}}
-            @if($employee->isOverflow())
+            {{-- Badge Jabatan Penampungan sesuai kategori kanonik (Jabatan Fungsional, Diperbantukan, CKP Transisi) --}}
+            @php $poolType = $employee->poolType(); @endphp
+            @if($poolType === 'advisor')
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-surface-100 text-surface-700 border border-surface-200 shadow-2xs"
-                    title="Formasi penampungan fungsional non-struktural (Advisor/Overflow Pool)">
+                    title="Jabatan Penampungan Fungsional (Senior Advisor RM-1, Advisor RM-2, Junior Advisor RM-3)">
                     <i class="fas fa-layer-group text-[10px] text-surface-500" aria-hidden="true"></i>
-                    Jabatan Penampungan
+                    Jabatan Fungsional
+                </span>
+            @elseif($poolType === 'diperbantukan')
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-danger-50 text-danger-700 border border-danger-200 shadow-2xs"
+                    title="Jabatan Penampungan Diperbantukan (Non-Formasi)">
+                    <i class="fas fa-user-shield text-[10px] text-danger-600" aria-hidden="true"></i>
+                    Diperbantukan
+                </span>
+            @elseif($poolType === 'ckp')
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-warning-50 text-warning-800 border border-warning-200 shadow-2xs"
+                    title="Jabatan Penampungan CKP Transisi menuju penempatan definitif RM-3">
+                    <i class="fas fa-seedling text-[10px] text-warning-700" aria-hidden="true"></i>
+                    CKP (Transisi)
                 </span>
             @endif
         </div>
         <div class="text-[11px] text-surface-500 mt-0.5 break-words" title="{{ $employee->unit_kerja }}">
-            <x-highlight :term="$term" :text="$employee->unit_kerja" />
+            @if ($hasTerm)<x-highlight :term="$term" :text="$employee->unit_kerja" />@else{{ $employee->unit_kerja }}@endif
         </div>
         @if($employee->concurrentJobs->isNotEmpty())
             <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -117,8 +135,8 @@
     <!-- Bidang Fungsional (KEU/TAN/TEK/UMU) via accessor Employee::bidang -> ManPowerPlanningService; teks polos (metadata Tier 4), bukan chip -->
     <td class="py-3 px-4 whitespace-nowrap text-center">
         <span class="text-xs font-medium text-surface-700"
-            title="Bidang Fungsional: {{ \App\Models\Position::BIDANG_LIST[$employee->bidang] ?? $employee->bidang }}">
-            {{ $employee->bidang }}
+            title="Bidang Fungsional: {{ \App\Models\Position::BIDANG_LIST[$bidang] ?? $bidang }}">
+            {{ $bidang }}
         </span>
     </td>
 

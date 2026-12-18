@@ -49,14 +49,14 @@ class JobHistoryTable extends Component
     protected function columns(): array
     {
         return [
-            Column::make('tmt_awal', 'Periode')->sortable()->width('w-[19%]'),
-            Column::make('jabatan', 'Jabatan & Unit')->sortable()
+            Column::make('tmt_awal', 'Periode')->sortable()->width('w-[15%]'),
+            Column::make('jabatan', 'Jabatan & Unit')->sortable()->width('w-[32%]')
                 ->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jabatan', 'unit_kerja', 'teks_sumber'], $term)),
             Column::make('golongan', 'RM Band / Golongan')->width('w-[13%]'),
             Column::make('jenis_mutasi', 'Mutasi & SK')
-                ->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jenis_mutasi', 'nomor_sk'], $term))->width('w-[19%]'),
-            Column::make('structure', 'Struktur yang Berlaku'),
-            Column::make('aksi', 'Aksi')->align('center')->width('w-16'),
+                ->searchable(fn (Builder $q, string $term) => QueryPipeline::whereLikeAny($q, ['jenis_mutasi', 'nomor_sk'], $term))->width('w-[18%]'),
+            Column::make('structure', 'Struktur yang Berlaku')->width('w-[16%]'),
+            Column::make('aksi', 'Aksi')->align('center')->width('w-14'),
         ];
     }
 

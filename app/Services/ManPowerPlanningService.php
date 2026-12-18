@@ -250,16 +250,42 @@ class ManPowerPlanningService
      */
     public function determineBidang(Employee $emp): string
     {
-        // Kursi pada master formasi menentukan bidang; heuristik teks hanya cadangan
-        // untuk karyawan tanpa kursi (jabatan pool, Karpel, atau data lama).
+        // Kursi pada master formasi menentukan bidang; untuk jabatan CKP fungsional (mis. "CKP Asisten Afdeling"),
+        // warisi bidang jabatan sasaran pada unit yang sama bila tercatat di Master Formasi.
         if (filled($emp->jabatan) && filled($emp->unit_kerja)) {
-            $seatBidang = $this->catalog()->seatBidang((string) $emp->unit_kerja, (string) $emp->jabatan);
+            $jabatan = trim((string) $emp->jabatan);
+            $unitKerja = (string) $emp->unit_kerja;
+
+            $seatBidang = $this->catalog()->seatBidang($unitKerja, $jabatan);
             if ($seatBidang !== null) {
                 return $seatBidang;
             }
+
+            if (preg_match('/^ckp\s+(.+)$/i', $jabatan, $matches) === 1) {
+                $baseSeatBidang = $this->catalog()->seatBidang($unitKerja, trim($matches[1]));
+                if ($baseSeatBidang !== null) {
+                    return $baseSeatBidang;
+                }
+            }
         }
 
-        $text = strtolower($emp->jabatan.' '.$emp->unit_kerja);
+        // Kata kunci pada nama jabatan diprioritaskan sebelum unit kerja agar jabatan penampungan
+        // fungsional (mis. CKP Teknik/Keuangan/SDM di Kebun) mengikuti bidang jabatannya.
+        return $this->matchBidangKeywords((string) $emp->jabatan)
+            ?? $this->matchBidangKeywords((string) $emp->unit_kerja)
+            ?? 'UMU';
+    }
+
+    private function matchBidangKeywords(string $text): ?string
+    {
+        $text = strtolower(trim($text));
+        if ($text === '') {
+            return null;
+        }
+
+        if (str_contains($text, 'personalia')) {
+            return 'UMU';
+        }
 
         if (str_contains($text, 'keu') || str_contains($text, 'akuntan') || str_contains($text, 'anggaran') || str_contains($text, 'pajak') || str_contains($text, 'kas') || str_contains($text, 'perbendaharaan') || str_contains($text, 'tata usaha')) {
             return 'KEU';
@@ -273,8 +299,11 @@ class ManPowerPlanningService
             return 'TEK';
         }
 
-        // Default to Umum / SDM / Hukum / Kesekretariatan
-        return 'UMU';
+        if (preg_match('/\b(sdm|umum|hukum|sekretariat|pengadaan|it|ti|humas|keamanan|pmo|spi)\b|sistem manajemen/i', $text) === 1) {
+            return 'UMU';
+        }
+
+        return null;
     }
 
     /**
@@ -350,6 +379,7 @@ class ManPowerPlanningService
             $position = filled($emp->jabatan) ? $positions->get((string) $emp->jabatan) : null;
             $poolType = match (true) {
                 (bool) $position?->is_diperban || $emp->status_penugasan === Employee::STATUS_DIPERBANTUKAN => 'diperban',
+                (bool) $position?->is_ckp => 'ckp',
                 (bool) $position?->is_overflow || $emp->status_penugasan === Employee::STATUS_ADVISOR => 'advisor',
                 default => null,
             };
@@ -389,9 +419,12 @@ class ManPowerPlanningService
             return [];
         }
 
+        $ckpNames = Position::getAllCached()->where('is_ckp', true)->pluck('nama')->values()->all();
+
         return JobHistory::query()
             ->where('is_applied', true)
             ->where('level', 'Karpim')
+            ->when($ckpNames !== [], fn ($q) => $q->whereNotIn('jabatan', $ckpNames))
             ->whereIn('employee_nik', $niks)
             ->groupBy('employee_nik')
             ->selectRaw('employee_nik, MIN(tmt_awal) as first_karpim')
@@ -419,8 +452,10 @@ class ManPowerPlanningService
                 continue; // Hanya RM-1 s.d. RM-3 yang dihitung pada MPP
             }
 
-            // Advisor / Diperban (jabatan penampungan) dipisahkan dari Realisasi struktural
-            if ($poolType === 'advisor') {
+            // Advisor / Diperban / CKP (jabatan penampungan) dipisahkan dari Realisasi struktural
+            if ($poolType === 'ckp') {
+                continue; // CKP adalah pipeline transisi Karpel -> RM-3, bukan realisasi struktural atau advisor
+            } elseif ($poolType === 'advisor') {
                 $advisor[$rm][$bidang]++;
             } elseif ($poolType === 'diperban') {
                 $diperban[$rm][$bidang]++;
@@ -490,6 +525,69 @@ class ManPowerPlanningService
     }
 
     /**
+     * Ringkasan jumlah karyawan aktif pada jalur transisi CKP (Calon Karyawan Pimpinan) per Bidang Fungsional
+     * pada posisi akhir bulan $month tahun $year. Tidak masuk Realisasi RM-3 hingga diangkat definitif.
+     *
+     * @return array{total: int, by_bidang: array<string, int>}
+     */
+    public function getCkpPipelineSummary(int $year, int $month): array
+    {
+        $byBidang = array_fill_keys(MppSupplyPlan::BIDANG, 0);
+        $total = 0;
+
+        foreach ($this->presentEmployees($this->asOfDate($year, $month)) as $row) {
+            if ($row['pool_type'] !== 'ckp') {
+                continue;
+            }
+            $total++;
+            if (isset($byBidang[$row['bidang']])) {
+                $byBidang[$row['bidang']]++;
+            }
+        }
+
+        return [
+            'total' => $total,
+            'by_bidang' => $byBidang,
+        ];
+    }
+
+    /**
+     * Daftar karyawan aktif pada jabatan penampungan CKP (Transisi) pada posisi akhir bulan $month tahun $year,
+     * opsional disaring per bidang fungsional. Memakai struktur data drilldown yang sama dengan getDrilldownEmployees().
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getCkpPipelineEmployees(int $year, int $month, ?string $bidang = null): array
+    {
+        $asOf = $this->asOfDate($year, $month);
+        $matched = [];
+
+        foreach ($this->presentEmployees($asOf) as $row) {
+            if ($row['pool_type'] !== 'ckp') {
+                continue;
+            }
+            if ($bidang !== null && $bidang !== '' && $row['bidang'] !== $bidang) {
+                continue;
+            }
+
+            $emp = $row['employee'];
+            $matched[] = [
+                'id' => $emp->id,
+                'nik' => $emp->nik,
+                'nama' => $emp->nama,
+                'jabatan' => $emp->jabatan,
+                'unit_kerja' => $emp->unit_kerja,
+                'golongan' => $emp->golongan,
+                'tanggal_pensiun' => $this->dateLabel($emp->effective_tanggal_pensiun),
+                'tanggal_penempatan' => $this->dateLabel($emp->tanggal_dalam_jabatan ?? $emp->tmt_bekerja),
+                'status_karyawan' => $emp->status_karyawan ?? 'Aktif',
+            ];
+        }
+
+        return $matched;
+    }
+
+    /**
      * Seluruh personil di balik sel personil matriks pada posisi akhir bulan $month tahun $year, satu entri per
      * scope drilldown yang diikuti karyawan. Memakai aturan scope yang sama dengan getDrilldownEmployees(),
      * sehingga jumlah anggota selalu sama dengan angka sel.
@@ -531,6 +629,10 @@ class ManPowerPlanningService
      */
     private function scopesFor(array $row, int $year): array
     {
+        if ($row['pool_type'] === 'ckp') {
+            return [];
+        }
+
         if (! in_array($row['rm'], MppSupplyPlan::LEVELS, true) || ! in_array($row['bidang'], MppSupplyPlan::BIDANG, true)) {
             return [];
         }
@@ -765,6 +867,7 @@ class ManPowerPlanningService
                 'pensiun_window_label' => ($month === 12 ? $this->monthLabel(1, $yearT1) : $this->monthLabel($month + 1, $yearT)).' – Des '.$yearT1,
                 'planning_year' => $yearT,
                 'planning_year_next' => $yearT1,
+                'ckp_pipeline' => $this->getCkpPipelineSummary($yearT, $month),
             ],
             'levels' => $levels,
             'fields' => $fields,

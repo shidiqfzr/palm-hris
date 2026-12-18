@@ -304,7 +304,7 @@ class EmployeeImportService
         // Penyimpanan nyata hanya sah untuk impor yang sudah disetujui bila kebijakan empat mata aktif.
         $approvedLog = EmployeeImportLog::where('token', $token)->where('status', EmployeeImportLog::STATUS_APPROVED)->first();
         if ($approvedLog === null && EmployeeImportGovernanceService::requiresApproval()) {
-            throw new ImportAbortedException('Impor ini memerlukan persetujuan Pejabat Penyetuju SDM sebelum dapat disimpan.');
+            throw new ImportAbortedException('Impor ini memerlukan persetujuan Kepala Bagian SDM sebelum dapat disimpan.');
         }
 
         $fullPath = Storage::disk(self::DISK)->path($cached['file_path']);

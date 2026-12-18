@@ -26,7 +26,13 @@
         $locked = $this->isLocked;
     @endphp
 
-    @include('livewire.admin.partials.mutasi-process.proposal-status', ['proposal' => $proposal, 'locked' => $locked])
+    <x-admin.mutasi.proposal-status :proposal="$proposal" :review-mode="$this->reviewMode" :locked="$locked" :notice="$notice" />
+
+    @if ($prefillJabatan !== '' && $prefillUnit !== '' && $form->targetJabatan === $prefillJabatan && $form->targetUnitKerja === $prefillUnit && ! $proposal)
+        <x-admin.callout tone="info" icon="fa-door-open" title="Pengisian Formasi Kosong">
+            Target otomatis diisi untuk <strong class="font-semibold text-info-900">{{ $prefillJabatan }}</strong> di <strong class="font-semibold text-info-900">{{ $prefillUnit }}</strong>. Formasi kosong diperbarui otomatis setelah SK mutasi disetujui dan berlaku.
+        </x-admin.callout>
+    @endif
 
     <fieldset @disabled($locked) class="space-y-6 border-0 p-0 m-0 min-w-0">
         @include('livewire.admin.partials.mutasi-process.workspace')

@@ -13,6 +13,7 @@ use App\Services\Data\MutasiRequest;
 use App\Services\MutasiService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class MutasiServiceTest extends TestCase
@@ -144,23 +145,52 @@ class MutasiServiceTest extends TestCase
         $unit->positions()->attach($seat->id, ['kuota' => 2]);
         Employee::factory()->create(['jabatan' => 'Asisten Pengolahan', 'unit_kerja' => 'Unit Multi']);
         $acting = Employee::factory()->create(['jabatan' => 'Asisten Tanaman', 'unit_kerja' => 'Unit Multi']);
+        $secondActing = Employee::factory()->create(['jabatan' => 'Asisten Tanaman', 'unit_kerja' => 'Unit Multi']);
         $definitive = Employee::factory()->create(['jabatan' => 'Asisten Tanaman', 'unit_kerja' => 'Unit Multi']);
 
         $this->service->processMutasi(new MutasiRequest(
             employeeNik: $acting->nik,
             targetJabatan: 'Asisten Pengolahan',
             targetUnitKerja: 'Unit Multi',
-            tmtAwal: now()->toDateString(),
+            tmtAwal: now()->subDays(5)->toDateString(),
             jenisMutasi: 'PENUGASAN',
             statusJabatan: 'Plt',
         ));
 
+        // Another temporary Plt cannot stack on the seat while it is occupied by the first Plt.
         try {
-            $this->service->processMutasi(new MutasiRequest($definitive->nik, 'Asisten Pengolahan', 'Unit Multi', now()->toDateString(), 'ROTASI'));
-            $this->fail('The Plt took the second seat, so a definitive placement must be rejected.');
+            $this->service->processMutasi(new MutasiRequest(
+                employeeNik: $secondActing->nik,
+                targetJabatan: 'Asisten Pengolahan',
+                targetUnitKerja: 'Unit Multi',
+                tmtAwal: now()->toDateString(),
+                jenisMutasi: 'PENUGASAN',
+                statusJabatan: 'Plt',
+            ));
+            $this->fail('The first Plt took the second seat, so another temporary Plt must be rejected.');
         } catch (MutasiRuleViolationException $e) {
-            $this->assertStringContainsString('berkuota 2', $e->getMessage());
+            $this->assertStringContainsString('formasi kosong', $e->getMessage());
         }
+
+        // A Definitif appointment supersedes the acting Plt and closes the Plt history on H-1.
+        $effectiveTmt = now()->toDateString();
+        $result = $this->service->processMutasi(new MutasiRequest(
+            employeeNik: $definitive->nik,
+            targetJabatan: 'Asisten Pengolahan',
+            targetUnitKerja: 'Unit Multi',
+            tmtAwal: $effectiveTmt,
+            jenisMutasi: 'ROTASI',
+            statusJabatan: 'Definitif',
+        ));
+
+        $this->assertSame('transfer', $result['type']);
+        $this->assertSame('Asisten Pengolahan', $definitive->fresh()->jabatan);
+
+        $closedPlt = JobHistory::where('employee_nik', $acting->nik)
+            ->where('jabatan', 'Asisten Pengolahan')
+            ->where('status_penugasan', 'Plt')
+            ->sole();
+        $this->assertSame(Carbon::parse($effectiveTmt)->subDay()->toDateString(), $closedPlt->tmt_akhir->toDateString());
     }
 
     public function test_simultaneous_swap_when_target_occupied()
@@ -1334,5 +1364,128 @@ class MutasiServiceTest extends TestCase
 
         $this->assertTrue($result['is_applicable']);
         $this->assertSame('Jalur Karir CKP (Calon Karyawan Pimpinan)', $result['criteria'][0]['label']);
+    }
+
+    public function test_ckp_employee_with_short_unit_tenure_can_place_to_definitive_rm3_without_tenure_dispensasi(): void
+    {
+        Unit::factory()->create(['nama' => 'Kebun Asal CKP']);
+        $targetUnit = Unit::factory()->create(['nama' => 'Kebun Tujuan Definitif']);
+
+        Position::create([
+            'nama' => 'Calon Karyawan Pimpinan (CKP)',
+            'bidang' => 'UMU',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'is_active' => true,
+            'is_overflow' => true,
+            'is_diperban' => false,
+            'is_ckp' => true,
+        ]);
+        $targetPos = Position::factory()->create(['nama' => 'Asisten Afdeling', 'level' => 'Karpim', 'rm_level' => 'RM-3']);
+        DB::table('position_unit')->insert([
+            'position_id' => $targetPos->id,
+            'unit_id' => $targetUnit->id,
+            'kuota' => 2,
+            'bidang' => 'TAN',
+        ]);
+
+        $emp = Employee::factory()->create([
+            'jabatan' => 'Calon Karyawan Pimpinan (CKP)',
+            'unit_kerja' => 'Kebun Asal CKP',
+            'level' => 'Karpim',
+            'rm_level' => 'RM-3',
+            'jalur_masuk' => 'CKP',
+            'tmt_unit_kerja' => now()->subMonths(6)->toDateString(),
+            'tanggal_dalam_jabatan' => now()->subMonths(6)->toDateString(),
+        ]);
+
+        $tenure = $this->service->checkTenureCompliance($emp, 'Kebun Tujuan Definitif');
+        $this->assertFalse($tenure['is_applicable']);
+        $this->assertTrue($tenure['is_compliant']);
+
+        $this->service->processMutasi(new MutasiRequest(
+            employeeNik: $emp->nik,
+            targetJabatan: 'Asisten Afdeling',
+            targetUnitKerja: 'Kebun Tujuan Definitif',
+            tmtAwal: now()->toDateString(),
+            jenisMutasi: 'MUTASI_UNIT',
+            nomorSk: 'DIR/SK/CKP/001',
+            tanggalSk: now()->toDateString(),
+            isDispensasi: false,
+        ));
+
+        $emp->refresh();
+        $this->assertSame('Asisten Afdeling', $emp->jabatan);
+        $this->assertSame('Kebun Tujuan Definitif', $emp->unit_kerja);
+        $this->assertSame('Karpim', $emp->level);
+        $this->assertSame('RM-3', $emp->rm_level);
+    }
+
+    public function test_definitif_appointment_of_current_plt_holder_closes_their_acting_assignment_in_single_and_chain_mutasi(): void
+    {
+        $unitOrigin = Unit::factory()->create(['nama' => 'Bagian Akuntansi & Keuangan']);
+        $unitTarget = Unit::factory()->create(['nama' => 'Bagian Sekretariat & Hukum']);
+        $posOrigin = Position::factory()->create(['nama' => 'Kepala Bagian Akuntansi & Keuangan', 'rm_level' => 'RM-1']);
+        $posTarget = Position::factory()->create(['nama' => 'Kepala Bagian Sekretariat & Hukum', 'rm_level' => 'RM-1']);
+        $unitOrigin->positions()->attach($posOrigin->id, ['kuota' => 1]);
+        $unitTarget->positions()->attach($posTarget->id, ['kuota' => 1]);
+
+        $emp = Employee::factory()->create([
+            'jabatan' => 'Kepala Bagian Akuntansi & Keuangan',
+            'unit_kerja' => 'Bagian Akuntansi & Keuangan',
+            'rm_level' => 'RM-1',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+            'tanggal_dalam_jabatan' => now()->subYears(3)->toDateString(),
+        ]);
+
+        // Employee acts as Plt on target seat
+        $this->service->processMutasi(new MutasiRequest(
+            employeeNik: $emp->nik,
+            targetJabatan: 'Kepala Bagian Sekretariat & Hukum',
+            targetUnitKerja: 'Bagian Sekretariat & Hukum',
+            tmtAwal: now()->subMonths(2)->toDateString(),
+            jenisMutasi: 'PENUGASAN',
+            statusJabatan: 'Plt',
+        ));
+
+        // Appointing the same employee Definitif into that target seat via chain mutasi succeeds and closes Plt + origin job
+        $successor = Employee::factory()->create([
+            'jabatan' => 'Kepala Bagian Umum Lain',
+            'unit_kerja' => 'Bagian Umum Lain',
+            'rm_level' => 'RM-1',
+            'tmt_unit_kerja' => now()->subYears(3)->toDateString(),
+        ]);
+        Unit::factory()->create(['nama' => 'Bagian Umum Lain']);
+        Position::factory()->create(['nama' => 'Kepala Bagian Umum Lain', 'rm_level' => 'RM-1']);
+
+        $tmt = now()->toDateString();
+        $result = $this->service->processChainMutasi(
+            ['nomor_sk' => 'SK/DEF/PLT/001', 'tanggal_sk' => $tmt, 'tmt_awal' => $tmt, 'catatan' => 'Definitifkan Plt'],
+            [
+                [
+                    'employee_nik' => $emp->nik,
+                    'target_jabatan' => 'Kepala Bagian Sekretariat & Hukum',
+                    'target_unit_kerja' => 'Bagian Sekretariat & Hukum',
+                    'jenis_mutasi' => 'MUTASI_UNIT',
+                    'status_jabatan' => 'Definitif',
+                ],
+                [
+                    'employee_nik' => $successor->nik,
+                    'target_jabatan' => 'Kepala Bagian Akuntansi & Keuangan',
+                    'target_unit_kerja' => 'Bagian Akuntansi & Keuangan',
+                    'jenis_mutasi' => 'MUTASI_UNIT',
+                    'status_jabatan' => 'Definitif',
+                ],
+            ]
+        );
+
+        $this->assertSame('chain', $result['type']);
+        $this->assertSame('Kepala Bagian Sekretariat & Hukum', $emp->fresh()->jabatan);
+
+        $pltRow = JobHistory::where('employee_nik', $emp->nik)
+            ->where('jabatan', 'Kepala Bagian Sekretariat & Hukum')
+            ->where('status_penugasan', 'Plt')
+            ->sole();
+        $this->assertSame(Carbon::parse($tmt)->subDay()->toDateString(), $pltRow->tmt_akhir->toDateString());
     }
 }

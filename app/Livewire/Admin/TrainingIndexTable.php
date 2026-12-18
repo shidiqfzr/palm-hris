@@ -14,6 +14,7 @@ use App\Support\DataTable\QueryPipeline;
 use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -157,21 +158,33 @@ class TrainingIndexTable extends Component
      */
     public function summary(): array
     {
-        $query = (clone $this->filteredQuery())->reorder();
-
-        $karyawan = Employee::aktif()->count();
+        $totals = (clone $this->filteredQuery())
+            ->reorder()
+            ->toBase()
+            ->select([])
+            ->selectRaw('coalesce(sum(jumlah_man_hours), 0) as man_hours')
+            ->selectRaw('coalesce(sum(biaya_tiket_peserta), 0) as tiket')
+            ->selectRaw('coalesce(sum(biaya_pelatihan), 0) as biaya')
+            ->first();
 
         return [
-            'man_hours' => (float) (clone $query)->sum('jumlah_man_hours'),
-            'tiket' => (float) (clone $query)->sum('biaya_tiket_peserta'),
-            'biaya' => (float) (clone $query)->sum('biaya_pelatihan'),
-            'karyawan' => $karyawan,
+            'man_hours' => (float) ($totals->man_hours ?? 0),
+            'tiket' => (float) ($totals->tiket ?? 0),
+            'biaya' => (float) ($totals->biaya ?? 0),
+            'karyawan' => Employee::aktif()->count(),
         ];
     }
 
     protected function baseQuery(): Builder
     {
-        return Training::query()->withCount('employees');
+        return Training::query()
+            ->select('trainings.*')
+            ->selectSub(
+                DB::table('employee_training')
+                    ->whereColumn('employee_training.training_id', 'trainings.id')
+                    ->selectRaw('count(*)'),
+                'employees_count'
+            );
     }
 
     protected function columns(): array

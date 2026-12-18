@@ -71,10 +71,11 @@ class FormasiSeederTest extends TestCase
         $this->seed(PositionUnitSeeder::class);
 
         $this->assertSame(0, Position::whereNotIn('rm_level', Position::KARPIM_RM_LEVELS)->where('level', 'Karpim')->where('is_overflow', false)->count());
-        $this->assertSame(['RM-5'], Position::where('level', 'Karpel')->distinct()->pluck('rm_level')->all());
+        $this->assertSame(['RM-5'], Position::where('level', 'Karpel')->where('is_overflow', false)->distinct()->pluck('rm_level')->all());
         $this->assertSame(90, DB::table('position_unit')
             ->join('positions', 'positions.id', '=', 'position_unit.position_id')
             ->where('positions.level', 'Karpel')
+            ->where('positions.is_overflow', false)
             ->count());
     }
 
@@ -176,10 +177,26 @@ class FormasiSeederTest extends TestCase
             $position = Position::where('nama', $spec['nama'])->first();
 
             $this->assertNotNull($position, "{$spec['nama']} seharusnya tersedia sebagai jabatan penampungan.");
+            $this->assertSame($spec['level'] ?? 'Karpim', $position->level);
             $this->assertSame($spec['rm_level'], $position->rm_level);
             $this->assertSame($spec['is_overflow'], $position->is_overflow);
             $this->assertSame($spec['is_diperban'], $position->is_diperban);
+            $this->assertSame($spec['is_ckp'] ?? false, $position->is_ckp);
             $this->assertSame(0, DB::table('position_unit')->where('position_id', $position->id)->count());
+        }
+
+        foreach ([
+            'Calon Karyawan Pimpinan (CKP)',
+            'CKP Asisten Afdeling',
+            'CKP Asisten Pengolahan',
+            'CKP Asisten Tata Usaha & Keuangan',
+            'CKP Asisten Personalia & Teknik Kebun',
+        ] as $ckpName) {
+            $ckp = Position::where('nama', $ckpName)->first();
+            $this->assertNotNull($ckp, "{$ckpName} seharusnya tersedia sebagai jabatan penampungan CKP.");
+            $this->assertSame('Karpim', $ckp->level);
+            $this->assertSame('RM-3', $ckp->rm_level);
+            $this->assertTrue($ckp->is_ckp);
         }
 
         foreach (['Advisor RM-1', 'Karyawan Diperbantukan RM-3', 'Staf Pimpinan Diperbantukan'] as $deprecated) {

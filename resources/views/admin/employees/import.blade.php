@@ -20,7 +20,7 @@
         ]"
     >
         <x-admin.button href="{{ route('admin.employees.import.batches.index') }}" variant="secondary" icon="fas fa-clock-rotate-left">
-            Riwayat &amp; Persetujuan
+            Riwayat Impor
             @if ($pendingApprovalCount > 0)
                 <span class="ml-1 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-warning-100 text-warning-800 text-xs font-semibold" aria-label="{{ $pendingApprovalCount }} pengajuan menunggu persetujuan">{{ $pendingApprovalCount }}</span>
             @endif

@@ -326,4 +326,39 @@ class StructureAsOfServiceTest extends TestCase
         $this->assertSame(Unit::OPERATIONAL_NON_OPERATIONAL, $report['units'][0]['operational_status']);
         $this->assertSame(Unit::OPERATIONAL_NON_OPERATIONAL, $report['rows'][0]['operational_status']);
     }
+
+    public function test_report_separates_acting_holders_from_definitive_counts_and_excludes_stopped_employees(): void
+    {
+        $this->appliedDecree('SK/1', '2026-09-01', ['units' => [
+            'PKS Pamukan' => [
+                'kode' => 'PKS',
+                'wilayah' => 'Wilayah Kalselteng',
+                'urutan' => 1,
+                'is_active' => true,
+                'seats' => [
+                    'Manajer' => ['rm_level' => 'RM-1', 'level' => 'Karpim', 'bidang' => 'TEK', 'kuota' => 1],
+                    'Asisten Mutu' => ['rm_level' => 'RM-3', 'level' => 'Karpim', 'bidang' => 'TEK', 'kuota' => 1],
+                    'Asisten Pengolahan' => ['rm_level' => 'RM-3', 'level' => 'Karpim', 'bidang' => 'TEK', 'kuota' => 1],
+                ],
+            ],
+        ]]);
+
+        $this->holder('10000001', 'Daryono', 'PKS Pamukan', 'Manajer', '2026-09-01', null, ['status_penugasan' => 'Plt']);
+        $this->holder('10000002', 'Khairil', 'PKS Pamukan', 'Asisten Mutu', '2026-09-01');
+        $this->employeeWithoutHistory('10000003', 'Purna', ['tanggal_berhenti' => '2026-09-30']);
+        $this->placement('10000003', 'PKS Pamukan', 'Asisten Pengolahan', '2026-09-01');
+
+        $report = $this->service->report(Carbon::parse('2026-10-01'));
+        $rows = collect($report['rows'])->keyBy('jabatan');
+
+        $this->assertSame(0, $rows['Manajer']['holder_count']);
+        $this->assertSame(1, $rows['Manajer']['acting_count']);
+        $this->assertSame(1, $rows['Asisten Mutu']['holder_count']);
+        $this->assertSame(0, $rows['Asisten Mutu']['acting_count']);
+        $this->assertSame(0, $rows['Asisten Pengolahan']['holder_count'], 'Stopped employees should not appear after their termination date.');
+
+        $this->assertSame(1, $report['units'][0]['filled']);
+        $this->assertSame(1, $report['units'][0]['acting']);
+        $this->assertSame(1, $report['totals']['filled']);
+    }
 }

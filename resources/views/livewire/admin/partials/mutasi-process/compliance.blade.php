@@ -41,11 +41,22 @@
 
             <!-- 1. Top Banner: Status Okupansi & Aksesibilitas Formasi -->
             @if ($targetAnalysis['type'] === 'vacant')
-                <x-admin.callout tone="info" icon="fa-door-open" title="Pengisian Formasi Lowong (Clean Transfer)">
-                    Formasi ini saat ini sedang kosong definitif. Penempatan mutasi ini akan menutup formasi lowong secara otomatis.
-                </x-admin.callout>
+                @if (! empty($targetAnalysis['acting_holders']))
+                    @php
+                        $actingSummary = collect($targetAnalysis['acting_holders'])
+                            ->map(fn ($h) => "{$h['status']} {$h['nama']} (NIK: {$h['nik']})")
+                            ->implode(', ');
+                    @endphp
+                    <x-admin.callout tone="info" icon="fa-user-clock" title="Pengisian Formasi Definitif (Menutup Penugasan Sementara)">
+                        Formasi ini saat ini dijabat sementara oleh <strong class="font-bold text-info-950">{{ $actingSummary }}</strong>. Penugasan sementara akan otomatis berakhir pada H-1 saat SK Definitif ini berlaku.
+                    </x-admin.callout>
+                @else
+                    <x-admin.callout tone="info" icon="fa-door-open" title="Pengisian Formasi Lowong (Clean Transfer)">
+                        Formasi ini saat ini sedang kosong definitif. Penempatan mutasi ini akan menutup formasi lowong secara otomatis.
+                    </x-admin.callout>
+                @endif
             @elseif ($targetAnalysis['type'] === 'occupied')
-                @if ($isSwapAllowed)
+                @if ($isSwapAllowed && ! empty($targetAnalysis['occupant']))
                     <x-admin.callout tone="neutral" icon="fa-arrows-rotate" title="Target Terisi: Tukar Jabatan 2-Arah (Lateral Swap)">
                         Diduduki oleh <strong class="font-bold text-surface-900">{{ $targetAnalysis['occupant']['nama'] }}</strong>
                         (NIK: {{ $targetAnalysis['occupant']['nik'] }}, RM Band: {{ $targetAnalysis['occupant']['rm_level'] ?? '—' }}).
@@ -63,7 +74,7 @@
                         ]));
                     @endphp
                     <div class="space-y-3.5">
-                        <x-admin.callout tone="danger" icon="fa-user-lock" title="Formasi Masih Terisi Pejabat Definitif" role="alert">
+                        <x-admin.callout tone="danger" icon="fa-user-lock" :title="! empty($occ) ? 'Formasi Masih Terisi Pejabat Definitif' : 'Formasi Belum Tersedia untuk Penempatan'" role="alert">
                             {{ $swapIncompatibilityMessage ?? 'Formasi target saat ini masih terisi oleh pejabat lain dan tidak dapat diproses melalui Mutasi Tunggal.' }}
                             @if (\App\Services\Mutasi\ChainProposalService::canCompose(auth()->user()))
                                 <x-slot:action>

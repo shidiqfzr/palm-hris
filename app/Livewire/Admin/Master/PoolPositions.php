@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Position;
 use App\Models\Unit;
 use App\Services\Formasi\MasterFormasiService;
+use App\Services\ManPowerPlanningService;
 use App\Support\HrisPermission;
 use App\Support\SearchTerms;
 use Illuminate\Contracts\View\View;
@@ -15,6 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -34,7 +36,7 @@ class PoolPositions extends Component
 
     public const VIEW_UNIT = 'unit';
 
-    public const JENIS_LABELS = ['advisor' => 'Advisor', 'diperbantukan' => 'Diperbantukan'];
+    public const JENIS_LABELS = ['advisor' => 'Advisor', 'diperbantukan' => 'Diperbantukan', 'ckp' => 'CKP (Transisi)'];
 
     private const SEARCH_MAX_LENGTH = 100;
 
@@ -124,8 +126,24 @@ class PoolPositions extends Component
         }
     }
 
+    public function viewPositionUnits(string $nama): void
+    {
+        $this->authorizeAdmin();
+        $this->view = self::VIEW_UNIT;
+        $this->search = mb_substr(trim($nama), 0, self::SEARCH_MAX_LENGTH);
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->authorizeAdmin();
+        $this->search = '';
+        $this->resetPage();
+    }
+
     // ───────────────────────────── Tambah jabatan ─────────────────────────────
 
+    #[On('open-pool-position-create')]
     public function openCreate(): void
     {
         $this->authorizeAdmin();
@@ -138,6 +156,13 @@ class PoolPositions extends Component
     {
         $this->creating = false;
         $this->resetErrorBag();
+    }
+
+    public function updatedNewJenis(): void
+    {
+        if ($this->newJenis === 'ckp') {
+            $this->newRm = 'RM-3';
+        }
     }
 
     public function saveCreate(MasterFormasiService $service): void
@@ -385,7 +410,7 @@ class PoolPositions extends Component
 
         $rows = $this->view === self::VIEW_JABATAN
             ? $jabatan->filter(fn (object $r) => $matches($r, ['nama', 'jenis_label', 'rm_level']))->values()
-            : $unitRows->filter(fn (object $r) => $matches($r, ['unit_nama', 'nama', 'jenis_label']))->values();
+            : $unitRows->filter(fn (object $r) => $matches($r, ['unit_nama', 'nama', 'jenis_label', 'bidang']))->values();
 
         $paginator = $this->paginateCollection($rows);
 
@@ -419,7 +444,7 @@ class PoolPositions extends Component
 
         $norm = fn (?string $text): string => mb_strtolower(trim((string) $text));
 
-        $positions = Position::where(fn ($q) => $q->where('is_overflow', true)->orWhere('is_diperban', true))
+        $positions = Position::where(fn ($q) => $q->where('is_overflow', true)->orWhere('is_diperban', true)->orWhere('is_ckp', true))
             ->orderBy('rm_level')->orderBy('nama')->get();
 
         $links = DB::table('position_unit')
@@ -442,8 +467,10 @@ class PoolPositions extends Component
         $holdersByJabatan = collect($holders)->groupBy('jabatan')->map(fn (Collection $g) => (int) $g->sum('total'));
         $unitsByName = Unit::get(['id', 'nama'])->keyBy(fn (Unit $u) => $norm($u->nama));
 
+        $planning = app(ManPowerPlanningService::class);
+
         $jabatan = $positions->map(function (Position $p) use ($links, $holdersByJabatan, $norm): object {
-            $jenis = $p->is_diperban ? 'diperbantukan' : 'advisor';
+            $jenis = $p->poolType() ?? 'advisor';
 
             return (object) [
                 'id' => $p->id,
@@ -461,7 +488,7 @@ class PoolPositions extends Component
         $byName = $jabatan->keyBy(fn (object $j) => $norm($j->nama));
 
         $openedKeys = [];
-        $opened = $links->map(function ($link) use ($byId, $holders, $norm, &$openedKeys): object {
+        $opened = $links->map(function ($link) use ($byId, $holders, $norm, $planning, &$openedKeys): object {
             $p = $byId[$link->position_id];
             $key = $norm($link->unit_nama).'|'.$norm($p->nama);
             $openedKeys[$key] = true;
@@ -469,13 +496,14 @@ class PoolPositions extends Component
             return (object) [
                 'unit_id' => $link->unit_id, 'unit_nama' => $link->unit_nama, 'position_id' => $p->id, 'nama' => $p->nama,
                 'jenis_label' => $p->jenis_label, 'rm_level' => $p->rm_level, 'opened' => true,
+                'bidang' => $planning->determineBidang(new Employee(['jabatan' => $p->nama, 'unit_kerja' => $link->unit_nama])),
                 'holders' => (int) ($holders[$key]['total'] ?? 0),
             ];
         });
 
         $stray = collect($holders)
             ->reject(fn (array $h, string $key) => isset($openedKeys[$key]))
-            ->map(function (array $h) use ($byName, $unitsByName): ?object {
+            ->map(function (array $h) use ($byName, $unitsByName, $planning): ?object {
                 $p = $byName->get($h['jabatan']);
                 if ($p === null) {
                     return null;
@@ -483,7 +511,9 @@ class PoolPositions extends Component
 
                 return (object) [
                     'unit_id' => $unitsByName->get($h['unit'])?->id, 'unit_nama' => $h['unit_kerja'], 'position_id' => $p->id, 'nama' => $p->nama,
-                    'jenis_label' => $p->jenis_label, 'rm_level' => $p->rm_level, 'opened' => false, 'holders' => $h['total'],
+                    'jenis_label' => $p->jenis_label, 'rm_level' => $p->rm_level, 'opened' => false,
+                    'bidang' => $planning->determineBidang(new Employee(['jabatan' => $p->nama, 'unit_kerja' => $h['unit_kerja']])),
+                    'holders' => $h['total'],
                 ];
             })
             ->filter();
@@ -498,7 +528,7 @@ class PoolPositions extends Component
     {
         $position = Position::find($positionId);
 
-        return $position && ($position->is_overflow || $position->is_diperban) ? $position : null;
+        return $position && $position->isPool() ? $position : null;
     }
 
     /** @return Collection<int, Unit> unit aktif yang sesuai tipe jabatan dan belum membuka jabatan ini */

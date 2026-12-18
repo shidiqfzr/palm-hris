@@ -133,7 +133,7 @@
                     @if ($isMaker)
                         <p class="flex-1 min-w-[16rem] text-sm text-surface-600 leading-relaxed">
                             <i class="fas fa-user-lock mr-1 text-surface-500" aria-hidden="true"></i>
-                            Anda pengaju impor ini, sehingga tidak dapat menyetujuinya sendiri. Pejabat Penyetuju SDM lain perlu meninjau dan menyetujui.
+                            Anda pengaju impor ini, sehingga tidak dapat menyetujuinya sendiri. Kepala Bagian SDM lain perlu meninjau dan menyetujui.
                             Anda dapat menarik pengajuan bila ada kekeliruan.
                         </p>
                     @elseif ($review && ! $reviewError)
@@ -208,7 +208,7 @@
             description="Data karyawan tidak akan berubah dan berkas pengajuan dihapus. Tindakan ini tidak dapat dibatalkan.">
             <div>
                 <label for="reject-reason" class="block text-sm font-medium text-surface-700 mb-1.5">Alasan <span class="text-danger" aria-hidden="true">*</span></label>
-                <textarea id="reject-reason" name="reason" rows="3" minlength="10" required placeholder="Jelaskan alasan (minimal 10 karakter)" class="w-full rounded-xl border border-surface-200 px-3 py-2 text-sm focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500"></textarea>
+                <textarea id="reject-reason" name="reason" rows="3" minlength="10" required placeholder="Jelaskan alasan (minimal 10 karakter)" class="w-full rounded-lg border border-surface-200 px-3.5 py-2.5 text-sm focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500"></textarea>
             </div>
             <x-slot:footer>
                 <x-admin.button type="submit" variant="danger" once>{{ $isMaker ? 'Tarik Pengajuan' : 'Tolak Pengajuan' }}</x-admin.button>
@@ -226,12 +226,12 @@
             </p>
             <div>
                 <label for="rollback-reason" class="block text-sm font-medium text-surface-700 mb-1.5">Alasan pembatalan <span class="text-danger" aria-hidden="true">*</span></label>
-                <textarea id="rollback-reason" name="reason" rows="3" minlength="10" required placeholder="Jelaskan alasan (minimal 10 karakter)" class="w-full rounded-xl border border-surface-200 px-3 py-2 text-sm focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500"></textarea>
+                <textarea id="rollback-reason" name="reason" rows="3" minlength="10" required placeholder="Jelaskan alasan (minimal 10 karakter)" class="w-full rounded-lg border border-surface-200 px-3.5 py-2.5 text-sm focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500"></textarea>
             </div>
             @if ($typedConfirmation)
                 <div>
                     <label for="rollback-confirmation" class="block text-sm font-medium text-surface-700 mb-1.5">Ketik <span class="font-mono font-semibold">{{ $confirmationWord }}</span> untuk mengonfirmasi <span class="text-danger" aria-hidden="true">*</span></label>
-                    <input id="rollback-confirmation" name="confirmation" type="text" x-model="confirmText" autocomplete="off" required class="w-full rounded-xl border border-surface-200 px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500">
+                    <input id="rollback-confirmation" name="confirmation" type="text" x-model="confirmText" autocomplete="off" required class="w-full rounded-lg border border-surface-200 px-3.5 py-2.5 min-h-[40px] text-sm font-mono focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500">
                 </div>
             @endif
             <x-slot:footer>

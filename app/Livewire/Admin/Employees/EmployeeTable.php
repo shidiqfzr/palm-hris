@@ -12,6 +12,7 @@ use App\Models\Position;
 use App\Models\User;
 use App\Services\EmployeeDeletionService;
 use App\Services\EmployeeExportService;
+use App\Services\JobVacancyService;
 use App\Services\ManPowerPlanningService;
 use App\Support\DataTable\BulkAction;
 use App\Support\DataTable\Column;
@@ -19,6 +20,8 @@ use App\Support\DataTable\Filter;
 use App\Support\HrisPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -63,8 +66,9 @@ class EmployeeTable extends Component
     /** Governance strip value => label. */
     public const STATUS_KHUSUS = [
         'rangkap' => 'Tugas Rangkap',
-        'sanksi' => 'Masa Sanksi (Diperban)',
-        'overflow' => 'Jabatan Overflow (Advisor)',
+        'overflow' => 'Jabatan Fungsional',
+        'sanksi' => 'Diperbantukan',
+        'ckp' => 'CKP (Transisi)',
     ];
 
     #[Url(except: '')]
@@ -95,9 +99,19 @@ class EmployeeTable extends Component
     #[Url(as: 'bulan_masuk', except: '')]
     public string $bulanMasuk = '';
 
+    public const CACHE_KPI_KEY = 'hris_employee_directory_kpi';
+
+    public const CACHE_FILTER_OPTIONS_KEY = 'hris_employee_directory_filter_options';
+
+    public static function forgetDirectoryCaches(): void
+    {
+        Cache::forget(self::CACHE_KPI_KEY);
+        Cache::forget(self::CACHE_FILTER_OPTIONS_KEY);
+    }
+
     /**
      * Page-level KPI metrics computed by EmployeeController::index (total, units, karpim, karpel,
-     * rangkap, sanksi, overflow, expired). Empty: the cards and the governance strip are not rendered.
+     * rangkap, sanksi, overflow, ckp, expired). Empty: the cards and the governance strip are not rendered.
      *
      * @var array<string, int>
      */
@@ -148,14 +162,14 @@ class EmployeeTable extends Component
     #[Computed]
     public function levelOptions(): array
     {
-        return $this->distinctOptions('level');
+        return $this->cachedFilterOptions()['level'];
     }
 
     /** @return array<string, string> */
     #[Computed]
     public function unitOptions(): array
     {
-        return $this->distinctOptions('unit_kerja');
+        return $this->cachedFilterOptions()['unit'];
     }
 
     /**
@@ -166,14 +180,7 @@ class EmployeeTable extends Component
     #[Computed]
     public function yearOptions(): array
     {
-        return Employee::whereNotNull('tmt_bekerja')
-            ->pluck('tmt_bekerja')
-            ->map(fn ($date) => $date ? substr((string) $date, 0, 4) : null)
-            ->filter()
-            ->unique()
-            ->sortDesc()
-            ->mapWithKeys(fn ($year) => [(string) $year => 'Tahun '.$year])
-            ->all();
+        return $this->cachedFilterOptions()['year'];
     }
 
     /**
@@ -184,19 +191,63 @@ class EmployeeTable extends Component
     #[Computed]
     public function statusPenugasanOptions(): array
     {
-        $statuses = JobHistory::query()
-            ->where('is_applied', true)
-            ->whereNull('tmt_akhir')
-            ->whereNotNull('status_penugasan')
-            ->where('status_penugasan', '!=', '')
-            ->where('status_penugasan', '!=', 'Definitif')
-            ->distinct()
-            ->orderBy('status_penugasan')
-            ->pluck('status_penugasan')
-            ->mapWithKeys(fn ($status) => [(string) $status => (string) $status])
-            ->all();
+        return $this->cachedFilterOptions()['status_penugasan'];
+    }
 
-        return ['sementara' => 'Penugasan Sementara', 'definitif' => 'Definitif'] + $statuses;
+    /**
+     * Cache static directory filter option lists across page navigations (invalidated by EmployeeObserver).
+     *
+     * @return array{level: array<string, string>, unit: array<string, string>, year: array<string, string>, status_penugasan: array<string, string>}
+     */
+    private function cachedFilterOptions(): array
+    {
+        $compute = function (): array {
+            $years = DB::table('employees')
+                ->whereNotNull('tmt_bekerja')
+                ->selectRaw('DISTINCT substr(tmt_bekerja, 1, 4) as year')
+                ->orderByDesc('year')
+                ->pluck('year')
+                ->filter()
+                ->mapWithKeys(fn ($year) => [(string) $year => 'Tahun '.$year])
+                ->all();
+
+            $fromHistories = JobHistory::query()
+                ->where('is_applied', true)
+                ->whereNull('tmt_akhir')
+                ->whereNotNull('status_penugasan')
+                ->where('status_penugasan', '!=', '')
+                ->where('status_penugasan', '!=', 'Definitif')
+                ->distinct()
+                ->pluck('status_penugasan');
+
+            $fromEmployees = Employee::aktif()
+                ->whereNotNull('status_penugasan')
+                ->whereIn(DB::raw('lower(trim(status_penugasan))'), JobVacancyService::ACTING_STATUSES)
+                ->distinct()
+                ->pluck('status_penugasan');
+
+            $statuses = $fromHistories
+                ->merge($fromEmployees)
+                ->map(fn ($status) => trim((string) $status))
+                ->filter()
+                ->unique()
+                ->sort()
+                ->mapWithKeys(fn (string $status) => [$status => $status])
+                ->all();
+
+            return [
+                'level' => $this->distinctOptions('level'),
+                'unit' => $this->distinctOptions('unit_kerja'),
+                'year' => $years,
+                'status_penugasan' => ['sementara' => 'Penugasan Sementara', 'definitif' => 'Definitif'] + $statuses,
+            ];
+        };
+
+        if (app()->runningUnitTests()) {
+            return $compute();
+        }
+
+        return Cache::remember(self::CACHE_FILTER_OPTIONS_KEY, 45, $compute);
     }
 
     /**
@@ -297,14 +348,16 @@ class EmployeeTable extends Component
             Filter::select('level', 'Strata', $this->levelOptions)
                 ->withoutControl()
                 ->apply(fn (Builder $query, string $value) => $query->where('level', $value)),
-            // Status Khusus / Tata Kelola (Sanksi, Overflow, Rangkap), driven by the governance strip above the table.
+            // Status Khusus / Jabatan Penampungan (Rangkap, Jabatan Fungsional, Diperbantukan, CKP), driven by the governance strip above the table.
             Filter::select('statusKhusus', 'Tata Kelola', self::STATUS_KHUSUS)
                 ->withoutControl()
                 ->apply(function (Builder $query, string $khusus) {
                     if ($khusus === 'sanksi') {
-                        $query->sanctionAll();
+                        $query->diperbantukan();
                     } elseif ($khusus === 'overflow') {
                         $query->overflow();
+                    } elseif ($khusus === 'ckp') {
+                        $query->ckp();
                     } elseif ($khusus === 'rangkap') {
                         $query->whereHas('concurrentJobs');
                     }
@@ -314,13 +367,16 @@ class EmployeeTable extends Component
                 ->withoutControl()
                 ->apply(function (Builder $query, string $status) {
                     if ($status === 'sementara') {
-                        $query->whereHas('concurrentJobs');
+                        $query->where(fn (Builder $q) => $q->whereHas('concurrentJobs')
+                            ->orWhereIn(DB::raw("lower(trim(coalesce(status_penugasan, '')))"), JobVacancyService::ACTING_STATUSES));
                     } elseif ($status === 'definitif') {
-                        $query->whereDoesntHave('concurrentJobs');
+                        $query->whereDoesntHave('concurrentJobs')
+                            ->where(fn (Builder $q) => $q->whereNull('status_penugasan')
+                                ->orWhereNotIn(DB::raw('lower(trim(status_penugasan))'), JobVacancyService::ACTING_STATUSES));
                     } else {
-                        $query->whereHas('concurrentJobs', function ($q) use ($status) {
-                            $q->where('status_penugasan', $status);
-                        });
+                        $query->where(fn (Builder $q) => $q->whereHas('concurrentJobs', function ($sub) use ($status) {
+                            $sub->where('status_penugasan', $status);
+                        })->orWhere('status_penugasan', $status));
                     }
                 }),
         ];

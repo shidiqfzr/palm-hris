@@ -213,6 +213,11 @@ class AssessmentIndexTable extends Component
         return new AssessmentsExport($query, $user);
     }
 
+    public function placeholder(): View
+    {
+        return view('components.admin.tab-skeleton');
+    }
+
     public function render(): View
     {
         return view('livewire.admin.assessment-index-table');

@@ -287,6 +287,7 @@ class StructureVersionsPage extends Component
             'seat_count' => $seats->count(),
             'kuota' => $seats->sum('kuota'),
             'filled' => $seats->sum('holder_count'),
+            'acting' => $seats->sum('acting_count'),
         ])->values();
     }
 

@@ -141,11 +141,11 @@
         </div>
 
         <div id="panel-evaluasi" role="tabpanel" aria-labelledby="tab-evaluasi" x-show="tab === 'evaluasi'">
-            <livewire:admin.evaluation-index-table />
+            <livewire:admin.evaluation-index-table :lazy="$activeTab !== 'evaluasi'" />
         </div>
 
         <div id="panel-asesmen" role="tabpanel" aria-labelledby="tab-asesmen" x-show="tab === 'asesmen'" x-cloak>
-            <livewire:admin.assessment-index-table />
+            <livewire:admin.assessment-index-table :lazy="$activeTab !== 'asesmen'" />
         </div>
 
         <div id="panel-rekap" role="tabpanel" aria-labelledby="tab-rekap" x-show="tab === 'rekap'" x-cloak>

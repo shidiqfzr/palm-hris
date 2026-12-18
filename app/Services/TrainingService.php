@@ -310,14 +310,31 @@ class TrainingService
     }
 
     /**
-     * Ringkasan pembelajaran individual karyawan (jumlah pelatihan, akumulasi JPL pribadi, dan sertifikat terunggah).
+     * Ringkasan pembelajaran individual karyawan (jumlah pelatihan, akumulasi JPL pribadi, sertifikat, dan kepatuhan PLDP Karpim).
      *
-     * @return array{total_trainings: int, total_man_hours: int, year_man_hours: int, certificates_count: int}
+     * @return array{
+     *     total_trainings: int,
+     *     total_man_hours: int,
+     *     year_man_hours: int,
+     *     certificates_count: int,
+     *     certificate_rate: ?int,
+     *     pldp_compliance: ?array{
+     *         required_tier: string,
+     *         label: string,
+     *         completed_year: ?int,
+     *         is_compliant: bool,
+     *         is_askep: bool,
+     *         askep_completed_year: ?int
+     *     }
+     * }
      */
-    public function employeeLearningSummary(Employee $employee): array
+    public function employeeLearningSummary(Employee $employee, ?string $rmLevel = null): array
     {
         $trainings = $employee->trainings()->get([
             'trainings.id',
+            'trainings.judul',
+            'trainings.klasifikasi_sertifikasi',
+            'trainings.rkap_sumber',
             'tanggal_mulai',
             'tanggal_akhir',
             'trainings.jumlah_hari',
@@ -328,6 +345,12 @@ class TrainingService
         $yearManHours = 0;
         $certificatesCount = 0;
         $currentYear = now()->year;
+        $completedYears = [
+            'PLDP 1' => null,
+            'PLDP 2' => null,
+            'PLDP 3' => null,
+            'Sertifikasi Askep' => null,
+        ];
 
         foreach ($trainings as $training) {
             $days = $training->pivot?->jumlah_hari !== null
@@ -347,13 +370,51 @@ class TrainingService
             if (filled($training->pivot?->sertifikat)) {
                 $certificatesCount++;
             }
+
+            $class = $training->klasifikasi_sertifikasi
+                ?: Training::detectKlasifikasiFromTitle($training->judul, $training->rkap_sumber);
+            if ($class !== null && array_key_exists($class, $completedYears) && $completedYears[$class] === null) {
+                $completedYears[$class] = $training->tanggal_mulai ? (int) $training->tanggal_mulai->year : $currentYear;
+            }
+        }
+
+        $totalTrainings = $trainings->count();
+        $resolvedRm = $rmLevel ?? ($employee->level === Employee::LEVEL_KARPIM ? $employee->rm_level : null);
+        $requiredTier = match ($resolvedRm) {
+            'RM-1' => 'PLDP 1',
+            'RM-2' => 'PLDP 2',
+            'RM-3' => 'PLDP 3',
+            default => null,
+        };
+
+        $pldpCompliance = null;
+        if ($requiredTier !== null) {
+            $tierLabels = [
+                'PLDP 1' => 'PLDP I',
+                'PLDP 2' => 'PLDP II',
+                'PLDP 3' => 'PLDP III',
+            ];
+            $isAskep = str_contains(mb_strtolower((string) $employee->jabatan), 'asisten kepala');
+            $completedYear = $completedYears[$requiredTier];
+            $askepYear = $completedYears['Sertifikasi Askep'];
+
+            $pldpCompliance = [
+                'required_tier' => $requiredTier,
+                'label' => $tierLabels[$requiredTier],
+                'completed_year' => $completedYear,
+                'is_compliant' => $completedYear !== null && (! $isAskep || $askepYear !== null),
+                'is_askep' => $isAskep,
+                'askep_completed_year' => $askepYear,
+            ];
         }
 
         return [
-            'total_trainings' => $trainings->count(),
+            'total_trainings' => $totalTrainings,
             'total_man_hours' => $totalManHours,
             'year_man_hours' => $yearManHours,
             'certificates_count' => $certificatesCount,
+            'certificate_rate' => $totalTrainings > 0 ? (int) round(($certificatesCount / $totalTrainings) * 100) : null,
+            'pldp_compliance' => $pldpCompliance,
         ];
     }
 

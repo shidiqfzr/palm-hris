@@ -9,7 +9,7 @@
             };
             $modalSubheading = match ($mode) {
                 'approve' => 'Persetujuan Anda langsung menerbitkan SK dan memperbarui penempatan karyawan di database.',
-                'submit' => 'Usulan ini akan dikunci dan dikirim kepada Pejabat Penyetuju SDM untuk ditinjau sebelum SK diterbitkan.',
+                'submit' => 'Usulan ini akan dikunci dan dikirim kepada Kepala Bagian SDM untuk ditinjau sebelum SK diterbitkan.',
                 default => 'Harap periksa kembali rincian SK & dampak formasi sebelum commit ke database.',
             };
             $confirmAction = match ($mode) {

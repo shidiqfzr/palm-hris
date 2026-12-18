@@ -442,6 +442,11 @@
                                                     Overflow
                                                 </span>
                                             @endif
+                                            @if (! empty($row['is_ckp']))
+                                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-earth-50 text-earth-800 border border-earth-200">
+                                                    <i class="fas fa-seedling text-[10px]" aria-hidden="true"></i> CKP (Transisi)
+                                                </span>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>

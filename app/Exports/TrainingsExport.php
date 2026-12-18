@@ -9,6 +9,7 @@ use App\Support\SpreadsheetCell;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
@@ -71,7 +72,14 @@ class TrainingsExport extends DefaultValueBinder implements FromQuery, WithColum
             return clone $this->query;
         }
 
-        $query = Training::withCount('employees');
+        $query = Training::query()
+            ->select('trainings.*')
+            ->selectSub(
+                DB::table('employee_training')
+                    ->whereColumn('employee_training.training_id', 'trainings.id')
+                    ->selectRaw('count(*)'),
+                'employees_count'
+            );
 
         if (! empty($this->filters['start_date'])) {
             $query->whereDate('tanggal_mulai', '>=', $this->filters['start_date']);

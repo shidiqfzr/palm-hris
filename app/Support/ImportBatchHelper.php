@@ -83,7 +83,7 @@ final class ImportBatchHelper
             : ['icon' => 'fa-file-import', 'tone' => 'done', 'title' => 'Diimpor', 'who' => $log->user_name, 'at' => $log->created_at, 'note' => null];
 
         if ($log->status === 'pending_approval') {
-            $steps[] = ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Pejabat Penyetuju SDM', 'who' => null, 'at' => null, 'note' => null];
+            $steps[] = ['icon' => 'fa-clock', 'tone' => 'current', 'title' => 'Menunggu persetujuan Kepala Bagian SDM', 'who' => null, 'at' => null, 'note' => null];
         } elseif ($log->status === 'expired') {
             $steps[] = ['icon' => 'fa-hourglass-end', 'tone' => 'closed', 'title' => 'Kedaluwarsa', 'who' => null, 'at' => $decidedAt, 'note' => $decisionNote];
         } elseif ($checkerName) {

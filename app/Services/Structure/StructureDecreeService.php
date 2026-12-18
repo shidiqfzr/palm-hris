@@ -14,6 +14,7 @@ use App\Services\Bezetting\BezettingRecapService;
 use App\Services\Formasi\FormasiCatalog;
 use App\Services\Formasi\FormasiExcelParser;
 use App\Services\Formasi\MasterFormasiService;
+use App\Services\JobVacancyService;
 use App\Services\Mpp\MppPeriodService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -253,7 +254,7 @@ class StructureDecreeService
                 case 'seat.remove':
                     $unit = $oldUnit($change['unit']);
                     $jabatan = $oldJabatan($change['jabatan']);
-                    $filled = $holders($unit, $jabatan);
+                    $filled = $holders($unit, $jabatan) + $this->actingCount($unit, $jabatan);
                     $affected += $filled;
                     $overQuota += $filled > 0 ? 1 : 0;
                     foreach ($pending($unit, $jabatan) as $job) {
@@ -265,7 +266,7 @@ class StructureDecreeService
                     $overQuota += isset($change['new']['kuota']) && $change['new']['kuota'] < $filled ? 1 : 0;
                     break;
                 case 'unit.close':
-                    $affected += $holders($change['unit']);
+                    $affected += $holders($change['unit']) + $this->actingCount($change['unit']);
                     foreach ($pending($change['unit']) as $job) {
                         $scheduled[] = $label($job);
                     }
@@ -325,7 +326,7 @@ class StructureDecreeService
             $this->assertStatus($decree, [StructureDecree::STATUS_SUBMITTED], 'disetujui');
 
             if (config('hris.structure.require_approval') && $decree->submitted_by === $checker->id) {
-                throw new StructureDecreeException('SK tidak dapat disetujui oleh pengajunya sendiri. Persetujuan harus dilakukan Pejabat Penyetuju SDM lain (prinsip empat mata).');
+                throw new StructureDecreeException('SK tidak dapat disetujui oleh pengajunya sendiri. Persetujuan harus dilakukan Kepala Bagian SDM lain (prinsip empat mata).');
             }
 
             if ($this->isStale($decree)) {
@@ -438,13 +439,16 @@ class StructureDecreeService
                     ->join('positions', 'positions.id', '=', 'position_unit.position_id')
                     ->where('units.nama', $change['unit'])->where('positions.nama', $change['jabatan'])
                     ->value('position_unit.kuota');
-                $filled = $holders($change['unit'], $change['jabatan']);
+                $filled = $holders($change['unit'], $change['jabatan'])
+                    ->concat($this->actingEmployees($change['unit'], $change['jabatan']))
+                    ->unique('nik');
 
                 if ($filled->count() > $kuota) {
                     $employees = $employees->concat($filled);
                 }
             } elseif ($change['type'] === 'unit.close') {
-                $employees = $employees->concat($holders($change['unit']));
+                $employees = $employees->concat($holders($change['unit']))
+                    ->concat($this->actingEmployees($change['unit']));
             }
         }
 
@@ -512,6 +516,7 @@ class StructureDecreeService
             $seat = $this->seat($change['unit'], $change['jabatan']);
             $seatId = (int) $seat->id;
             $occupied = Employee::aktif()->where('unit_kerja', $change['unit'])->where('jabatan', $change['jabatan'])->exists()
+                || $this->actingCount($change['unit'], $change['jabatan']) > 0
                 || JobHistory::where('is_applied', false)->where('unit_kerja', $change['unit'])->where('jabatan', $change['jabatan'])->exists();
 
             // Formasi berpenghuni atau menjadi tujuan mutasi terjadwal tidak dihapus: kuota 0, tampil melebihi kuota.
@@ -523,6 +528,7 @@ class StructureDecreeService
         foreach ($diff->ofType('unit.close') as $change) {
             $unit = Unit::where('nama', $change['unit'])->firstOrFail();
             $holders = Employee::aktif()->where('unit_kerja', $unit->nama)->count()
+                + $this->actingCount($unit->nama)
                 + JobHistory::where('is_applied', false)->where('unit_kerja', $unit->nama)->count();
 
             if ($holders > 0) {
@@ -538,6 +544,33 @@ class StructureDecreeService
     }
 
     /** Formasi (position_unit) saat ini untuk pasangan unit dan jabatan: id, kuota, bidang. */
+    private function actingCount(string $unit, ?string $jabatan = null): int
+    {
+        return (int) app(JobVacancyService::class)->temporaryHolderCounts($jabatan, $unit)->sum();
+    }
+
+    /**
+     * @return Collection<int, Employee>
+     */
+    private function actingEmployees(string $unit, ?string $jabatan = null): Collection
+    {
+        $niks = JobHistory::query()
+            ->whereNull('tmt_akhir')
+            ->where('is_applied', true)
+            ->where('unit_kerja', $unit)
+            ->when($jabatan !== null, fn ($q) => $q->where('jabatan', $jabatan))
+            ->whereRaw("lower(trim(status_penugasan)) in ('".implode("', '", JobVacancyService::ACTING_STATUSES)."')")
+            ->pluck('employee_nik')
+            ->unique()
+            ->all();
+
+        if ($niks === []) {
+            return collect();
+        }
+
+        return Employee::aktif()->whereIn('nik', $niks)->get(['nik', 'nama', 'jabatan', 'unit_kerja']);
+    }
+
     private function seat(string $unit, string $jabatan): object
     {
         return DB::table('position_unit')

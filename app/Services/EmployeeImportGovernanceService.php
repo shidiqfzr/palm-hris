@@ -159,7 +159,7 @@ class EmployeeImportGovernanceService
             $this->assertStatus($locked, [EmployeeImportLog::STATUS_PENDING]);
 
             if ($locked->user_id === $checker->id) {
-                throw new ImportAbortedException('Pengajuan impor tidak dapat disetujui oleh pengajunya sendiri. Persetujuan harus dilakukan Pejabat Penyetuju SDM lain (prinsip empat mata).');
+                throw new ImportAbortedException('Pengajuan impor tidak dapat disetujui oleh pengajunya sendiri. Persetujuan harus dilakukan Kepala Bagian SDM lain (prinsip empat mata).');
             }
 
             $locked->update([
